@@ -1793,19 +1793,19 @@ REGRAS VITAIS:
       <button onClick={() => setIsTrackBuilderOpen(true)} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
         <Crown className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={18} /> Edital Premium (Trilhas)
       </button>
-      <button onClick={handleGenerateMultipleChoice} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+      <button onClick={() => handleGenerateMultipleChoice()} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
         <Target className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={18} /> Gerar Múltipla Escolha
       </button>
-      <button onClick={handleGenerateTrueFalse} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+      <button onClick={() => handleGenerateTrueFalse()} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
         <CheckSquare className={isLight ? 'text-purple-600' : 'text-purple-400'} size={18} /> Gerar Certo ou Errado
       </button>
-      <button onClick={handleGenerateFlashcards} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+      <button onClick={() => handleGenerateFlashcards()} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
         <Zap className={isLight ? 'text-orange-600' : 'text-orange-500'} size={18} /> Criar Flashcards
       </button>
-      <button onClick={handleGenerateMindMap} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+      <button onClick={() => handleGenerateMindMap()} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
         <Network className={isLight ? 'text-amber-600' : 'text-yellow-500'} size={18} /> Estruturar Mapa Mental
       </button>
-      <button onClick={handleGenerateNote} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+      <button onClick={() => handleGenerateNote()} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
         <BookOpen className={isLight ? 'text-emerald-600' : 'text-emerald-500'} size={18} /> Resumir em Nota
       </button>
       
