@@ -1087,7 +1087,7 @@ REGRAS VITAIS:
   const handleDeleteItem = async (itemId: string) => {
     try {
       await database.write(async () => {
-        const record = await database.get('questions').find(itemId);
+        const record: any = await database.get('questions').find(itemId);
         await record.destroyPermanently();
         // Limpa as ligações de caderno se existirem
         const nbItems = await database.get('notebook_items').query(Q.where('item_id', itemId)).fetch();
