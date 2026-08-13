@@ -1087,7 +1087,7 @@ REGRAS VITAIS:
   const handleDeleteItem = async (itemId: string) => {
     try {
       await database.write(async () => {
-        const record: any = await database.get('questions').find(itemId);
+        const record = await database.get('questions').find(itemId);
         await record.destroyPermanently();
         // Limpa as ligações de caderno se existirem
         const nbItems = await database.get('notebook_items').query(Q.where('item_id', itemId)).fetch();
@@ -1156,9 +1156,10 @@ REGRAS VITAIS:
           }
         } else {
           const newRecord = await database.get('questions').create((q: any) => {
-             q.type = record.type; q.content = record.content; q.metadata = record.metadata; q.name = record.name;
+             const rec = record as any; // Blindagem do TypeScript
+             q.type = rec.type; q.content = rec.content; q.metadata = rec.metadata; q.name = rec.name;
              if (targetType === 'discipline') { q.disciplineId = targetId; }
-             else { q.disciplineId = record.disciplineId; q.topicId = record.topicId; }
+             else { q.disciplineId = rec.disciplineId; q.topicId = rec.topicId; }
           });
           if (targetType === 'notebook') {
              await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetId; ni.itemId = newRecord.id; });
