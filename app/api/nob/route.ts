@@ -126,13 +126,21 @@ async function callOpenAICompatible(provider: 'openai' | 'groq', systemInstructi
 // ============================================================================
 // ENDPOINT PRINCIPAL (POST) - Recebe as mensagens e ARQUIVOS do Front-end
 // ============================================================================
+
+// Cabeçalhos de permissão para o aplicativo de celular (CORS)
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+};
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
     const { messages, contextName, provider = 'gemini', files } = body;
 
     if (!messages || messages.length === 0) {
-      return NextResponse.json({ error: "O histórico de mensagens está vazio." }, { status: 400 });
+      return NextResponse.json({ error: "O histórico de mensagens está vazio." }, { status: 400, headers: corsHeaders });
     }
 
     // A Personalidade e Diretriz do Nob
@@ -225,13 +233,24 @@ export async function POST(req: Request) {
       success: true, 
       text: responseText,
       provider: providerUsed
-    });
+    }, { headers: corsHeaders });
 
   } catch (error: any) {
     console.error("Erro Crítico na Rota Nob:", error);
     return NextResponse.json({ 
       success: false, 
       error: "Houve uma instabilidade na conexão com a inteligência neural. Tente novamente em alguns segundos." 
-    }, { status: 500 });
+    }, { status: 500, headers: corsHeaders });
   }
+}
+
+// ============================================================================
+// ROTA DE PRÉ-VERIFICAÇÃO (CORS OPTIONS)
+// Exigência dos navegadores e celulares antes de enviar o POST
+// ============================================================================
+export async function OPTIONS() {
+  return new Response(null, {
+    status: 204,
+    headers: corsHeaders
+  });
 }
