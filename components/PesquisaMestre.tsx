@@ -374,7 +374,7 @@ REGRAS VITAIS:
       `;
 
       const apiMessages = [...currentMessages];
-      apiMessages[apiMessages.length - 1] = { role: 'user', text: agentSystemInstruction };
+      apiMessages[apiMessages.length - 1] = { id: Date.now().toString() + '-sys', role: 'user', text: agentSystemInstruction };
 
       // Se houver arquivos, avisamos o LLM no prompt que ele deve analisá-los
       if (attachments.length > 0) {
