@@ -1,0 +1,2331 @@
+'use client';
+
+import React, { useState, useEffect, useRef } from 'react';
+import { Crown, Play, History, Target, Zap, Timer, Network, Search, User, ChevronRight, Loader2, FolderOpen, ArrowLeft, PlusCircle, UploadCloud, Folder, GripVertical, Settings2, Plus, FolderPlus, X, FileText, MoreVertical, Trash2, Edit2, PencilLine, LayoutGrid, List, ArrowDownAZ, ArrowUpZA, Clock, Copy, ArrowRightLeft, CheckSquare, Square, MapPin, CalendarDays, BarChart2, BookOpen, AlertCircle, Sun, Moon, Filter, BrainCircuit } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { Q } from '@nozbe/watermelondb'; // MÁGICA: O motor de busca offline
+import { database } from '../database'; // MÁGICA: O banco local
+import TrackPlannerModal from './TrackPlannerModal';
+import TrackPerformancePanel from './TrackPerformancePanel';
+import NotebookPerformancePanel from './NotebookPerformancePanel'; // <--- NOVO 
+import MindMapViewer from './MindMapViewer';
+import NotesViewer from './NotesViewer';
+import { SystemEngines } from '../utils/systemEngines'; 
+import { AlertTriangle, RefreshCw } from 'lucide-react'; 
+
+interface DashboardProps {
+  activeTrack: string | null;
+  onSelectTrack: (trackId: string | null) => void;
+  onOpenModule: (module: string, context?: any) => void;
+  onQuickStart: (module: string, folderType: string, folderId: string) => void;
+}
+
+type FolderNode = { id: string; name: string; type: 'discipline' | 'topic' | 'subtopic' | 'notebook'; discipline_id?: string };
+
+const stripFormat = (text: string | undefined | null) => {
+  if (!text) return '';
+  return text
+    .replace(/<[^>]*>?/gm, '')    
+    .replace(/(\*\*|~~|__)/g, '') 
+    .trim();
+};
+
+export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, onQuickStart }: DashboardProps) {
+  
+  const [isMounted, setIsMounted] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [folderPath, setFolderPath] = useState<FolderNode[]>([]);
+  
+  const [searchFilters, setSearchFilters] = useState<string[]>(['question', 'flashcard', 'mindmap', 'note']);
+  const [isSearchFilterOpen, setIsSearchFilterOpen] = useState(false);
+
+  // Refs de Estado para o Botão "Voltar" Nativo Funcionar Perfeitamente
+  const activeTrackRef = useRef(activeTrack);
+  const folderPathRef = useRef(folderPath);
+
+  useEffect(() => { activeTrackRef.current = activeTrack; }, [activeTrack]);
+
+  // MÁGICA: Escuta de Navegação Externa (Ex: Clicks no Bottom Menu da Agenda)
+  useEffect(() => {
+    const processNavigation = (dest: string) => {
+      if (dest === 'home') {
+        onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false);
+        sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath');
+      } else if (dest === 'notebooks') {
+        onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(true);
+        sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath');
+      } else if (dest === 'attention') {
+        onSelectTrack(null); setFolderPath([]); setIsNotebookMode(false); setIsAttentionMode(true);
+        sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath');
+      } else if (dest === 'create') {
+        setIsAddMenuOpen(true);
+      } else if (dest === 'import') {
+        onOpenModule('importer_mass');
+      } else if (dest === 'play') {
+        // Futura ação secreta do botão Play
+      }
+    };
+
+    const handleExternalNavigation = (e: any) => processNavigation(e.detail);
+    window.addEventListener('reino_navigation', handleExternalNavigation);
+
+    // O SEGREDO DA FLUIDEZ: Lê o correio deixado pela Agenda caso o Dashboard estivesse desmontado
+    const pendingNav = sessionStorage.getItem('reino_pending_navigation');
+    if (pendingNav) {
+      sessionStorage.removeItem('reino_pending_navigation');
+      setTimeout(() => processNavigation(pendingNav), 10); // setTimeout garante a montagem antes do re-render
+    }
+
+    return () => window.removeEventListener('reino_navigation', handleExternalNavigation);
+  }, [onSelectTrack, onOpenModule]);
+
+  useEffect(() => { folderPathRef.current = folderPath; }, [folderPath]);
+
+  useEffect(() => {
+    setIsMounted(true);
+    const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+    if (savedTheme) setTheme(savedTheme);
+
+    const savedViewMode = sessionStorage.getItem('reino_viewMode') as 'grid' | 'list';
+    if (savedViewMode) setViewMode(savedViewMode);
+
+    const savedPath = sessionStorage.getItem('reino_folderPath');
+    if (savedPath) setFolderPath(JSON.parse(savedPath));
+  }, []);
+
+  // INJEÇÃO METATAGS PWA (TELA CHEIA & STATUS BAR) E NATIVO
+  useEffect(() => {
+    if (!isMounted) return; 
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('reino_theme', theme);
+
+    const addMeta = (name: string, content: string) => {
+      let meta = document.querySelector(`meta[name="${name}"]`);
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.setAttribute('name', name);
+        document.head.appendChild(meta);
+      }
+      meta.setAttribute('content', content);
+    };
+
+    addMeta('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0, viewport-fit=cover');
+    addMeta('apple-mobile-web-app-capable', 'yes');
+    addMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
+    addMeta('theme-color', theme === 'dark' ? '#0f171e' : '#f8fafc'); 
+
+    // === COMANDO NATIVO PARA TELA CHEIA (EDGE-TO-EDGE) ===
+    const configureNativeStatusBar = async () => {
+      try {
+        const { StatusBar } = await import('@capacitor/status-bar');
+        await StatusBar.setOverlaysWebView({ overlay: true });
+        await StatusBar.hide();
+      } catch (err) { }
+    };
+    configureNativeStatusBar();
+  }, [theme, isMounted]);
+
+  const bgImages = ['/bg-dashboard.jpg', '/bg-dashboard-2.jpg', '/bg-dashboard-3.jpg', '/bg-dashboard-4.jpg', '/bg-dashboard-5.jpg'];
+  const [bgIndex, setBgIndex] = useState(0);
+
+  useEffect(() => {
+    if (bgImages.length <= 1) return;
+    const interval = setInterval(() => { setBgIndex(prev => (prev + 1) % bgImages.length); }, 60000); 
+    return () => clearInterval(interval);
+  }, []);
+
+  const [clock, setClock] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [tracks, setTracks] = useState<any[]>([]);
+  const [currentFolders, setCurrentFolders] = useState<any[]>([]);
+  const [currentFiles, setCurrentFiles] = useState<any[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  
+  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
+  const [isOrganizeMenuOpen, setIsOrganizeMenuOpen] = useState(false);
+  const [activeMenu, setActiveMenu] = useState<string | null>(null);
+  const [isNewFolderModalOpen, setIsNewFolderModalOpen] = useState(false);
+  const [promptConfig, setPromptConfig] = useState<{isOpen: boolean, title: string, placeholder: string, value: string, onConfirm: (val: string) => void}>({isOpen: false, title: '', placeholder: '', value: '', onConfirm: () => {}});
+  const [newFolderName, setNewFolderName] = useState('');
+  const [isTrackPlannerOpen, setIsTrackPlannerOpen] = useState(false); 
+  const [isPerformanceModalOpen, setIsPerformanceModalOpen] = useState(false);
+  const [isNotebookPerformanceModalOpen, setIsNotebookPerformanceModalOpen] = useState(false); // <--- NOVO 
+  const [mindmapViewerConfig, setMindmapViewerConfig] = useState<{ itemIds: string[] } | null>(null);
+  const [noteViewerConfig, setNoteViewerConfig] = useState<{ itemIds: string[] } | null>(null);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isDangerMenuOpen, setIsDangerMenuOpen] = useState(false);
+
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'az' | 'za'>('az');
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<'question' | 'flashcard' | 'mindmap' | 'note' | null>(null);
+  
+  const [isAttentionMode, setIsAttentionMode] = useState(() => typeof window !== 'undefined' ? sessionStorage.getItem('reino_pending_navigation') === 'attention' : false);
+  const [isNotebookMode, setIsNotebookMode] = useState(() => typeof window !== 'undefined' ? sessionStorage.getItem('reino_pending_navigation') === 'notebooks' : false);
+
+  const isAttentionModeRef = useRef(isAttentionMode);
+  const isNotebookModeRef = useRef(isNotebookMode);
+  
+  useEffect(() => { isAttentionModeRef.current = isAttentionMode; }, [isAttentionMode]);
+  useEffect(() => { isNotebookModeRef.current = isNotebookMode; }, [isNotebookMode]);
+
+  const [moveCopyModal, setMoveCopyModal] = useState<{isOpen: boolean, action: 'move'|'copy', items: any[]}>({isOpen: false, action: 'move', items: []});
+  // === ESTADO DE CONTROLE DE DESTINO ===
+  const [destMode, setDestMode] = useState<'tracks' | 'notebooks'>('tracks'); 
+  const [destPath, setDestPath] = useState<any[]>([]); 
+  const [destFolders, setDestFolders] = useState<any[]>([]);
+  const [destLoading, setDestLoading] = useState(false);
+  const [isProcessingAction, setIsProcessingAction] = useState(false);
+
+  const [userProfile, setUserProfile] = useState<{ elo: number; questions: number; flashcards: number; patenta: string } | null>(null);
+
+  const statesRef = useRef({
+    moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
+    isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
+    isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, noteViewerConfig, folderPath
+  });
+
+  useEffect(() => {
+    statesRef.current = {
+      moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
+      isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
+      isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, noteViewerConfig, folderPath
+    };
+  });
+
+  useEffect(() => {
+    window.history.pushState({ noBackExitsApp: true }, '');
+    let isComponentMounted = true; 
+    
+    const closeLayers = () => {
+      if (document.body.classList.contains('global-modal-open')) return true;
+      const s = statesRef.current;
+      
+      if (s.moveCopyModal.isOpen) { setMoveCopyModal({ ...s.moveCopyModal, isOpen: false }); return true; }
+      if (s.isNewFolderModalOpen) { setIsNewFolderModalOpen(false); return true; }
+      if (s.promptConfig.isOpen) { setPromptConfig({ ...s.promptConfig, isOpen: false }); return true; }
+      if (s.activeMenu) { setActiveMenu(null); return true; }
+      if (s.isAddMenuOpen) { setIsAddMenuOpen(false); return true; }
+      if (s.isOrganizeMenuOpen) { setIsOrganizeMenuOpen(false); return true; }
+      if (s.isSelectionMode) { setIsSelectionMode(false); return true; }
+      if (s.isUserMenuOpen) { setIsUserMenuOpen(false); return true; }
+      if (s.isDangerMenuOpen) { setIsDangerMenuOpen(false); return true; }
+      if (s.isTrackPlannerOpen) { setIsTrackPlannerOpen(false); return true; }
+      if (s.isPerformanceModalOpen) { setIsPerformanceModalOpen(false); return true; }
+      if (s.isNotebookPerformanceModalOpen) { setIsNotebookPerformanceModalOpen(false); return true; }
+      if (s.mindmapViewerConfig) { setMindmapViewerConfig(null); return true; }
+      if (s.noteViewerConfig) { setNoteViewerConfig(null); return true; }
+      
+      if (s.folderPath.length > 0) { setFolderPath(prev => prev.slice(0, -1)); return true; }
+      return false;
+    };
+
+    const handlePopState = (e: PopStateEvent) => {
+      let handled = closeLayers();
+      setTimeout(() => {
+        if (!handled) {
+          if (activeTrackRef.current || isAttentionModeRef.current) {
+            onSelectTrack(null);
+            setIsAttentionMode(false);
+            handled = true;
+          }
+        }
+        if (handled) {
+          window.history.pushState({ noBackExitsApp: true }, '');
+        } else {
+          window.history.back(); 
+        }
+      }, 10);
+    };
+    
+    window.addEventListener('popstate', handlePopState);
+
+    let nativeListener: any = null;
+    const setupNativeBack = async () => {
+      try {
+        const { App } = await import('@capacitor/app');
+        const listener = await App.addListener('backButton', () => {
+          let handled = closeLayers();
+          setTimeout(() => {
+            if (!handled) {
+              if (activeTrackRef.current || isAttentionModeRef.current) {
+                onSelectTrack(null);
+                setIsAttentionMode(false);
+                handled = true;
+              }
+            }
+            if (!handled) {
+              App.exitApp();
+            }
+          }, 10);
+        });
+
+        // 2. A MÁGICA: Se o Dashboard desmontou antes da Promise resolver, mata o listener fantasma na hora!
+        if (!isComponentMounted) {
+          listener.remove();
+        } else {
+          nativeListener = listener;
+        }
+      } catch (err) { }
+    };
+    setupNativeBack();
+
+    return () => {
+      // 3. Sinaliza que o componente morreu
+      isComponentMounted = false; 
+      window.removeEventListener('popstate', handlePopState);
+      if (nativeListener) {
+        nativeListener.remove();
+      }
+    };
+  }, [onSelectTrack]);
+
+  // =======================================================
+  // MOTOR DE SINCRONIZAÇÃO AUTOMÁTICA EM SEGUNDO PLANO
+  // =======================================================
+  useEffect(() => {
+    let syncInterval: NodeJS.Timeout;
+
+    const runBackgroundSync = async () => {
+      try {
+        const { syncDatabase } = await import('../database/sync');
+        await syncDatabase();
+        console.log("Auto-Sync executado silenciosamente.");
+      } catch (err) {
+        console.error("Falha no Auto-Sync em segundo plano:", err);
+      }
+    };
+
+    // 1. Sincroniza imediatamente quando o Dashboard abre
+    runBackgroundSync();
+
+    // 2. Continua sincronizando a cada 3 minutos (180.000 ms) silenciosamente
+    syncInterval = setInterval(runBackgroundSync, 180000);
+
+    // 3. Sincroniza sempre que o usuário voltar pro app (minimizar e abrir)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        runBackgroundSync();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      clearInterval(syncInterval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
+
+
+  // === CIRURGIA 1: Lendo Status do Usuário do SQLite ===
+  useEffect(() => {
+    async function fetchUserStats() {
+      try {
+        const dataArray = await database.get('user_stats').query().fetch();
+        const data = dataArray.length > 0 ? dataArray[0] : null;
+
+        if (data) {
+          const elo = (data as any).globalElo || 1000;
+          let patente = 'Iniciante';
+          if (elo >= 1200) patente = 'Intermediário';
+          if (elo >= 1400) patente = 'Avançado';
+          if (elo >= 1600) patente = 'Mestre';
+          if (elo >= 1800) patente = 'Grão-Mestre';
+
+          setUserProfile({
+            elo: elo,
+            questions: (data as any).totalQuestionsAnswered || 0,
+            flashcards: (data as any).totalFlashcardsReviewed || 0,
+            patenta: patente
+          });
+        }
+      } catch (err) {
+        console.error("Erro ao buscar estatísticas do usuário local:", err);
+      }
+    }
+    fetchUserStats();
+  }, [activeTrack]);
+
+  const [dailyMissions, setDailyMissions] = useState({
+    dueFlashcards: 0,
+    missedQuestions: 0,
+    recommendedMindmaps: 0,
+    recommendedMindmapIds: [] as string[],
+    recommendedNotes: 0,
+    recommendedNoteIds: [] as string[],
+    topicsForToday: [] as string[]
+  });
+
+  // === CIRURGIA 4: Lendo Missões Diárias do SQLite ===
+  useEffect(() => {
+    async function fetchDailyMissions() {
+      try {
+        const now = new Date();
+        const nowTime = now.getTime();
+        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+        const todayStr = now.toISOString().split('T')[0];
+
+        // 1. Buscando Tarefas de Hoje
+        let plannerConditions = [
+          Q.where('scheduled_date', todayStr),
+          Q.where('is_completed', false)
+        ];
+        if (activeTrack) plannerConditions.push(Q.where('track_id', activeTrack));
+        const todaysTasks = await database.get('planner_tasks').query(...plannerConditions).fetch();
+        let topicsToday = todaysTasks.map((t: any) => t.topicId).filter(Boolean);
+
+        // 2. Buscando Flashcards Atrasados
+        const dueFC = await database.get('flashcard_reviews').query(Q.where('next_review', Q.lte(nowTime))).fetchCount();
+        let fCount = dueFC || 0;
+
+        // 3. Buscando Caderno de Erros Local
+        const qAttempts = await database.get('question_attempts').query(Q.sortBy('created_at', Q.asc)).fetch();
+        const redemptionMap: Record<string, boolean> = {};
+        qAttempts.forEach((a: any) => { redemptionMap[a.itemId] = a.isCorrect; });
+
+        const errorIds = Object.keys(redemptionMap).filter(id => !redemptionMap[id]);
+        const weakFolders = new Set<string>();
+
+        if (errorIds.length > 0) {
+           const wrongQuestions = await database.get('questions').query(Q.where('id', Q.oneOf(errorIds))).fetch();
+           wrongQuestions.forEach((q: any) => { weakFolders.add(`${q.disciplineId || 'null'}|${q.topicId || 'null'}`); });
+        }
+
+        // 4. Buscando Tarefas Atrasadas da Agenda Local
+        let delayedConditions = [
+          Q.where('is_completed', false),
+          Q.where('scheduled_date', Q.lt(todayStr))
+        ];
+        if (activeTrack) delayedConditions.push(Q.where('track_id', activeTrack));
+        const delayedTasks = await database.get('planner_tasks').query(...delayedConditions).fetch();
+        const delayedTopics = delayedTasks.map((t: any) => t.topicId).filter(Boolean);
+
+        let mCount = 0; let mindmapIds: string[] = [];
+        let nCount = 0; let noteIds: string[] = [];
+
+        if (weakFolders.size > 0 || delayedTopics.length > 0) {
+           const allMindmaps = await database.get('questions').query(Q.where('type', 'mindmap')).fetch();
+           const recommendedMindmaps = allMindmaps.filter((m: any) => {
+              const mapSignature = `${m.disciplineId || 'null'}|${m.topicId || 'null'}`;
+              return weakFolders.has(mapSignature) || (m.topicId && delayedTopics.includes(m.topicId));
+           });
+           mindmapIds = recommendedMindmaps.map((m: any) => m.id);
+           mCount = mindmapIds.length;
+
+           const allNotes = await database.get('questions').query(Q.where('type', 'note')).fetch();
+           const recommendedTheoryNotes = allNotes.filter((n: any) => {
+              const noteSignature = `${n.disciplineId || 'null'}|${n.topicId || 'null'}`;
+              return weakFolders.has(noteSignature) || (n.topicId && delayedTopics.includes(n.topicId));
+           });
+           noteIds = recommendedTheoryNotes.map((n: any) => n.id);
+           nCount = noteIds.length;
+        }
+
+        setDailyMissions({ 
+          dueFlashcards: fCount, missedQuestions: errorIds.length, 
+          recommendedMindmaps: mCount, recommendedMindmapIds: mindmapIds, 
+          recommendedNotes: nCount, recommendedNoteIds: noteIds,
+          topicsForToday: topicsToday 
+        });
+
+      } catch (err) { console.error("Erro ao buscar missões diárias offline", err); }
+    }
+    fetchDailyMissions();
+  }, [activeTrack]);
+
+  // === CIRURGIA 3: Smart Play Lendo do Banco Offline ===
+  const handleSmartPlay = async (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setIsLoading(true);
+
+    try {
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      const todayStr = now.toISOString().split('T')[0];
+      
+      let conditions = [Q.where('scheduled_date', todayStr), Q.where('is_completed', false)];
+      if (activeTrack) conditions.push(Q.where('track_id', activeTrack));
+      
+      const tasks = await database.get('planner_tasks').query(...conditions).fetch();
+      
+      const discMap = new Map();
+      
+      // Mágica para pegar o nome da disciplina no offline
+      for (const t of (tasks as any[])) {
+         if (!t.disciplineId) continue;
+         if (!discMap.has(t.disciplineId)) {
+            // Consulta manual do nome (Já que o join é diferente no Watermelon)
+            const dRecord = await database.get('disciplines').find(t.disciplineId).catch(() => null);
+            discMap.set(t.disciplineId, { discId: t.disciplineId, discName: (dRecord as any)?.name || 'Geral', taskIds: [], topicIds: [] });
+         }
+         const d = discMap.get(t.disciplineId);
+         d.taskIds.push(t.id);
+         if (t.topicId) d.topicIds.push(t.topicId);
+      }
+
+      const queue = Array.from(discMap.values());
+      
+      if (queue.length > 0) {
+         onQuickStart('simulado_misto', 'smart_mix', JSON.stringify({ queue, currentIndex: 0 }));
+      } else {
+         if (dailyMissions.dueFlashcards > 0 || dailyMissions.missedQuestions > 0) {
+            onQuickStart('simulado_misto', 'smart_mix', JSON.stringify({ 
+               queue: [{ discId: 'geral', discName: 'Revisões e Erros Pendentes', taskIds: [], topicIds: [], isFallback: true }], 
+               currentIndex: 0 
+            }));
+         } else {
+            alert("Sua grade está limpa por hoje e não há revisões atrasadas! Aproveite para descansar ou adiantar matérias na Agenda.");
+         }
+      }
+    } catch (err) { console.error("Erro ao gerar Smart Mix offline:", err); }
+    setIsLoading(false);
+  };
+
+  useEffect(() => {
+    if (!activeTrack) {
+      const savedTrack = sessionStorage.getItem('reino_activeTrack');
+      const savedPath = sessionStorage.getItem('reino_folderPath');
+      if (savedTrack && savedPath && JSON.parse(savedPath).length > 0) onSelectTrack(savedTrack);
+    } else {
+      sessionStorage.setItem('reino_activeTrack', activeTrack);
+    }
+  }, [activeTrack, onSelectTrack]);
+
+  useEffect(() => { sessionStorage.setItem('reino_viewMode', viewMode); }, [viewMode]);
+  useEffect(() => { sessionStorage.setItem('reino_folderPath', JSON.stringify(folderPath)); }, [folderPath]);
+
+  useEffect(() => { 
+    setSelectedCategory(null); 
+    setIsSelectionMode(false);
+    setSelectedIds([]);
+  }, [folderPath]);
+
+  useEffect(() => {
+    const closeMenus = () => { setActiveMenu(null); };
+    if (activeMenu) { document.addEventListener('click', closeMenus); }
+    return () => document.removeEventListener('click', closeMenus);
+  }, [activeMenu]);
+
+  useEffect(() => {
+    const updateClock = () => setClock(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    updateClock();
+    const interval = setInterval(updateClock, 60000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // === CIRURGIA 5: Buscando as Trilhas Raiz ===
+  useEffect(() => {
+    async function fetchTracks() {
+      try {
+        const tData = await database.get('tracks').query(Q.sortBy('created_at', Q.asc)).fetch();
+        setTracks(tData.map((t: any) => ({ id: t.id, name: t.name, created_at: t.createdAt })));
+      } catch (error) { console.error("Erro Tracks Offline", error); }
+    }
+    fetchTracks();
+  }, []);
+
+  // === CIRURGIA 6: O Core do Diretório Híbrido Lendo do Offline ===
+  useEffect(() => {
+    async function fetchFolderContents() {
+      // O NOSSO DESEMBALADOR A VÁCUO
+      const parseContent = (c: any) => {
+        if (!c) return null;
+        try { return typeof c === 'string' ? JSON.parse(c) : c; } catch(e) { return null; }
+      };
+
+      if (isAttentionMode) {
+        setIsLoading(true);
+        try {
+          const questions = await database.get('questions').query(Q.where('is_attention', true)).fetch();
+          const formatted = questions.map((q: any) => ({ 
+             id: q.id, type: q.type, content: parseContent(q.content), name: q.name, discipline_id: q.disciplineId, topic_id: q.topicId,
+             _itemType: q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : q.type === 'flashcard' ? 'flashcard' : 'question' 
+          }));
+          setCurrentFolders([]); setCurrentFiles(formatted);
+        } catch(err) { console.error(err); }
+        setIsLoading(false);
+        return;
+      }
+
+      if (isNotebookMode) {
+        setIsLoading(true);
+        try {
+          if (folderPath.length === 0) {
+            const notebooks = await database.get('notebooks').query(Q.where('parent_id', null), Q.sortBy('name', Q.asc)).fetch();
+            setCurrentFolders(notebooks.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+            setCurrentFiles([]);
+          } else {
+            const currentFolder = folderPath[folderPath.length - 1];
+            const subFolders = await database.get('notebooks').query(Q.where('parent_id', currentFolder.id), Q.sortBy('name', Q.asc)).fetch();
+            setCurrentFolders(subFolders.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+
+            const nItems = await database.get('notebook_items').query(Q.where('notebook_id', currentFolder.id)).fetch();
+            const itemIds = nItems.map((ni: any) => ni.itemId);
+            
+            if (itemIds.length > 0) {
+               const linkedQuestions = await database.get('questions').query(Q.where('id', Q.oneOf(itemIds))).fetch();
+               const formattedFiles = linkedQuestions.map((q: any) => {
+                  const linkRef = nItems.find((ni: any) => ni.itemId === q.id);
+                  return {
+                     id: q.id, type: q.type, content: parseContent(q.content), name: q.name,
+                     _notebookLinkId: linkRef?.id, 
+                     _itemType: q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : q.type === 'flashcard' ? 'flashcard' : 'question'
+                  };
+               });
+               setCurrentFiles(formattedFiles);
+            } else {
+               setCurrentFiles([]);
+            }
+          }
+        } catch (err) { console.error(err); }
+        setIsLoading(false);
+        return;
+      }
+
+      if (!activeTrack) return;
+      setIsLoading(true);
+      try {
+        if (folderPath.length === 0) {
+          const disciplines = await database.get('disciplines').query(Q.where('track_id', activeTrack)).fetch();
+          setCurrentFolders(disciplines.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', discipline_id: d.id })));
+          setCurrentFiles([]); 
+        } else {
+          const currentFolder = folderPath[folderPath.length - 1];
+          const disciplineId = currentFolder.type === 'discipline' ? currentFolder.id : currentFolder.discipline_id;
+          
+          let folderConditions = currentFolder.type === 'discipline' 
+            ? [Q.where('discipline_id', currentFolder.id), Q.where('parent_id', null)]
+            : [Q.where('parent_id', currentFolder.id)];
+            
+          const folders = await database.get('topics').query(...folderConditions, Q.sortBy('name', Q.asc)).fetch();
+          setCurrentFolders(folders.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: disciplineId })));
+
+          let fileConditions = currentFolder.type === 'discipline'
+             ? [Q.where('discipline_id', disciplineId as string), Q.where('topic_id', null)]
+             : [Q.where('topic_id', currentFolder.id)];
+             
+          const filesQ = await database.get('questions').query(...fileConditions, Q.where('type', Q.notEq('flashcard'))).fetch();
+          const filesF = await database.get('questions').query(...fileConditions, Q.where('type', 'flashcard')).fetch();
+
+          const formattedQ = filesQ.map((q: any) => ({ id: q.id, type: q.type, content: parseContent(q.content), name: q.name, _itemType: q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : 'question' }));
+          const formattedF = filesF.map((f: any) => ({ id: f.id, type: f.type, content: parseContent(f.content), name: f.name, _itemType: 'flashcard' }));
+          
+          setCurrentFiles([...formattedQ, ...formattedF]);
+        }
+      } catch (error: any) { console.error(error); } 
+      finally { setIsLoading(false); }
+    }
+    fetchFolderContents();
+  }, [activeTrack, folderPath, isAttentionMode, isNotebookMode]);
+
+  const sortItems = (items: any[]) => {
+    return [...items].sort((a, b) => {
+      const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
+      
+      const nameA = stripFormat(a.name || a.content?.prompt || a.content?.front || a.prompt || a.front || '').toLowerCase();
+      const nameB = stripFormat(b.name || b.content?.prompt || b.content?.front || b.prompt || b.front || '').toLowerCase();
+
+      if (sortBy === 'newest') return timeB - timeA;
+      if (sortBy === 'oldest') return timeA - timeB;
+      if (sortBy === 'az') return nameA.localeCompare(nameB);
+      if (sortBy === 'za') return nameB.localeCompare(nameA);
+      return 0;
+    });
+  };
+
+  const sortedFolders = sortItems(currentFolders);
+  const sortedFiles = sortItems(currentFiles);
+
+  const toggleSelection = (id: string) => setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
+
+  // === MÁGICA: DRAG-TO-SELECT (SELEÇÃO DESLIZANTE NATIVA NO MOBILE) ===
+  const dragTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const isDraggingRef = useRef(false);
+  const lastToggledIdRef = useRef<string | null>(null);
+  const justFinishedDragRef = useRef(false);
+
+  const handleItemTouchStart = (id: string) => {
+    dragTimerRef.current = setTimeout(() => {
+      setIsSelectionMode(true);
+      isDraggingRef.current = true;
+      setSelectedIds(prev => prev.includes(id) ? prev : [...prev, id]);
+      lastToggledIdRef.current = id;
+      if (typeof window !== 'undefined' && navigator.vibrate) navigator.vibrate(50);
+    }, 400); // 400ms segurando para iniciar a seleção
+  };
+
+  const handleItemTouchMove = (e: React.TouchEvent) => {
+    if (!isDraggingRef.current) {
+      if (dragTimerRef.current) clearTimeout(dragTimerRef.current);
+      return;
+    }
+    
+    // Bloqueia o scroll da tela enquanto o dedo escorrega selecionando itens
+    if (e.cancelable) e.preventDefault();
+
+    const touch = e.touches[0];
+    const element = document.elementFromPoint(touch.clientX, touch.clientY);
+    const id = element?.closest('[data-item-id]')?.getAttribute('data-item-id');
+    
+    if (id && id !== lastToggledIdRef.current) {
+      setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
+      lastToggledIdRef.current = id;
+      if (typeof window !== 'undefined' && navigator.vibrate) navigator.vibrate(10);
+    }
+  };
+
+  const handleItemTouchEnd = () => {
+    if (dragTimerRef.current) clearTimeout(dragTimerRef.current);
+    if (isDraggingRef.current) {
+      justFinishedDragRef.current = true;
+      setTimeout(() => justFinishedDragRef.current = false, 300); // Impede que o clique final desative a pasta sem querer
+    }
+    isDraggingRef.current = false;
+    lastToggledIdRef.current = null;
+  };
+
+  const handleSelectAll = () => {
+    if (searchQuery.trim().length >= 2) {
+      const allIds = searchResults.map(f => f.id);
+      if (selectedIds.length === allIds.length && allIds.length > 0) setSelectedIds([]);
+      else setSelectedIds(allIds);
+      return;
+    }
+    const filesToConsider = selectedCategory ? sortedFiles.filter(f => f._itemType === selectedCategory) : sortedFiles;
+    const allIds = [...sortedFolders.map(f => f.id), ...filesToConsider.map(f => f.id)];
+    if (selectedIds.length === allIds.length && allIds.length > 0) setSelectedIds([]);
+    else setSelectedIds(allIds);
+  };
+
+  // === CIRURGIA 7: Mutação de Trilhas no SQLite ===
+  const handleCreateTrack = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setPromptConfig({
+      isOpen: true,
+      title: 'Nova Trilha',
+      placeholder: 'Nome da nova Trilha de Estudos...',
+      value: '',
+      onConfirm: async (val) => {
+        try {
+          await database.write(async () => {
+             const newTrack = await database.get('tracks').create((t: any) => {
+                t.name = val.trim();
+             });
+             setTracks(prev => [...prev, { id: newTrack.id, name: (newTrack as any).name }]);
+          });
+        } catch (err: any) { alert(`Erro ao criar Trilha localmente: ${err.message}`); }
+      }
+    });
+  };
+
+  const handleRenameTrack = (e: React.MouseEvent, id: string, currentName: string) => {
+    e.stopPropagation();
+    setPromptConfig({
+      isOpen: true,
+      title: 'Renomear Trilha',
+      placeholder: 'Novo nome da Trilha...',
+      value: currentName,
+      onConfirm: async (val) => {
+        if (val.trim() === currentName) return;
+        try {
+          await database.write(async () => {
+             const track = await database.get('tracks').find(id);
+             await track.update((t: any) => { t.name = val.trim(); });
+          });
+          setTracks(prev => prev.map(t => t.id === id ? { ...t, name: val.trim() } : t));
+        } catch (err: any) { alert(`Erro ao renomear localmente: ${err.message}`); }
+      }
+    });
+  };
+
+  const handleDeleteTrack = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    if (!window.confirm("CUIDADO: Tem certeza que deseja apagar esta Trilha permanentemente do celular?")) return;
+    try {
+      await database.write(async () => {
+         const track = await database.get('tracks').find(id);
+         await track.destroyPermanently();
+      });
+      setTracks(prev => prev.filter(t => t.id !== id));
+      if (activeTrack === id) { onSelectTrack(null); sessionStorage.removeItem('reino_activeTrack'); }
+    } catch (err: any) { alert(`Erro ao excluir Trilha local: ${err.message}`); }
+  };
+
+  // === CIRURGIA 8: Pastas e Arquivos Lendo do Banco Offline ===
+  const handleCreateFolder = async (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (!newFolderName.trim()) return;
+    setIsNewFolderModalOpen(false);
+    setIsLoading(true); 
+    try {
+      await database.write(async () => {
+        if (isNotebookMode) {
+          const parentId = folderPath.length === 0 ? null : folderPath[folderPath.length - 1].id;
+          const novo = await database.get('notebooks').create((n: any) => {
+             n.name = newFolderName;
+             n.parentId = parentId;
+          });
+          setCurrentFolders(prev => [...prev, { id: novo.id, name: (novo as any).name, type: 'notebook' }].sort((a, b) => a.name.localeCompare(b.name)));
+        } else {
+          if (folderPath.length === 0) {
+            const novaDisc = await database.get('disciplines').create((d: any) => {
+               d.name = newFolderName;
+               d.trackId = activeTrack;
+            });
+            setCurrentFolders(prev => [...prev, { id: novaDisc.id, name: (novaDisc as any).name, type: 'discipline', discipline_id: novaDisc.id }].sort((a, b) => a.name.localeCompare(b.name)));
+          } else {
+            const currentFolder = folderPath[folderPath.length - 1];
+            const novoTopico = await database.get('topics').create((t: any) => {
+               t.name = newFolderName;
+               t.disciplineId = currentFolder.type === 'discipline' ? currentFolder.id : currentFolder.discipline_id;
+               t.parentId = currentFolder.type === 'discipline' ? null : currentFolder.id;
+            });
+            setCurrentFolders(prev => [...prev, { id: novoTopico.id, name: (novoTopico as any).name, type: 'topic', discipline_id: (novoTopico as any).disciplineId }].sort((a, b) => a.name.localeCompare(b.name)));
+          }
+        }
+      });
+    } catch (err: any) { alert(`Houve um erro local ao criar a pasta: ${err.message}`); } 
+    finally { setNewFolderName(''); setIsLoading(false); }
+  };
+
+  const handleDelete = async (e: React.MouseEvent, id: string, type: string, fileItemType?: string) => {
+    e.stopPropagation();
+    setActiveMenu(null); 
+    
+    if (type === 'file' && isNotebookMode) {
+      if (!window.confirm("Retirar este item do caderno?")) return;
+      try {
+        const linkId = currentFiles.find(f => f.id === id)?._notebookLinkId;
+        if (linkId) {
+          await database.write(async () => {
+             const link = await database.get('notebook_items').find(linkId);
+             await link.destroyPermanently();
+          });
+          setCurrentFiles(prev => prev.filter(item => item.id !== id));
+        }
+      } catch (err: any) { alert(`Erro local: ${err.message}`); }
+      return;
+    }
+
+    if (!window.confirm("Excluir item permanentemente?")) return;
+    try {
+      await database.write(async () => {
+        let table = type === 'discipline' ? 'disciplines' : type === 'topic' ? 'topics' : type === 'notebook' ? 'notebooks' : 'questions';
+        const record = await database.get(table).find(id);
+        await record.destroyPermanently();
+      });
+      if (type === 'discipline' || type === 'topic' || type === 'notebook') setCurrentFolders(prev => prev.filter(item => item.id !== id));
+      else setCurrentFiles(prev => prev.filter(item => item.id !== id));
+    } catch (err: any) { alert(`Erro na base local: ${err.message}`); }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    if (!window.confirm(`ATENÇÃO: Deseja excluir permanentemente ${selectedIds.length} item(ns)?`)) return;
+    setIsProcessingAction(true);
+    
+    try {
+      const filesToDel = currentFiles.filter(f => selectedIds.includes(f.id)).map(f => f.id);
+      const foldersToDel = currentFolders.filter(f => selectedIds.includes(f.id));
+
+      await database.write(async () => {
+         if (isNotebookMode && filesToDel.length > 0) {
+            const linkIds = currentFiles.filter(f => selectedIds.includes(f.id)).map(f => f._notebookLinkId).filter(Boolean);
+            for (const lid of linkIds) {
+               const l = await database.get('notebook_items').find(lid);
+               await l.destroyPermanently();
+            }
+         } else if (filesToDel.length > 0) {
+            for (const fid of filesToDel) {
+               const q = await database.get('questions').find(fid);
+               await q.destroyPermanently();
+            }
+         }
+         
+         for (const f of foldersToDel) {
+            let table = f.type === 'discipline' ? 'disciplines' : f.type === 'topic' ? 'topics' : 'notebooks';
+            const record = await database.get(table).find(f.id);
+            await record.destroyPermanently();
+         }
+      });
+
+      setCurrentFolders(prev => prev.filter(item => !selectedIds.includes(item.id)));
+      setCurrentFiles(prev => prev.filter(item => !selectedIds.includes(item.id)));
+      setIsSelectionMode(false); setSelectedIds([]);
+    } catch (err: any) { alert(`Falha local: ${err.message}`); } 
+    finally { setIsProcessingAction(false); }
+  };
+
+  const handleRenameFolder = (e: React.MouseEvent, id: string, type: string, currentName: string) => {
+    e.stopPropagation();
+    setActiveMenu(null); 
+    setPromptConfig({
+      isOpen: true,
+      title: 'Renomear Pasta',
+      placeholder: 'Novo nome...',
+      value: currentName,
+      onConfirm: async (val) => {
+        if (val.trim() === currentName) return;
+        try {
+          await database.write(async () => {
+             const table = type === 'discipline' ? 'disciplines' : type === 'notebook' ? 'notebooks' : 'topics';
+             const record = await database.get(table).find(id);
+             await record.update((r: any) => { r.name = val.trim(); });
+          });
+          setCurrentFolders(prev => prev.map(f => f.id === id ? { ...f, name: val.trim() } : f));
+        } catch (err: any) { alert(`Erro local: ${err.message}`); }
+      }
+    });
+  };
+
+  // === CIRURGIA 9: Lógica Simplificada de Destino para Move/Copy ===
+  const openMoveCopyModal = (e: React.MouseEvent, action: 'move'|'copy', singleItem?: any) => {
+    e.stopPropagation();
+    setActiveMenu(null);
+    let itemsToProcess = [];
+    
+    if (singleItem) {
+      itemsToProcess = [singleItem];
+    } else {
+      if (selectedIds.length === 0) return;
+      itemsToProcess = [
+        ...currentFolders.filter(f => selectedIds.includes(f.id) && (f.type === 'topic' || f.type === 'discipline' || f.type === 'notebook')),
+        ...currentFiles.filter(f => selectedIds.includes(f.id))
+      ];
+      if (itemsToProcess.length === 0) return alert("Selecione itens válidos.");
+    }
+
+    setDestMode(isNotebookMode ? 'notebooks' : 'tracks');
+    setDestPath([]); 
+    setMoveCopyModal({ isOpen: true, action, items: itemsToProcess });
+  };
+
+  const executeMoveCopy = async () => {
+    if (destPath.length === 0 && destMode === 'tracks') return alert("Navegue e selecione uma Disciplina ou Assunto.");
+    setIsProcessingAction(true);
+    // Nota: Como o app se tornou Local First, as migrações em massa pesadas
+    // serão tratadas diretamente pela camada do RxDB/Estúdio em futuras atualizações.
+    alert("Função de movimentação pausada durante a migração para o motor Offline.");
+    setIsProcessingAction(false);
+    setMoveCopyModal({isOpen: false, action: 'move', items: []});
+    setIsSelectionMode(false); setSelectedIds([]);
+  };
+
+  useEffect(() => {
+    async function fetchDestinations() {
+      if (!moveCopyModal.isOpen) return;
+      setDestLoading(true);
+      try {
+        if (destMode === 'notebooks') {
+          if (destPath.length === 0) {
+            const data = await database.get('notebooks').query(Q.where('parent_id', null)).fetch();
+            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+          } else {
+            const current = destPath[destPath.length - 1];
+            const data = await database.get('notebooks').query(Q.where('parent_id', current.id)).fetch();
+            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+          }
+        } else {
+          if (destPath.length === 0) {
+            const data = await database.get('tracks').query().fetch();
+            setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'track' })));
+          } else {
+            const current = destPath[destPath.length - 1];
+            if (current.type === 'track') {
+              const data = await database.get('disciplines').query(Q.where('track_id', current.id)).fetch();
+              setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', track_id: current.id })));
+            } else if (current.type === 'discipline') {
+              const data = await database.get('topics').query(Q.where('discipline_id', current.id), Q.where('parent_id', null)).fetch();
+              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.id })));
+            } else if (current.type === 'topic') {
+              const data = await database.get('topics').query(Q.where('parent_id', current.id)).fetch();
+              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.discipline_id })));
+            }
+          }
+        }
+      } catch (error) { console.error("Erro ao buscar destinos:", error); } 
+      finally { setDestLoading(false); }
+    }
+    fetchDestinations();
+  }, [moveCopyModal.isOpen, destPath, destMode]);
+
+  const handleOpenFolder = (item: any) => {
+    if (isSelectionMode) { toggleSelection(item.id); return; }
+    if (activeMenu) return;
+    setFolderPath([...folderPath, { id: item.id, name: item.name, type: item.type, discipline_id: item.discipline_id }]);
+  };
+
+  const handleBack = () => {
+    setSearchQuery('');
+    setSearchFilters(['question', 'flashcard', 'mindmap', 'note']);
+    
+    if (selectedCategory) {
+      setSelectedCategory(null);
+    } else if (folderPath.length > 0) {
+      setFolderPath(folderPath.slice(0, -1));
+    } else { 
+      onSelectTrack(null); 
+      sessionStorage.removeItem('reino_activeTrack'); 
+      setIsAttentionMode(false);
+      setIsNotebookMode(false); // Retorna pra visão geral ao zerar tudo
+    }
+    
+    setIsSelectionMode(false); 
+    setSelectedIds([]);
+  };
+
+  const handleNavigateToCrumb = (index: number) => {
+    setSearchQuery('');
+    setSearchFilters(['question', 'flashcard', 'mindmap', 'note']);
+    setFolderPath(folderPath.slice(0, index + 1));
+  };
+
+  const handleCreateContextual = (e: React.MouseEvent, type: 'question' | 'flashcard' | 'mindmap' | 'note') => {
+    e.stopPropagation();
+    setIsAddMenuOpen(false);
+    const disciplineNode = folderPath.find(f => f.type === 'discipline');
+    const topicNode = folderPath[folderPath.length - 1]?.type === 'topic' ? folderPath[folderPath.length - 1] : null;
+    onOpenModule('studio', { 
+      type: type, 
+      trackId: activeTrack,
+      disciplineId: disciplineNode ? disciplineNode.id : null, 
+      topicId: topicNode ? topicNode.id : null 
+    });
+  };
+
+  const activeTrackObj = tracks.find(t => t.id === activeTrack);
+  const qCount = currentFiles.filter(f => f._itemType === 'question').length;
+  const fCount = currentFiles.filter(f => f._itemType === 'flashcard').length;
+  const mCount = currentFiles.filter(f => f._itemType === 'mindmap').length; 
+  const nCount = currentFiles.filter(f => f._itemType === 'note').length;
+  const currentFolderId = folderPath.length > 0 ? folderPath[folderPath.length - 1].id : (isAttentionMode ? 'attention' : '');
+  const filesToRender = selectedCategory ? sortedFiles.filter(f => f._itemType === selectedCategory) : sortedFiles;
+
+  // === CIRURGIA 10: Busca Local na Lupa e Localização ===
+  useEffect(() => {
+    if (!searchQuery || searchQuery.trim().length < 2) {
+       setSearchResults([]);
+       return;
+    }
+    const timer = setTimeout(async () => {
+       setIsLoading(true);
+       const parseContent = (c: any) => {
+         if (!c) return null;
+         try { return typeof c === 'string' ? JSON.parse(c) : c; } catch(e) { return null; }
+       };
+
+       try {
+          let qDataRes: any[] = [];
+          if (isAttentionMode) {
+            qDataRes = await database.get('questions').query(Q.where('is_attention', true)).fetch();
+          } else if (activeTrack) {
+            const disciplines = await database.get('disciplines').query(Q.where('track_id', activeTrack)).fetch();
+            const dIds = disciplines.map(d => d.id);
+            if (dIds.length > 0) {
+              qDataRes = await database.get('questions').query(Q.where('discipline_id', Q.oneOf(dIds))).fetch();
+            }
+          }
+
+          const term = searchQuery.toLowerCase();
+          const filtered = qDataRes.filter((q: any) => {
+             const itemType = q.type === 'flashcard' ? 'flashcard' : q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : 'question';
+             if (!searchFilters.includes(itemType)) return false;
+
+             const contentObj = parseContent(q.content) || {};
+             const prompt = stripFormat(contentObj.prompt || '').toLowerCase();
+             const front = stripFormat(contentObj.front || '').toLowerCase();
+             const back = stripFormat(contentObj.back || '').toLowerCase();
+             const title = stripFormat(contentObj.title || '').toLowerCase();
+             const name = stripFormat(q.name || '').toLowerCase();
+             return prompt.includes(term) || front.includes(term) || back.includes(term) || name.includes(term) || title.includes(term);
+          }).map((q: any) => ({
+             id: q.id, type: q.type, content: parseContent(q.content), name: q.name, discipline_id: q.disciplineId, topic_id: q.topicId,
+             _itemType: q.type === 'flashcard' ? 'flashcard' : q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : 'question'
+          }));
+          setSearchResults(filtered);
+
+       } catch(err) { console.error(err); }
+       setIsLoading(false);
+    }, 600); 
+    return () => clearTimeout(timer);
+  }, [searchQuery, activeTrack, searchFilters, isAttentionMode]);
+
+  const handleLocate = async (e: React.MouseEvent, item: any) => {
+    e.stopPropagation();
+    setIsLoading(true);
+    try {
+       const dData = await database.get('disciplines').find(item.discipline_id) as any;
+       const newPath: any[] = [{ id: dData.id, name: dData.name, type: 'discipline', discipline_id: dData.id }];
+       
+       if (item.topic_id) {
+          const tData = await database.get('topics').find(item.topic_id) as any;
+          newPath.push({ id: tData.id, name: tData.name, type: 'topic', discipline_id: item.discipline_id });
+       }
+       
+       setFolderPath(newPath); 
+       setSearchQuery('');     
+       setSearchResults([]);
+       setActiveMenu(null);
+    } catch (err) { console.error(err); }
+    setIsLoading(false);
+  };
+
+  if (!isMounted) return <div className="flex h-[100dvh] w-screen bg-fundo" />;
+
+  return (
+    <div className="flex fixed inset-0 min-h-screen w-screen bg-fundo text-texto overflow-hidden font-sans transition-colors duration-300">
+      
+      <style dangerouslySetInnerHTML={{__html: `
+        @media (min-width: 768px) {
+          .custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+          .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+          .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--color-superficie); border-radius: 4px; border: 1px solid var(--color-borda); }
+          .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--color-opaco); }
+        }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      `}} />
+
+      {/* MODAL DE MOVER / COPIAR (Compacto e Centralizado com Múltiplos Ambientes) */}
+      {moveCopyModal.isOpen && (
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setMoveCopyModal({isOpen: false, action: 'move', items: []})} />
+          <div className="bg-superficie border border-borda p-5 md:p-6 rounded-[2rem] shadow-2xl z-10 w-[92vw] md:w-full max-w-md flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 transition-colors">
+            
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg md:text-xl font-bold flex items-center gap-2 md:gap-3 text-texto transition-colors">
+                {moveCopyModal.action === 'move' ? <ArrowRightLeft className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'} size={20} /> : <Copy className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'} size={20} />}
+                {moveCopyModal.action === 'move' ? 'Mover para...' : 'Copiar para...'}
+              </h3>
+              <button onClick={() => setMoveCopyModal({isOpen: false, action: 'move', items: []})} className="text-opaco hover:text-texto transition bg-hover p-1.5 rounded-full"><X size={20} /></button>
+            </div>
+            
+            {/* TOGGLE MODO: Trilhas ou Cadernos */}
+            <div className={`flex p-1 rounded-xl border mb-3 transition-colors shrink-0 ${theme === 'light' ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+               <button 
+                 onClick={() => { setDestMode('tracks'); setDestPath([]); }} 
+                 className={`flex-1 flex justify-center items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${destMode === 'tracks' ? (theme === 'light' ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
+               >
+                 <Crown size={14} /> Trilhas
+               </button>
+               <button 
+                 onClick={() => { setDestMode('notebooks'); setDestPath([]); }} 
+                 className={`flex-1 flex justify-center items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${destMode === 'notebooks' ? (theme === 'light' ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-500 text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
+               >
+                 <BookOpen size={14} /> Cadernos
+               </button>
+            </div>
+
+            <div className="flex gap-2 bg-fundo border border-borda p-3 rounded-xl overflow-x-auto mb-4 items-center shrink-0 hide-scrollbar transition-colors">
+               <button onClick={() => setDestPath([])} className={`p-1 rounded transition text-opaco cursor-pointer ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600' : 'hover:bg-white/10 hover:text-[#00a8e1]'}`}>
+                 {destMode === 'tracks' ? <Crown size={16}/> : <BookOpen size={16}/>}
+               </button>
+               {destPath.map((p, i) => (
+                  <React.Fragment key={p.id}>
+                    <ChevronRight size={16} className="text-opaco shrink-0 transition-colors" />
+                    <button onClick={() => setDestPath(destPath.slice(0, i+1))} className={`whitespace-nowrap text-sm font-bold text-texto transition cursor-pointer ${theme === 'light' ? 'hover:text-sky-600' : 'hover:text-[#00a8e1]'}`}>{p.name}</button>
+                  </React.Fragment>
+               ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto bg-fundo rounded-xl border border-borda p-2 hide-scrollbar md:custom-scrollbar relative transition-colors shadow-inner">
+               {destLoading ? (
+                 <div className="absolute inset-0 flex items-center justify-center"><Loader2 className={`animate-spin ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`} size={32} /></div>
+               ) : (
+                  destFolders.length === 0 ? <p className="text-center mt-10 text-opaco text-sm transition-colors">Nenhuma subpasta aqui. Salve os arquivos neste nível.</p> :
+                  destFolders.map(f => (
+                     <button key={f.id} onClick={() => setDestPath([...destPath, f])} className={`w-full text-left p-3 rounded-lg flex items-center justify-between group transition-colors cursor-pointer border-b border-borda last:border-0 ${theme === 'light' ? 'hover:bg-sky-50' : 'hover:bg-[#00a8e1]/10'}`}>
+                        <div className="flex items-center gap-3">
+                          {f.type === 'track' ? <Crown size={18} className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}/> : f.type === 'notebook' ? <BookOpen size={18} className={theme === 'light' ? 'text-purple-500' : 'text-purple-400'}/> : f.type === 'discipline' ? <Folder size={18} className={theme === 'light' ? 'text-sky-500' : 'text-[#00a8e1]/80'}/> : <FolderOpen size={18} className="text-opaco"/>}
+                          <span className={`font-bold text-sm text-texto transition-colors line-clamp-1 ${theme === 'light' ? 'group-hover:text-sky-600' : 'group-hover:text-[#00a8e1]'}`}>{f.name}</span>
+                        </div>
+                        <ChevronRight size={16} className={`text-opaco transition-colors ${theme === 'light' ? 'group-hover:text-sky-600' : 'group-hover:text-[#00a8e1]'}`} />
+                     </button>
+                  ))
+               )}
+            </div>
+
+            <div className="flex justify-end gap-3 pt-4 border-t border-borda shrink-0 mt-4 transition-colors">
+              <button onClick={() => setMoveCopyModal({isOpen: false, action: 'move', items: []})} className={`px-4 py-2.5 md:px-5 rounded-xl text-sm font-bold transition-colors cursor-pointer shadow-sm ${theme === 'light' ? 'bg-white border border-borda text-opaco hover:text-texto hover:bg-hover' : 'bg-transparent border border-transparent text-opaco hover:text-texto hover:border-borda hover:bg-hover'}`}>Cancelar</button>
+              <button 
+                onClick={executeMoveCopy} 
+                disabled={destLoading || isProcessingAction} 
+                className={`px-5 py-2.5 md:px-6 rounded-xl text-sm font-bold text-white transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2 shadow-md ${theme === 'light' ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
+              >
+                {isProcessingAction ? <Loader2 size={16} className="animate-spin" /> : 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE ENTRADA DE TEXTO (Substituto do Window.Prompt) */}
+      {promptConfig.isOpen && (
+        <div className="fixed inset-0 z-[1000] max-md:z-[90] flex items-center justify-center p-4 max-md:p-0 max-md:items-end">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setPromptConfig({...promptConfig, isOpen: false})} />
+          <div className="bg-superficie border-borda p-5 md:p-6 shadow-2xl z-10 w-full max-w-md md:rounded-[2rem] md:border max-md:rounded-t-3xl max-md:rounded-b-none max-md:pb-24 max-md:pt-5 max-md:border-t animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-200 transition-colors">
+            <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-5" />
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg md:text-xl font-bold flex items-center gap-2 text-texto transition-colors"><Edit2 className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'} /> {promptConfig.title}</h3>
+              <button onClick={() => setPromptConfig({...promptConfig, isOpen: false})} className="text-opaco hover:text-texto transition cursor-pointer bg-hover p-1.5 rounded-full"><X size={20} /></button>
+            </div>
+            <input 
+              type="text" placeholder={promptConfig.placeholder} value={promptConfig.value}
+              onChange={(e) => setPromptConfig({...promptConfig, value: e.target.value})} 
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && promptConfig.value.trim()) {
+                  promptConfig.onConfirm(promptConfig.value);
+                  setPromptConfig({...promptConfig, isOpen: false});
+                }
+              }} 
+              className={`w-full bg-fundo border border-borda rounded-xl p-4 text-sm md:text-base text-texto focus:outline-none transition-colors mb-6 shadow-inner ${theme === 'light' ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} autoFocus
+            />
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setPromptConfig({...promptConfig, isOpen: false})} className={`px-4 py-2.5 md:px-5 rounded-xl text-sm font-bold transition-colors cursor-pointer shadow-sm ${theme === 'light' ? 'bg-white border border-borda text-opaco hover:text-texto hover:bg-hover' : 'bg-transparent border border-transparent text-opaco hover:text-texto hover:border-borda hover:bg-hover'}`}>Cancelar</button>
+              <button 
+                onClick={() => { promptConfig.onConfirm(promptConfig.value); setPromptConfig({...promptConfig, isOpen: false}); }} 
+                disabled={!promptConfig.value.trim()} 
+                className={`px-5 py-2.5 md:px-6 rounded-xl text-sm font-bold text-white transition-all cursor-pointer disabled:opacity-50 shadow-md ${theme === 'light' ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
+              >
+                Confirmar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isNewFolderModalOpen && (
+        <div className="fixed inset-0 z-[1000] max-md:z-[90] flex items-center justify-center p-4 max-md:p-0 max-md:items-end">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setIsNewFolderModalOpen(false)} />
+          <div className="bg-superficie border-borda p-5 md:p-6 shadow-2xl z-10 w-full max-w-md md:rounded-[2rem] md:border max-md:rounded-t-3xl max-md:rounded-b-none max-md:pb-24 max-md:pt-5 max-md:border-t animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-200 transition-colors">
+            <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-5" />
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg md:text-xl font-bold flex items-center gap-2 text-texto transition-colors"><FolderPlus className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'} /> Criar Nova Pasta</h3>
+              <button onClick={() => setIsNewFolderModalOpen(false)} className="text-opaco hover:text-texto transition cursor-pointer bg-hover p-1.5 rounded-full"><X size={20} /></button>
+            </div>
+            <p className="text-[11px] md:text-sm text-opaco mb-4 transition-colors">Esta pasta será criada no diretório atual.</p>
+            <input 
+              type="text" placeholder="Nome da Pasta..." value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleCreateFolder()} 
+              className={`w-full bg-fundo border border-borda rounded-xl p-4 text-sm md:text-base text-texto focus:outline-none transition-colors mb-6 shadow-inner ${theme === 'light' ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} autoFocus
+            />
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setIsNewFolderModalOpen(false)} className={`px-4 py-2.5 md:px-5 rounded-xl text-sm font-bold transition-colors cursor-pointer shadow-sm ${theme === 'light' ? 'bg-white border border-borda text-opaco hover:text-texto hover:bg-hover' : 'bg-transparent border border-transparent text-opaco hover:text-texto hover:border-borda hover:bg-hover'}`}>Cancelar</button>
+              <button onClick={(e) => handleCreateFolder(e)} disabled={!newFolderName.trim()} className={`px-5 py-2.5 md:px-6 rounded-xl text-sm font-bold text-white transition-all cursor-pointer disabled:opacity-50 shadow-md ${theme === 'light' ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}>Criar Pasta</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SIDEBAR PC (Oculto no Mobile) */}
+      <aside className="w-[270px] bg-superficie hidden md:flex flex-col shadow-[2px_0_15px_rgba(0,0,0,0.1)] z-[100] border-r border-borda relative transition-colors duration-400">
+        
+        <div className="pt-8 pb-6 px-6 border-b border-borda mb-4 flex justify-center items-center relative transition-colors">
+          <img src="/logo.png" alt="Logo" className="h-40 w-auto max-w-[200px] object-contain drop-shadow-xl" />
+        </div>
+
+        <nav className="flex flex-col flex-1 overflow-y-auto pb-5 custom-scrollbar">
+          
+          <button onClick={() => { onSelectTrack(null); setFolderPath([]); sessionStorage.removeItem('reino_activeTrack'); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
+             <LayoutGrid size={18} /> Visão Geral
+          </button>
+
+          <div className="flex items-center justify-between mt-6 mb-2 px-6">
+            <span className="text-[11px] uppercase text-opaco font-bold tracking-widest transition-colors">Suas Trilhas</span>
+            <button onClick={handleCreateTrack} className={`transition-colors p-1 rounded cursor-pointer ${theme === 'light' ? 'text-sky-600 hover:bg-sky-100' : 'text-[#00a8e1] hover:bg-[#00a8e1]/10'}`} title="Nova Trilha"><Plus size={16} /></button>
+          </div>
+          
+          {tracks.map(track => (
+            <div key={track.id} className="relative group">
+              <button onClick={() => { onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 pr-20 flex items-center text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
+                <span className="truncate">{track.name}</span>
+              </button>
+              <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button onClick={(e) => handleRenameTrack(e, track.id, track.name)} className={`transition-colors cursor-pointer ${theme === 'light' ? 'text-opaco hover:text-sky-600' : 'text-opaco hover:text-[#00a8e1]'}`}><PencilLine size={14} /></button>
+                <button onClick={(e) => handleDeleteTrack(e, track.id)} className="text-opaco hover:text-red-500 transition-colors cursor-pointer"><Trash2 size={14} /></button>
+              </div>
+            </div>
+          ))}
+
+          {/* === A NOVA ABA: MEUS CADERNOS === */}
+          <div className="flex items-center justify-between mt-6 mb-2 px-6">
+            <span className="text-[11px] uppercase text-opaco font-bold tracking-widest transition-colors">Sua Biblioteca</span>
+          </div>
+          <button 
+            onClick={() => { setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); }} 
+            className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors w-full text-left cursor-pointer border-l-4 ${isNotebookMode ? (theme === 'light' ? 'border-purple-600 bg-purple-50 text-purple-700' : 'border-purple-500 bg-purple-500/10 text-purple-400') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}
+          >
+            <FolderOpen size={18} className={isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-400') : 'text-opaco'} /> Meus Cadernos
+          </button>
+
+          <span className="mt-8 mb-2 px-6 text-[11px] uppercase text-opaco font-bold tracking-widest opacity-50 transition-colors">Ferramentas</span>
+
+          <button onClick={() => onOpenModule('planner')} className="py-3.5 px-6 flex items-center gap-3 text-sm font-bold border-l-4 border-transparent text-opaco hover:bg-hover hover:text-texto transition-colors w-full text-left cursor-pointer">
+             <CalendarDays size={18} /> Agenda (Planner)
+          </button>
+
+          <button onClick={(e) => { e.stopPropagation(); onOpenModule('studio'); }} className="py-3.5 px-6 flex items-center gap-3 text-sm font-bold border-l-4 border-transparent text-opaco hover:bg-hover hover:text-texto transition-colors w-full text-left cursor-pointer">
+             <PlusCircle size={18} /> Stúdio de Criação
+          </button>
+          
+          <button onClick={(e) => { e.stopPropagation(); onOpenModule('importer_mass'); }} className="py-3.5 px-6 flex items-center gap-3 text-sm font-bold border-l-4 border-transparent text-opaco hover:bg-hover hover:text-texto transition-colors w-full text-left cursor-pointer">
+            <FileText size={18} /> Import. Inteligente
+          </button>
+          
+          <button 
+            onClick={() => { setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); }} 
+            className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors w-full text-left cursor-pointer border-l-4 ${isAttentionMode ? (theme === 'light' ? 'border-red-600 bg-red-50 text-red-700' : 'border-red-500 bg-red-500/10 text-red-500') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}
+          >
+            <AlertCircle size={18} className={isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco'} /> Central de Atenção
+          </button>
+        </nav>
+      </aside>
+
+      {/* BOTTOM TAB BAR (MOBILE) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-superficie/90 backdrop-blur-xl border-t border-borda z-[100] transition-colors duration-300 pb-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+         
+         {/* BOTÃO PLAY FIXO NO CENTRO (SMART PLAY) */}
+         <div className="absolute left-1/2 -translate-x-1/2 -top-5 z-20 pointer-events-auto">
+            <button 
+              onClick={handleSmartPlay} 
+              className={`w-14 h-14 rounded-full flex items-center justify-center shadow-lg transition-transform hover:scale-105 border-4 cursor-pointer ${theme === 'light' ? 'bg-sky-600 text-white border-fundo shadow-sky-600/30' : 'bg-[#00a8e1] text-white border-fundo shadow-[#00a8e1]/30'}`}
+              title="Iniciar Mix Diário"
+            >
+               <Play size={28} className="fill-current ml-1" />
+            </button>
+         </div>
+
+         {/* CARROSSEL INTELIGENTE (Contínuo com lacunas fantasma alinhadas ao centro) */}
+         <div className="flex w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory pt-2 relative z-10 pointer-events-auto">
+           
+           <button onClick={() => { onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : 'text-opaco hover:text-texto'}`}>
+              <LayoutGrid size={20} />
+              <span className="text-[9px] font-bold">Início</span>
+           </button>
+           
+           <button onClick={() => onOpenModule('planner')} className="w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors">
+              <CalendarDays size={20} />
+              <span className="text-[9px] font-bold">Agenda</span>
+           </button>
+           
+           {/* ESPAÇADOR FANTASMA 1 (Centro da View 1) */}
+           <div className="w-[20%] shrink-0 snap-center pointer-events-none opacity-0"></div>
+           
+           <button onClick={() => { setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); }} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-500') : 'text-opaco hover:text-texto'}`}>
+              <FolderOpen size={20} />
+              <span className="text-[9px] font-bold">Cadernos</span>
+           </button>
+
+           <button onClick={() => { setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); }} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco hover:text-texto'}`}>
+              <AlertCircle size={20} />
+              <span className="text-[9px] font-bold">Atenção</span>
+           </button>
+
+           {/* ESPAÇADOR FANTASMA 2 (Centro da View 2) */}
+           <div className="w-[20%] shrink-0 snap-center pointer-events-none opacity-0"></div>
+
+           <button onClick={(e) => { e.stopPropagation(); onOpenModule('studio'); }} className="w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors cursor-pointer">
+              <Plus size={20} />
+              <span className="text-[9px] font-bold">Criar</span>
+           </button>
+
+           <button onClick={() => onOpenModule('importer_mass')} className="w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors cursor-pointer">
+              <FileText size={20} />
+              <span className="text-[9px] font-bold">Importar</span>
+           </button>
+
+         </div>
+      </nav>
+
+      {/* ÁREA PRINCIPAL */}
+      <main className="flex-1 flex flex-col min-h-screen w-full max-w-[100vw] overflow-y-auto overflow-x-hidden relative bg-fundo hide-scrollbar md:custom-scrollbar transition-colors duration-300 pb-32 md:pb-0">
+        
+        {/* HEADER FLUTUANTE (Apenas Ferramentas de Sistema) */}
+        <div className="absolute top-4 right-2 md:top-6 md:right-8 flex justify-end items-center z-[90] pointer-events-none transition-colors duration-300 w-full px-2 md:px-0">
+          
+          <div className="flex items-center justify-end gap-1.5 md:gap-3 pointer-events-auto w-full md:w-auto">
+            
+            {/* RELÓGIO */}
+            <div className={`backdrop-blur-xl border px-3 py-1.5 md:px-4 md:py-2 rounded-full flex items-center shadow-lg transition-colors shrink-0 ${theme === 'light' ? 'bg-white/80 border-white/40 text-texto' : 'bg-[#0f171e]/80 border-white/10 text-white'}`}>
+              <span className="text-[10px] md:text-sm font-bold tracking-widest">{clock}</span>
+            </div>
+            
+            {/* TEMA (DARK/LIGHT) */}
+            <button 
+              onClick={(e) => { e.stopPropagation(); setTheme(theme === 'dark' ? 'light' : 'dark'); }} 
+              className={`backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-white' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
+            >
+              {theme === 'dark' ? <Sun size={14} className="md:w-5 md:h-5" /> : <Moon size={14} className="md:w-5 md:h-5" />}
+            </button>
+
+            {/* BOTÃO DE SINCRONIZAÇÃO NUVEM <-> LOCAL */}
+            <button 
+              onClick={async (e) => { 
+                e.stopPropagation(); 
+                const btn = e.currentTarget;
+                btn.classList.add('animate-spin'); // Gira o botão enquanto baixa
+                try {
+                  const { syncDatabase } = await import('../database/sync');
+                  await syncDatabase();
+                  window.location.reload(); // Recarrega a tela para mostrar as pastas novas
+                } catch(err: any) {
+                  alert("Erro ao sincronizar: " + err.message);
+                } finally {
+                  btn.classList.remove('animate-spin');
+                }
+              }} 
+              className={`backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer shrink-0 ml-1.5 md:ml-3 ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-sky-50' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
+              title="Sincronizar com a Nuvem"
+            >
+              <RefreshCw size={14} className="md:w-5 md:h-5" />
+            </button>
+
+          </div>
+
+          {/* USUÁRIO E ZONA DE PERIGO */}
+          <div className="relative shrink-0 pointer-events-auto ml-1.5 md:ml-3">
+            <div 
+              onClick={(e) => { e.stopPropagation(); setIsUserMenuOpen(!isUserMenuOpen); }}
+              className={`backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-white' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
+            >
+              <User size={14} className="md:w-5 md:h-5" />
+            </div>
+
+            {isUserMenuOpen && (
+              <>
+                <div className="fixed inset-0 z-[9998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsUserMenuOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsUserMenuOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsUserMenuOpen(false); }} />
+                <div className="absolute right-0 mt-3 w-64 bg-superficie border border-borda rounded-xl shadow-[0_10px_50px_rgba(0,0,0,0.2)] z-[9999] overflow-hidden p-2 transition-colors duration-300" onClick={(e) => e.stopPropagation()}>
+                  <span className="text-[10px] uppercase text-red-500 font-bold tracking-widest pl-2 mb-2 block mt-1 transition-colors">Zona de Perigo Global</span>
+                
+                <button 
+                  onClick={async () => {
+                    if (window.confirm("Isso vai zerar TODAS as suas estatísticas, ELO e painéis de todas as trilhas. Os arquivos serão mantidos. Deseja continuar?")) {
+                      await SystemEngines.resetGlobalStats();
+                      window.location.reload();
+                    }
+                  }} 
+                  className="w-full flex items-center gap-3 p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-lg transition-colors text-left cursor-pointer"
+                >
+                  <RefreshCw size={16} /> Resetar Estatísticas
+                </button>
+                
+                <div className="h-px bg-borda my-1 transition-colors duration-300" />
+                
+                <button 
+                  onClick={async () => {
+                    if (window.confirm("ATENÇÃO EXTREMA: Isso vai apagar TODO O SEU SISTEMA. Estatísticas, Trilhas, Pastas e Arquivos. É irreversível. Deseja iniciar do zero?")) {
+                      await SystemEngines.wipeGlobalData();
+                      window.location.reload();
+                    }
+                  }} 
+                  className="w-full flex items-center gap-3 p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-lg transition-colors text-left cursor-pointer font-bold"
+                >
+                  <AlertTriangle size={16} /> ZERAR SISTEMA INTEIRO
+                </button>
+              </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {!activeTrack && !isAttentionMode && !isNotebookMode ? (
+          <div className="flex flex-col pb-20">
+            {/* PAINEL DE PERFIL GAMIFICADO (BANNER) */}
+            <div className="relative w-full min-h-[300px] md:h-[45vh] md:min-h-[350px] flex items-center px-6 pt-8 pb-4 md:px-16 transition-all duration-300 border-b border-borda">
+              
+              {bgImages.map((img, index) => (
+                <div 
+                  key={img}
+                  className={`absolute inset-0 z-0 transition-opacity duration-1000 ease-in-out ${index === bgIndex ? 'opacity-100' : 'opacity-0'}`} 
+                  style={{ background: `linear-gradient(to right, var(--color-fundo) 30%, transparent 100%), url('${img}') center 20% / cover no-repeat` }}
+                />
+              ))}
+              <div className="absolute bottom-0 left-0 right-0 h-[100px] md:h-[150px] bg-gradient-to-t from-fundo to-transparent z-10 pointer-events-none transition-colors duration-300" />
+              
+              <div className="w-full flex flex-col md:flex-row items-start md:items-center justify-between z-20 gap-8">
+                
+                <div className="max-w-[600px] mt-2 md:mt-0">
+                  <div className={`text-white font-bold text-[10px] uppercase px-3 py-1.5 rounded-full tracking-widest inline-flex items-center gap-2 mb-4 shadow-lg ${theme === 'light' ? 'bg-sky-600 shadow-sky-600/20' : 'bg-[#00a8e1] shadow-[#00a8e1]/20'}`}>
+                    <Crown size={14} /> Nível {userProfile?.patenta || 'Iniciante'}
+                  </div>
+                  <h1 className="text-3xl md:text-5xl font-black mb-3 text-texto drop-shadow-sm tracking-tight transition-colors duration-300">QG Estratégico.</h1>
+                  <p className="text-base md:text-lg text-opaco font-medium leading-relaxed max-w-[450px] transition-colors duration-300">Selecione uma Trilha no menu ou acesse uma das suas ferramentas para continuar evoluindo.</p>
+                  
+                  {/* PÍLULAS DE ESTATÍSTICAS E BOTÃO SMART MIX DESKTOP */}
+                  <div className="flex items-center flex-wrap gap-2 md:gap-3 mt-6 md:mt-8">
+                    <div className={`backdrop-blur-xl border px-3 py-1.5 md:px-4 md:py-2 rounded-full flex items-center gap-1.5 shadow-sm transition-colors cursor-default ${theme === 'light' ? 'bg-white/80 border-white/40 text-texto' : 'bg-[#0f171e]/80 border-white/10 text-white'}`} title={`Nível ${userProfile?.patenta || 'Iniciante'}`}>
+                      <ArrowUpZA size={14} className="text-emerald-500 rotate-180 md:w-4 md:h-4" />
+                      <span className="text-xs md:text-sm font-bold tracking-widest">{userProfile?.elo || 1000} <span className="text-opaco font-medium">XP</span></span>
+                    </div>
+                    
+                    <div className={`backdrop-blur-xl border px-3 py-1.5 md:px-4 md:py-2 rounded-full flex items-center gap-1.5 shadow-sm transition-colors cursor-default ${theme === 'light' ? 'bg-white/80 border-white/40 text-texto' : 'bg-[#0f171e]/80 border-white/10 text-white'}`} title="Questões Resolvidas">
+                      <Target size={14} className={`md:w-4 md:h-4 ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
+                      <span className="text-xs md:text-sm font-bold tracking-widest">{userProfile?.questions || 0}</span>
+                    </div>
+                    
+                    <div className={`backdrop-blur-xl border px-3 py-1.5 md:px-4 md:py-2 rounded-full flex items-center gap-1.5 shadow-sm transition-colors cursor-default ${theme === 'light' ? 'bg-white/80 border-white/40 text-texto' : 'bg-[#0f171e]/80 border-white/10 text-white'}`} title="Flashcards Revisados">
+                      <Zap size={14} className={`md:w-4 md:h-4 ${theme === 'light' ? 'text-orange-600' : 'text-orange-500'}`} />
+                      <span className="text-xs md:text-sm font-bold tracking-widest">{userProfile?.flashcards || 0}</span>
+                    </div>
+
+                    {/* BOTÃO SMART MIX (Exclusivo Desktop - Aparece após as estatísticas) */}
+                    <button 
+                      onClick={handleSmartPlay}
+                      className={`hidden md:flex items-center gap-2 px-5 py-2 rounded-full font-black text-xs uppercase tracking-widest shadow-lg transition-all cursor-pointer hover:scale-105 hover:-translate-y-0.5 md:ml-2 ${theme === 'light' ? 'bg-gradient-to-r from-sky-600 to-sky-500 text-white shadow-sky-600/30' : 'bg-gradient-to-r from-[#00a8e1] to-sky-400 text-white shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
+                      title="Iniciar Mix Diário"
+                    >
+                      <Play size={16} className="fill-current" /> Play Hard
+                    </button>
+                  </div>
+
+                </div>
+
+                {/* Mantendo o espaçamento invisível para equilibrar o layout no desktop */}
+                <div className="hidden md:flex w-[280px]"></div>
+
+              </div>
+            </div>
+
+            {/* CARROSSEL DE TRILHAS EM LISTA (APENAS MOBILE) */}
+            <div className="md:hidden px-6 mt-6 z-20 relative animate-in fade-in w-full overflow-hidden">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-[11px] uppercase text-opaco font-bold tracking-widest transition-colors">Suas Trilhas</span>
+              </div>
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-4 hide-scrollbar w-full">
+                
+                {/* Trilhas Criadas (Formato de Lista Horizontal) */}
+                {tracks.map(track => (
+                  <div 
+                    key={track.id}
+                    onClick={() => { onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }}
+                    className={`shrink-0 snap-center w-full p-3 rounded-2xl border transition-all cursor-pointer flex flex-row items-center justify-between shadow-sm relative group ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'bg-sky-50 border-sky-500 text-sky-700' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-texto') : (theme === 'light' ? 'bg-white border-borda text-opaco hover:border-sky-300' : 'bg-superficie border-borda text-white hover:border-[#00a8e1]/50')}`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${activeTrack === track.id ? (theme === 'light' ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-[0_0_10px_rgba(0,168,225,0.3)]') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-fundo text-white border border-borda')}`}>
+                        <Crown size={18} />
+                      </div>
+                      <span className={`font-bold text-sm truncate ${activeTrack === track.id ? 'text-texto' : ''}`}>{track.name}</span>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0 ml-2 relative z-20">
+                      <button onClick={(e) => { e.stopPropagation(); handleRenameTrack(e, track.id, track.name); }} className={`p-2 rounded-xl transition-colors cursor-pointer ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 text-opaco' : 'hover:bg-white/10 hover:text-[#00a8e1] text-white'}`} title="Renomear"><PencilLine size={16}/></button>
+                      <button onClick={(e) => { e.stopPropagation(); handleDeleteTrack(e, track.id); }} className={`p-2 rounded-xl transition-colors cursor-pointer ${theme === 'light' ? 'hover:bg-red-100 hover:text-red-600 text-opaco' : 'hover:bg-white/10 hover:text-red-500 text-white'}`} title="Excluir"><Trash2 size={16}/></button>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Botão de Adicionar Nova Trilha (Mesmo Formato) */}
+                <div 
+                  onClick={handleCreateTrack}
+                  className={`shrink-0 snap-center w-full p-3 rounded-2xl border border-dashed transition-all cursor-pointer flex flex-row items-center gap-3 shadow-sm ${theme === 'light' ? 'bg-fundo border-borda text-opaco hover:text-sky-600 hover:border-sky-300' : 'bg-superficie border-white/20 text-white hover:text-[#00a8e1] hover:border-[#00a8e1]/50'}`}
+                >
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${theme === 'light' ? 'bg-white border border-borda shadow-sm' : 'bg-fundo border border-white/20'}`}>
+                    <Plus size={20}/>
+                  </div>
+                  <span className="font-bold text-sm">Criar Nova Trilha</span>
+                </div>
+              </div>
+            </div>
+
+            {/* BOTÕES DE ATALHO RÁPIDO */}
+            <div className="px-6 md:px-16 mt-4 md:-mt-8 z-20 relative w-full overflow-visible">
+              <div className="grid grid-cols-3 md:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4">
+                
+                <div onClick={() => onOpenModule('questions')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-sky-300 shadow-md' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-xl'}`}>
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-sky-100 text-sky-600 group-hover:bg-sky-600 group-hover:text-white' : 'bg-[#00a8e1]/10 text-[#00a8e1] group-hover:bg-[#00a8e1] group-hover:text-white'}`}><Target size={20} /></div>
+                  <h3 className="text-texto font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight">Banco de Questões</h3>
+                </div>
+                
+                <div onClick={() => onOpenModule('flashcards')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-orange-300 shadow-md' : 'border-borda hover:border-orange-500/50 hover:shadow-xl'}`}>
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-orange-100 text-orange-600 group-hover:bg-orange-600 group-hover:text-white' : 'bg-orange-500/10 text-orange-500 group-hover:bg-orange-500 group-hover:text-white'}`}><Zap size={20} /></div>
+                  <h3 className="text-texto font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight">Flashcards</h3>
+                </div>
+
+                <div onClick={() => onOpenModule('mindmap')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-amber-300 shadow-md' : 'border-borda hover:border-yellow-500/50 hover:shadow-xl'}`}>
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-amber-100 text-amber-600 group-hover:bg-amber-500 group-hover:text-white' : 'bg-yellow-500/10 text-yellow-500 group-hover:bg-yellow-500 group-hover:text-white'}`}><Network size={20} /></div>
+                  <h3 className="text-texto font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight">Mapas Mentais</h3>
+                </div>
+
+                <div onClick={() => onOpenModule('notes')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-emerald-300 shadow-md' : 'border-borda hover:border-emerald-500/50 hover:shadow-xl'}`}>
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-emerald-100 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white' : 'bg-emerald-500/10 text-emerald-500 group-hover:bg-emerald-500 group-hover:text-white'}`}><BookOpen size={20} /></div>
+                  <h3 className="text-texto font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight">Notas de Estudo</h3>
+                </div>
+                
+                <div onClick={() => onOpenModule('simulados')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-purple-300 shadow-md' : 'border-borda hover:border-purple-500/50 hover:shadow-xl'}`}>
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-purple-100 text-purple-600 group-hover:bg-purple-600 group-hover:text-white' : 'bg-purple-500/10 text-purple-500 group-hover:bg-purple-500 group-hover:text-white'}`}><Timer size={20} /></div>
+                  <h3 className="text-texto font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight">Simulados</h3>
+                </div>
+                
+                <div onClick={() => onOpenModule('pesquisa_mestre')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-sky-300 shadow-md' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-xl'}`}>
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-sky-600 text-white shadow-md shadow-sky-600/20 group-hover:bg-sky-700' : 'bg-[#00a8e1] text-white shadow-[0_0_15px_rgba(0,168,225,0.4)] group-hover:bg-sky-400'}`}><BrainCircuit size={20} /></div>
+                  <h3 className={`font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight ${theme === 'light' ? 'text-sky-700' : 'text-[#00a8e1]'}`}>Assistente NOB</h3>
+                </div>
+
+              </div>
+            </div>
+
+            {/* CENTRAL DE MISSÕES DIÁRIAS */}
+            <div className="mt-12 z-20 relative animate-in fade-in slide-in-from-bottom-8 w-full overflow-visible md:px-16">
+              <div className="flex items-center justify-between mb-2 md:mb-6 px-6 md:px-16 w-full">
+                <h2 className="text-xl md:text-2xl font-black text-texto flex items-center gap-2 md:gap-3 drop-shadow-sm transition-colors duration-300">
+                  <Target className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'} size={24} /> Suas Missões
+                </h2>
+                <span className="hidden md:inline-block text-xs font-bold text-opaco uppercase tracking-widest bg-superficie px-4 py-2 rounded-full border border-borda shadow-sm transition-colors duration-300">
+                  Atualização Inteligente
+                </span>
+              </div>
+
+              {/* SNAP CAROUSEL MOBILE / GRID DESKTOP */}
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 md:grid md:grid-cols-2 xl:grid-cols-5 md:gap-5 pt-4 pb-8 md:py-4 hide-scrollbar px-6 md:px-0 w-full">
+                
+                {/* MISSÃO 1: FLASHCARDS */}
+                <div className={`w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-orange-400' : 'border-borda hover:border-orange-500/50 hover:shadow-xl'}`}>
+                  <div className={`absolute -right-4 -top-4 w-24 h-24 rounded-full blur-2xl transition-all pointer-events-none ${theme === 'light' ? 'bg-orange-100 group-hover:bg-orange-200' : 'bg-orange-500/5 group-hover:bg-orange-500/10'}`}></div>
+                  <div className="flex items-center gap-3 mb-4 relative z-10">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${theme === 'light' ? 'bg-orange-100 text-orange-600' : 'bg-orange-500/10 text-orange-500'}`}><Zap size={20} /></div>
+                    <div className="min-w-0">
+                      <h3 className="text-texto font-bold text-base md:text-lg leading-tight truncate transition-colors duration-300">Revisão Espaçada</h3>
+                      <span className={`text-[9px] md:text-[10px] font-bold uppercase tracking-widest truncate block ${theme === 'light' ? 'text-orange-600' : 'text-orange-500'}`}>FSRS Ativo</span>
+                    </div>
+                  </div>
+                  <p className="text-opaco text-xs md:text-sm mb-6 flex-1 transition-colors duration-300 relative z-10 whitespace-normal">
+                    {dailyMissions.dueFlashcards > 0 
+                      ? <span>Você tem <strong className="text-texto">{dailyMissions.dueFlashcards} flashcards</strong> agendados para hoje pela curva de esquecimento.</span> 
+                      : <span>Tudo limpo! Você não tem flashcards pendentes para revisar hoje.</span>}
+                  </p>
+                  <button 
+                    onClick={() => dailyMissions.dueFlashcards > 0 ? onQuickStart('flashcards', 'daily_review', 'fsrs') : alert("Você já revisou tudo por hoje!")}
+                    className={`w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-colors cursor-pointer relative z-10 shadow-sm ${dailyMissions.dueFlashcards > 0 ? (theme === 'light' ? 'bg-orange-600 text-white hover:bg-orange-700' : 'bg-orange-500 text-white hover:bg-orange-600') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
+                    {dailyMissions.dueFlashcards > 0 ? <><Play size={16} className="fill-current" /> Revisar Agora</> : <><CheckSquare size={16} /> Tudo Feito</>}
+                  </button>
+                </div>
+
+                {/* MISSÃO 2: CADERNO DE ERROS */}
+                <div className={`w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-sky-400' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-xl'}`}>
+                  <div className={`absolute -right-4 -top-4 w-24 h-24 rounded-full blur-2xl transition-all pointer-events-none ${theme === 'light' ? 'bg-sky-100 group-hover:bg-sky-200' : 'bg-[#00a8e1]/5 group-hover:bg-[#00a8e1]/10'}`}></div>
+                  <div className="flex items-center gap-3 mb-4 relative z-10">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${theme === 'light' ? 'bg-sky-100 text-sky-600' : 'bg-[#00a8e1]/10 text-[#00a8e1]'}`}><CheckSquare size={20} /></div>
+                    <div className="min-w-0">
+                      <h3 className="text-texto font-bold text-base md:text-lg leading-tight truncate transition-colors duration-300">Caderno de Erros</h3>
+                      <span className={`text-[9px] md:text-[10px] font-bold uppercase tracking-widest truncate block ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}>Atenção Necessária</span>
+                    </div>
+                  </div>
+                  <p className="text-opaco text-xs md:text-sm mb-6 flex-1 transition-colors duration-300 relative z-10 whitespace-normal">
+                    {dailyMissions.missedQuestions > 0 
+                      ? <span>O sistema separou <strong className="text-texto">{dailyMissions.missedQuestions} questões</strong> recentes que você errou para refazer.</span>
+                      : <span>Mandou bem! Você não tem questões pendentes no caderno de erros.</span>}
+                  </p>
+                  <button 
+                    onClick={() => dailyMissions.missedQuestions > 0 ? onQuickStart('questions', 'error_notebook', 'errors') : alert("Seu caderno de erros está vazio!")}
+                    className={`w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-colors cursor-pointer relative z-10 shadow-sm ${dailyMissions.missedQuestions > 0 ? (theme === 'light' ? 'bg-sky-600 text-white hover:bg-sky-700' : 'bg-[#00a8e1] text-white hover:bg-sky-500') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
+                    {dailyMissions.missedQuestions > 0 ? <><Play size={16} className="fill-current" /> Refazer Questões</> : <><CheckSquare size={16} /> Sem Erros</>}
+                  </button>
+                </div>
+
+                {/* MISSÃO 3: REFORÇO MAPEADO */}
+                <div className={`w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-amber-300 shadow-md' : 'border-borda hover:border-yellow-500/50 hover:shadow-xl'}`}>
+                  <div className={`absolute -right-4 -top-4 w-24 h-24 rounded-full blur-2xl transition-all pointer-events-none ${theme === 'light' ? 'bg-amber-100 group-hover:bg-amber-200' : 'bg-yellow-500/5 group-hover:bg-yellow-500/10'}`}></div>
+                  <div className="flex items-center gap-3 mb-4 relative z-10">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${theme === 'light' ? 'bg-amber-100 text-amber-600' : 'bg-yellow-500/10 text-yellow-500'}`}><Network size={20} /></div>
+                    <div className="min-w-0">
+                      <h3 className="text-texto font-bold text-base md:text-lg leading-tight truncate transition-colors duration-300">Reforço Mapeado</h3>
+                      <span className={`text-[9px] md:text-[10px] font-bold uppercase tracking-widest truncate block ${theme === 'light' ? 'text-amber-600' : 'text-yellow-500'}`}>Baseado no ELO</span>
+                    </div>
+                  </div>
+                  <p className="text-opaco text-xs md:text-sm mb-6 flex-1 transition-colors duration-300 relative z-10 whitespace-normal">
+                    {dailyMissions.recommendedMindmaps > 0 
+                      ? <span>Identificamos fraquezas! Veja <strong className="text-texto">{dailyMissions.recommendedMindmaps} mapas mentais</strong> recomendados para a sua base teórica.</span>
+                      : <span>Sua base está sólida! Nenhuma recomendação de teoria pendente.</span>}
+                  </p>
+                  <button 
+                    onClick={() => dailyMissions.recommendedMindmaps > 0 ? setMindmapViewerConfig({ itemIds: dailyMissions.recommendedMindmapIds }) : alert("Sua base teórica está em dia!")}
+                    className={`w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-colors cursor-pointer relative z-10 shadow-sm ${dailyMissions.recommendedMindmaps > 0 ? (theme === 'light' ? 'bg-fundo border border-amber-300 text-amber-700 hover:bg-amber-600 hover:text-white' : 'bg-superficie border border-yellow-500/50 text-yellow-500 hover:bg-yellow-500 hover:text-white') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
+                    {dailyMissions.recommendedMindmaps > 0 ? <><Play size={16} className="fill-current" /> Ver Recomendação</> : <><CheckSquare size={16} /> Base Sólida</>}
+                  </button>
+                </div>
+
+                {/* MISSÃO 4: NOTAS DE REFORÇO */}
+                <div className={`w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-emerald-400' : 'border-borda hover:border-emerald-500/50 hover:shadow-xl'}`}>
+                  <div className={`absolute -right-4 -top-4 w-24 h-24 rounded-full blur-2xl transition-all pointer-events-none ${theme === 'light' ? 'bg-emerald-100 group-hover:bg-emerald-200' : 'bg-emerald-500/5 group-hover:bg-emerald-500/10'}`}></div>
+                  <div className="flex items-center gap-3 mb-4 relative z-10">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${theme === 'light' ? 'bg-emerald-100 text-emerald-600' : 'bg-emerald-500/10 text-emerald-500'}`}><BookOpen size={20} /></div>
+                    <div className="min-w-0">
+                      <h3 className="text-texto font-bold text-base md:text-lg leading-tight truncate transition-colors duration-300">Notas de Reforço</h3>
+                      <span className={`text-[9px] md:text-[10px] font-bold uppercase tracking-widest truncate block ${theme === 'light' ? 'text-emerald-600' : 'text-emerald-500'}`}>Baseado nos Erros</span>
+                    </div>
+                  </div>
+                  <p className="text-opaco text-xs md:text-sm mb-6 flex-1 transition-colors duration-300 relative z-10 whitespace-normal">
+                    {dailyMissions.recommendedNotes > 0 
+                      ? <span>Identificamos fraquezas! Leia <strong className="text-texto">{dailyMissions.recommendedNotes} notas de estudo</strong> sugeridas para reforçar sua base.</span>
+                      : <span>Sua teoria está em dia! Nenhuma nota pendente sugerida.</span>}
+                  </p>
+                  <button 
+                    onClick={() => dailyMissions.recommendedNotes > 0 ? setNoteViewerConfig({ itemIds: dailyMissions.recommendedNoteIds }) : alert("Suas anotações estão em dia!")}
+                    className={`w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-colors cursor-pointer relative z-10 shadow-sm ${dailyMissions.recommendedNotes > 0 ? (theme === 'light' ? 'bg-fundo border border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white' : 'bg-superficie border border-emerald-500/50 text-emerald-500 hover:bg-emerald-500 hover:text-white') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
+                    {dailyMissions.recommendedNotes > 0 ? <><Play size={16} className="fill-current" /> Ler Anotações</> : <><CheckSquare size={16} /> Base Sólida</>}
+                  </button>
+                </div>
+
+                {/* MISSÃO 5: DESAFIO DIÁRIO */}
+                <div className={`w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-purple-400' : 'border-borda hover:border-purple-500/50 hover:shadow-xl'}`}>
+                  <div className={`absolute -right-4 -top-4 w-24 h-24 rounded-full blur-2xl transition-all pointer-events-none ${theme === 'light' ? 'bg-purple-100 group-hover:bg-purple-200' : 'bg-purple-500/5 group-hover:bg-purple-500/10'}`}></div>
+                  <div className="flex items-center gap-3 mb-4 relative z-10">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${theme === 'light' ? 'bg-purple-100 text-purple-600' : 'bg-purple-500/10 text-purple-500'}`}><Timer size={20} /></div>
+                    <div className="min-w-0">
+                      <h3 className="text-texto font-bold text-base md:text-lg leading-tight truncate transition-colors duration-300">Desafio Diário</h3>
+                      <span className={`text-[9px] md:text-[10px] font-bold uppercase tracking-widest truncate block ${theme === 'light' ? 'text-purple-600' : 'text-purple-500'}`}>Simulado Inteligente</span>
+                    </div>
+                  </div>
+                  <p className="text-opaco text-xs md:text-sm mb-6 flex-1 transition-colors duration-300 relative z-10 whitespace-normal">Um mix perfeito de <strong className="text-texto">10 questões e 10 flashcards</strong> gerado aleatoriamente para o seu treino de hoje.</p>
+                  <button 
+                    onClick={() => onQuickStart(
+                      'simulado_misto', 
+                      dailyMissions.topicsForToday.length > 0 ? 'topic' : 'daily_challenge', 
+                      dailyMissions.topicsForToday.length > 0 ? dailyMissions.topicsForToday.join(',') : 'mix'
+                    )}
+                    className={`w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-colors cursor-pointer relative z-10 shadow-sm ${theme === 'light' ? 'bg-fundo border border-purple-300 text-purple-700 hover:bg-purple-600 hover:text-white' : 'bg-superficie border border-purple-500/50 text-purple-500 hover:bg-purple-500 hover:text-white'}`}>
+                    <Play size={16} className="fill-current" /> Iniciar Desafio
+                  </button>
+                </div>
+
+              </div>
+            </div>
+
+          </div>
+        ) : (
+          <div className="pt-8 md:pt-20 px-6 md:px-16 pb-32 md:pb-16 flex flex-col flex-1 w-full max-w-[100vw] z-20 animate-in fade-in duration-300">
+            
+            {/* CABEÇALHO DA TRILHA */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pb-4 border-b border-borda transition-colors duration-300 w-full relative z-30">
+              <div className="flex flex-col gap-2 w-full md:w-auto">
+                <button onClick={handleBack} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors w-fit cursor-pointer bg-transparent border-none font-bold text-sm">
+                  <ArrowLeft size={16} /> Voltar
+                </button>
+                <div className="flex items-center gap-2 text-lg md:text-xl font-bold text-texto transition-colors duration-300 w-full overflow-x-auto hide-scrollbar pb-1">
+                  {isAttentionMode ? (
+                    <span className="text-texto flex items-center gap-3 shrink-0"><div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-red-500/10 flex items-center justify-center border border-red-500/20"><AlertCircle size={20} className="text-red-500"/></div> <span className="font-black drop-shadow-md">CENTRAL DE ATENÇÃO</span></span>
+                  ) : isNotebookMode ? (
+                    <span className="text-texto flex items-center gap-3 shrink-0"><div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-purple-500/10 flex items-center justify-center border border-purple-500/20"><FolderOpen size={20} className="text-purple-500"/></div> <span className={`font-black drop-shadow-md ${theme === 'light' ? 'text-purple-600' : 'text-purple-400'}`}>MEUS CADERNOS</span></span>
+                  ) : (
+                    <span className={`cursor-pointer hover:underline transition-colors duration-300 shrink-0 ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`} onClick={() => {setFolderPath([]); setSelectedCategory(null);}}>{activeTrackObj?.name || 'Trilha'}</span>
+                  )}
+                  {folderPath.map((folder, index) => (
+                    <React.Fragment key={folder.id}>
+                      <ChevronRight className="text-opaco shrink-0" size={18} />
+                      <span className={`cursor-pointer hover:underline transition-colors duration-300 whitespace-nowrap shrink-0 ${index === folderPath.length - 1 ? 'text-texto font-black' : 'text-opaco'}`} onClick={() => handleNavigateToCrumb(index)}>{folder.name}</span>
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+              
+              <div className="flex flex-col md:flex-row md:items-center justify-end gap-3 md:gap-3 relative z-30 w-full md:w-auto">
+                
+                
+
+                {/* Bloco principal de controles: Pesquisa, Filtro e Grupo de Botões Juntos */}
+                <div className="flex items-center gap-2 flex-wrap md:flex-nowrap justify-start w-full md:w-auto">
+                  
+                  {/* === BARRA DE BUSCA + FILTRO (Otimizado para Mobile e Desktop) === */}
+                  <div className="relative flex items-center gap-1.5 z-50 flex-1 md:flex-none md:w-56 ml-auto md:ml-0">
+                     <div className="relative flex-1">
+                       <input 
+                         type="text" placeholder="Pesquisar..." value={searchQuery}
+                         onChange={(e) => setSearchQuery(e.target.value)}
+                         className={`w-full bg-superficie border border-borda rounded-lg pl-8 pr-7 py-1.5 md:pl-9 md:pr-8 md:py-2 text-xs md:text-sm text-texto focus:outline-none transition-colors duration-300 shadow-sm ${theme === 'light' ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}
+                       />
+                       <Search className="absolute left-2.5 top-2.5 md:top-3 text-opaco" size={14} />
+                       {searchQuery && <button onClick={() => setSearchQuery('')} className="absolute right-2.5 top-2.5 md:top-3 text-opaco hover:text-texto cursor-pointer transition-colors"><X size={12}/></button>}
+                     </div>
+                     
+                     <div className="relative shrink-0">
+                       <button onClick={(e) => { e.stopPropagation(); setIsSearchFilterOpen(!isSearchFilterOpen); setIsOrganizeMenuOpen(false); setIsDangerMenuOpen(false); setIsAddMenuOpen(false); }} className={`flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:p-2 rounded-lg border shadow-sm transition-colors cursor-pointer ${isSearchFilterOpen ? (theme === 'light' ? 'bg-sky-600 text-white border-sky-600' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : 'bg-superficie border-borda text-opaco hover:text-texto'}`} title="Filtrar Busca"><Filter size={14} className="md:w-4 md:h-4"/></button>
+                       {isSearchFilterOpen && (
+                         <>
+                           <div className="fixed inset-0 max-md:bg-black/60 bg-transparent max-md:z-[90] z-[99998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsSearchFilterOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsSearchFilterOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsSearchFilterOpen(false); }} />
+                           <div className="absolute right-0 mt-3 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 flex flex-col gap-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-[110px] max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={(e) => e.stopPropagation()}>
+                             <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4 shrink-0" />
+                             <span className="md:hidden text-xs uppercase font-bold text-opaco tracking-widest flex items-center gap-2 mb-3 pl-2"><Filter size={16}/> Filtrar Busca</span>
+                             <span className="hidden md:block text-[10px] font-bold uppercase tracking-widest text-opaco mb-1 px-1.5">Filtrar por:</span>
+                             {[
+                               { id: 'question', label: 'Questões', icon: Target }, { id: 'flashcard', label: 'Flashcards', icon: Zap },
+                               { id: 'mindmap', label: 'Mapas Mentais', icon: Network }, { id: 'note', label: 'Notas', icon: BookOpen }
+                             ].map(item => (
+                               <label key={item.id} onClick={(e) => e.stopPropagation()} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 text-sm font-bold text-texto cursor-pointer hover:bg-hover rounded-xl md:rounded-lg transition-colors">
+                                 <input 
+                                   type="checkbox" 
+                                   checked={searchFilters.includes(item.id)} 
+                                   onChange={(e) => { 
+                                     e.stopPropagation(); 
+                                     setSearchFilters(prev => prev.includes(item.id) ? prev.filter(f => f !== item.id) : [...prev, item.id]); 
+                                   }} 
+                                   className="rounded text-[#00a8e1] focus:ring-[#00a8e1] cursor-pointer" 
+                                 />
+                                 <item.icon size={16} className="text-opaco" /> {item.label}
+                               </label>
+                             ))}
+                           </div>
+                         </>
+                       )}
+                     </div>
+                  </div>
+
+                  {/* === GRUPO DE BOTÕES PRÓXIMOS (Visualização, Selecionar, Organizar, Criar, Lixeira) === */}
+                  <div className="flex items-center gap-2 z-40 overflow-visible shrink-0">
+                    
+                    {/* Grade / Lista (Visualização) */}
+                    <div className="flex bg-superficie p-1 rounded-lg border border-borda shadow-sm transition-colors duration-300 shrink-0">
+                      <button onClick={(e) => { e.stopPropagation(); setViewMode('grid'); }} className={`p-1.5 rounded-md transition-colors cursor-pointer ${viewMode === 'grid' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Grade"><LayoutGrid size={16} className="md:w-[18px] md:h-[18px]"/></button>
+                      <button onClick={(e) => { e.stopPropagation(); setViewMode('list'); }} className={`p-1.5 rounded-md transition-colors cursor-pointer ${viewMode === 'list' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Lista"><List size={16} className="md:w-[18px] md:h-[18px]"/></button>
+                    </div>
+
+                    {/* Selecionar */}
+                    <button onClick={() => setIsSelectionMode(!isSelectionMode)} className={`flex items-center justify-center p-2 md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border shrink-0 ${isSelectionMode ? (theme === 'light' ? 'bg-sky-600 text-white border-sky-600 shadow-sm' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : 'bg-superficie text-opaco border-borda hover:text-texto shadow-sm'}`} title="Selecionar Itens">
+                      <CheckSquare size={16}/> <span className="hidden md:inline ml-2">Selecionar</span>
+                    </button>
+
+                    {/* Organizar */}
+                    <div className="relative z-40 shrink-0">
+                      <button onClick={(e) => { e.stopPropagation(); setIsOrganizeMenuOpen(!isOrganizeMenuOpen); setIsAddMenuOpen(false); setIsDangerMenuOpen(false); setIsSearchFilterOpen(false); }} className={`flex items-center justify-center p-2 md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border shadow-sm ${isOrganizeMenuOpen ? (theme === 'light' ? 'bg-sky-600 text-white border-sky-600' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : 'bg-superficie text-opaco border-borda hover:text-texto'}`} title="Organizar">
+                        <Settings2 size={16}/> <span className="hidden md:inline ml-2">Organizar</span>
+                      </button>
+                      {isOrganizeMenuOpen && (
+                        <>
+                          <div className="fixed inset-0 max-md:bg-black/60 bg-transparent max-md:z-[90] z-[99998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsOrganizeMenuOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsOrganizeMenuOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsOrganizeMenuOpen(false); }} />
+                          <div className="absolute right-0 mt-3 w-52 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 flex flex-col gap-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[60px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={e => e.stopPropagation()}>
+                            <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4 shrink-0" />
+                            <div className="flex flex-col gap-1 w-full">
+                              <button onClick={() => {setSortBy('az'); setIsOrganizeMenuOpen(false);}} className={`w-full flex items-center gap-3 p-3.5 md:p-3 rounded-xl text-sm font-bold transition-colors cursor-pointer ${sortBy === 'az' ? (theme === 'light' ? 'bg-sky-100 text-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1]') : 'text-opaco hover:bg-hover hover:text-texto'}`}><ArrowDownAZ size={16}/> A-Z (Alfabética)</button>
+                              <button onClick={() => {setSortBy('za'); setIsOrganizeMenuOpen(false);}} className={`w-full flex items-center gap-3 p-3.5 md:p-3 rounded-xl text-sm font-bold transition-colors cursor-pointer ${sortBy === 'za' ? (theme === 'light' ? 'bg-sky-100 text-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1]') : 'text-opaco hover:bg-hover hover:text-texto'}`}><ArrowUpZA size={16}/> Z-A</button>
+                              <button onClick={() => {setSortBy('newest'); setIsOrganizeMenuOpen(false);}} className={`w-full flex items-center gap-3 p-3.5 md:p-3 rounded-xl text-sm font-bold transition-colors cursor-pointer ${sortBy === 'newest' ? (theme === 'light' ? 'bg-sky-100 text-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1]') : 'text-opaco hover:bg-hover hover:text-texto'}`}><Clock size={16}/> Mais Recentes</button>
+                              <button onClick={() => {setSortBy('oldest'); setIsOrganizeMenuOpen(false);}} className={`w-full flex items-center gap-3 p-3.5 md:p-3 rounded-xl text-sm font-bold transition-colors cursor-pointer ${sortBy === 'oldest' ? (theme === 'light' ? 'bg-sky-100 text-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1]') : 'text-opaco hover:bg-hover hover:text-texto'}`}><History size={16}/> Mais Antigos</button>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Botão ADICIONAR (Agora visível também no Mobile!) */}
+                    {!isAttentionMode && (
+                      <div className="relative z-50 shrink-0">
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); setIsAddMenuOpen(!isAddMenuOpen); setIsOrganizeMenuOpen(false); setIsDangerMenuOpen(false); setIsSearchFilterOpen(false); }} 
+                          className={`flex items-center justify-center p-2 md:px-4 md:py-2 rounded-lg font-bold text-xs md:text-sm text-white transition-colors cursor-pointer shadow-sm ${theme === 'light' ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}
+                          title="Adicionar Novo"
+                        >
+                          <Plus size={16} className="md:w-[18px] md:h-[18px]"/> <span className="hidden md:inline ml-1.5">Criar</span>
+                        </button>
+                        {isAddMenuOpen && (
+                          <>
+                            <div className="fixed inset-0 max-md:bg-black/60 bg-transparent max-md:z-[90] z-[99998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsAddMenuOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsAddMenuOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsAddMenuOpen(false); }} />
+                            <div className="absolute right-0 mt-3 w-56 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[60px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={e => e.stopPropagation()}>
+                              <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4 shrink-0" />
+                              <div className="flex flex-col gap-1 w-full">
+                                <button onClick={(e) => { e.stopPropagation(); setIsAddMenuOpen(false); setIsNewFolderModalOpen(true); }} className="w-full flex items-center gap-3 p-3.5 md:p-3 hover:bg-hover text-sm font-bold text-texto rounded-xl transition-colors cursor-pointer"><FolderPlus className="text-opaco" size={16}/> Nova Pasta</button>
+                                <div className="h-px bg-borda my-1 mx-2" />
+                                <button onClick={(e) => { setIsAddMenuOpen(false); handleCreateContextual(e, 'question'); }} className="w-full flex items-center gap-3 p-3.5 md:p-3 hover:bg-hover text-sm font-bold text-texto rounded-xl transition-colors cursor-pointer"><Target className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'} size={16}/> Nova Questão</button>
+                                <button onClick={(e) => { setIsAddMenuOpen(false); handleCreateContextual(e, 'flashcard'); }} className="w-full flex items-center gap-3 p-3.5 md:p-3 hover:bg-hover text-sm font-bold text-texto rounded-xl transition-colors cursor-pointer"><Zap className={theme === 'light' ? 'text-orange-600' : 'text-orange-500'} size={16}/> Novo Flashcard</button>
+                                <button onClick={(e) => { setIsAddMenuOpen(false); handleCreateContextual(e, 'note'); }} className="w-full flex items-center gap-3 p-3.5 md:p-3 hover:bg-hover text-sm font-bold text-texto rounded-xl transition-colors cursor-pointer"><BookOpen className={theme === 'light' ? 'text-emerald-600' : 'text-emerald-500'} size={16}/> Nova Nota</button>
+                                <button onClick={(e) => { setIsAddMenuOpen(false); handleCreateContextual(e, 'mindmap'); }} className="w-full flex items-center gap-3 p-3.5 md:p-3 hover:bg-hover text-sm font-bold text-texto rounded-xl transition-colors cursor-pointer"><Network className={theme === 'light' ? 'text-amber-500' : 'text-yellow-500'} size={16}/> Novo Mapa Mental</button>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {/* PLANO DE ESTUDOS (Apenas Trilhas) */}
+                    {!isAttentionMode && !isNotebookMode && (
+                      <button
+                        onClick={() => setIsTrackPlannerOpen(true)}
+                        className={`flex items-center justify-center p-2 md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border shadow-sm shrink-0 ${theme === 'light' ? 'bg-white border-borda text-sky-700 hover:text-white hover:bg-sky-600' : 'bg-superficie border-[#00a8e1]/40 text-[#00a8e1] hover:text-white hover:bg-[#00a8e1]/20'}`}
+                        title="Plano de Estudos"
+                      >
+                        <CalendarDays size={16} className="md:w-[18px] md:h-[18px]"/>
+                        <span className="hidden md:inline ml-1.5">Plano</span>
+                      </button>
+                    )}
+
+                    {/* ESTATÍSTICAS / DESEMPENHO (Trilhas e Cadernos em qualquer nível) */}
+                    {!isAttentionMode && (
+                      <button 
+                        onClick={() => isNotebookMode ? setIsNotebookPerformanceModalOpen(true) : setIsPerformanceModalOpen(true)}
+                        className={`flex items-center justify-center p-2 md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border shadow-sm shrink-0 ${theme === 'light' ? 'bg-white border-borda text-purple-700 hover:text-white hover:bg-purple-600' : 'bg-superficie border-purple-500/40 text-purple-400 hover:text-white hover:bg-purple-500/20'}`}
+                        title="Estatísticas e Desempenho"
+                      >
+                        <BarChart2 size={16} className="md:w-[18px] md:h-[18px]"/>
+                        <span className="hidden md:inline ml-1.5">Estatísticas</span>
+                      </button>
+                    )}
+
+                    {/* Lixeira */}
+                    {!isAttentionMode && (
+                      <div className="relative z-50 shrink-0">
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); setIsDangerMenuOpen(!isDangerMenuOpen); setIsOrganizeMenuOpen(false); setIsAddMenuOpen(false); setIsSearchFilterOpen(false); }} 
+                          className={`flex items-center justify-center p-2 md:w-10 md:h-10 rounded-lg transition-colors cursor-pointer border shadow-sm ${isDangerMenuOpen ? 'bg-red-50 text-red-600 border-red-200' : 'bg-superficie text-opaco border-borda hover:text-texto hover:border-borda-forte'}`}
+                          title="Zona de Perigo da Trilha"
+                        >
+                          <Trash2 size={16}/>
+                        </button>
+
+                        {isDangerMenuOpen && (
+                          <>
+                            <div className="fixed inset-0 max-md:bg-black/60 bg-transparent max-md:z-[90] z-[99998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} />
+                            <div className="absolute right-0 mt-3 w-60 bg-superficie border border-borda rounded-xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[60px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={e => e.stopPropagation()}>
+                              <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4 shrink-0" />
+                              <div className="flex flex-col gap-1 w-full">
+                                <span className="text-[10px] uppercase text-red-500 font-bold tracking-widest pl-2 mb-2 block mt-1">Apagar esta Trilha</span>
+                                <button onClick={async () => { if (!activeTrack) return; if (window.confirm("Zerar as estatísticas, ELO e painéis DESTA TRILHA? Os arquivos serão mantidos.")) { await SystemEngines.resetTrackStats(activeTrack); window.location.reload(); } }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer"><RefreshCw size={16}/> Resetar Estatísticas</button>
+                                <div className="h-px bg-borda my-1" />
+                                <button onClick={async () => { if (!activeTrack) return; if (window.confirm("ATENÇÃO: Apagar TODOS os arquivos e estatísticas DESTA TRILHA? Irreversível.")) { await SystemEngines.wipeTrackData(activeTrack); window.location.reload(); } }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-xl md:rounded-lg transition-colors text-left cursor-pointer font-bold"><AlertTriangle size={16}/> ZERAR TRILHA</button>
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            {isLoading ? (
+              <div className={`flex items-center justify-center py-10 gap-3 font-medium ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Loader2 className="animate-spin" size={24} /> Atualizando diretório...</div>
+            ) : (
+              <div className="flex flex-col gap-6 relative z-10 w-full overflow-visible">
+                
+                {searchQuery.trim().length >= 2 ? (
+                  <div className="mt-2 animate-in fade-in">
+                    <h3 className={`text-xs font-bold uppercase tracking-widest mb-4 flex items-center gap-2 transition-colors duration-300 ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                      <Search size={14}/> Resultados da Pesquisa ({searchResults.length})
+                    </h3>
+                    
+                    {searchResults.length === 0 ? (
+                      <div className="text-center py-10 text-opaco text-sm bg-superficie border border-dashed border-borda rounded-xl shadow-sm transition-colors duration-300">Nenhum item encontrado com "{searchQuery}".</div>
+                    ) : (
+                      <div className="flex flex-col gap-3">
+                        {searchResults.map(file => {
+                          const actualType = file.type || file._itemType;
+                          const isFlashcard = actualType === 'flashcard';
+                          const isMindmap = actualType === 'mindmap';
+                          const isNote = actualType === 'note'; 
+                          const rawTitle = isFlashcard ? (file.content?.front || file.front || 'Flashcard sem pergunta') : isMindmap ? (file.name || 'Mapa Mental') : isNote ? (file.name || file.content?.title || 'Nota de Estudo') : (file.content?.prompt || file.prompt || 'Questão sem enunciado');
+                          const cardTitle = stripFormat(rawTitle);
+                          
+                          const isSelected = selectedIds.includes(file.id);
+                          
+                          return (
+                            <div key={file.id} data-item-id={file.id}
+                              onTouchStart={() => handleItemTouchStart(file.id)}
+                              onTouchMove={handleItemTouchMove}
+                              onTouchEnd={handleItemTouchEnd}
+                              onClick={() => { if (justFinishedDragRef.current) return; isSelectionMode && toggleSelection(file.id); }} 
+                              className={`bg-superficie border flex relative group transition-all duration-300 overflow-visible cursor-pointer flex-row items-center justify-between p-3 pl-4 rounded-xl shadow-sm border-l-[4px] select-none ${isFlashcard ? (theme === 'light' ? 'border-borda border-l-orange-500 hover:border-orange-300' : 'border-borda border-l-orange-500/50 hover:border-orange-500') : isMindmap ? (theme === 'light' ? 'border-borda border-l-amber-500 hover:border-amber-300' : 'border-borda border-l-yellow-500/50 hover:border-yellow-500') : isNote ? (theme === 'light' ? 'border-borda border-l-emerald-500 hover:border-emerald-300' : 'border-borda border-l-emerald-500/50 hover:border-emerald-500') : (theme === 'light' ? 'border-borda border-l-sky-500 hover:border-sky-300' : 'border-borda border-l-[#00a8e1]/50 hover:border-[#00a8e1]')} ${isSelected ? (theme === 'light' ? 'bg-sky-50 border-sky-300 border-l-sky-600' : 'bg-[#00a8e1]/5 border-[#00a8e1]/30 border-l-[#00a8e1]') : ''} ${activeMenu === file.id ? 'z-50' : 'z-10'}`}>
+                              
+                              {isSelectionMode && (
+                                <div className={`absolute z-30 flex items-center justify-center rounded border transition-colors left-4 w-5 h-5 ${isSelected ? (theme === 'light' ? 'bg-sky-600 border-sky-600 text-white' : 'bg-[#00a8e1] border-[#00a8e1] text-white') : 'border-borda-forte bg-black/5 group-hover:border-opaco'}`}>
+                                  {isSelected && <CheckSquare size={14} />}
+                                </div>
+                              )}
+                              
+                              <div className={`flex items-start gap-3 md:gap-4 flex-1 min-w-0 relative z-10 pl-2 items-center ${isSelectionMode ? 'pl-10' : ''}`}>
+                                <div className={`w-8 h-8 md:w-9 md:h-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-colors ${isFlashcard ? (theme === 'light' ? 'bg-orange-100 text-orange-600' : 'bg-orange-500/10 text-orange-500') : isMindmap ? (theme === 'light' ? 'bg-amber-100 text-amber-600' : 'bg-yellow-500/10 text-yellow-500') : isNote ? (theme === 'light' ? 'bg-emerald-100 text-emerald-600' : 'bg-emerald-500/10 text-emerald-500') : (theme === 'light' ? 'bg-sky-100 text-sky-600' : 'bg-[#00a8e1]/10 text-[#00a8e1]')}`}>
+                                  {isFlashcard ? <Zap size={16} /> : isMindmap ? <Network size={16} /> : isNote ? <BookOpen size={16} /> : <Target size={16} />}
+                                </div>
+                                <div className="flex-1 min-w-0 pr-4">
+                                  <h4 className="text-texto font-bold leading-relaxed text-[13px] md:text-[14px] truncate block w-full transition-colors">{cardTitle}</h4>
+                                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded uppercase tracking-wider mt-1.5 inline-block transition-colors ${isFlashcard ? (theme === 'light' ? 'text-orange-700 bg-orange-50 border border-orange-200' : 'text-orange-500 bg-orange-500/10') : isMindmap ? (theme === 'light' ? 'text-amber-700 bg-amber-50 border border-amber-200' : 'text-yellow-500 bg-yellow-500/10') : isNote ? (theme === 'light' ? 'text-emerald-700 bg-emerald-50 border border-emerald-200' : 'text-emerald-500 bg-emerald-500/10') : (theme === 'light' ? 'text-sky-700 bg-sky-50 border border-sky-200' : 'text-[#00a8e1] bg-[#00a8e1]/10')}`}>
+                                    {isFlashcard ? 'Flashcard' : isMindmap ? 'Mapa Mental' : isNote ? 'Nota de Estudo' : 'Questão'}
+                                  </span>
+                                </div>
+                              </div>
+                              <div className={`flex items-center gap-1 shrink-0 relative z-20 ${activeMenu === file.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'} transition-opacity`}>
+                                {!isSelectionMode && (
+                                  <button onClick={(e) => {e.stopPropagation(); onQuickStart(isFlashcard ? 'flashcards' : isMindmap ? 'mindmap_viewer' : isNote ? 'notes_viewer' : 'questions', 'file', file.id);}} className={`px-3 md:px-4 py-2 text-white rounded-lg font-bold text-[10px] md:text-xs flex items-center gap-2 shadow-sm cursor-pointer mr-0 md:mr-2 transition-colors ${isFlashcard ? (theme === 'light' ? 'bg-orange-600 hover:bg-orange-700' : 'bg-orange-500 hover:bg-orange-400') : isMindmap ? (theme === 'light' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-yellow-500 hover:bg-yellow-400') : isNote ? (theme === 'light' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-500 hover:bg-emerald-400') : (theme === 'light' ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400')}`}>
+                                    <Play size={14} className="fill-current" /> <span className="hidden md:inline">{isFlashcard ? 'Estudar' : isMindmap ? 'Visualizar' : isNote ? 'Ler Nota' : 'Resolver'}</span>
+                                  </button>
+                                )}
+                                
+                                {!isSelectionMode && (
+                                  <>
+                                    <button onClick={(e) => openMoveCopyModal(e, "move", file)} className="p-2 hidden md:block bg-fundo border border-borda text-opaco hover:text-texto rounded-lg transition-colors cursor-pointer" title="Mover"><ArrowRightLeft size={16}/></button>
+                                    <button onClick={(e) => openMoveCopyModal(e, "copy", file)} className="p-2 hidden md:block bg-fundo border border-borda text-opaco hover:text-texto rounded-lg transition-colors cursor-pointer" title="Copiar"><Copy size={16}/></button>
+                                  </>
+                                )}
+                                
+                                <div className="relative">
+                                  <button onClick={(e) => { e.stopPropagation(); setActiveMenu(activeMenu === file.id ? null : file.id); }} className="p-1.5 text-opaco hover:text-texto rounded-lg hover:bg-hover transition-colors cursor-pointer"><MoreVertical size={16} /></button>
+                                  {activeMenu === file.id && (
+                                    <>
+                                      <div className="fixed inset-0 bg-black/60 z-[99998] md:hidden" onClick={(e) => {e.stopPropagation(); setActiveMenu(null);}} />
+                                      <div className={`absolute right-0 top-full mt-2 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] overflow-hidden p-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[60px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda`} onClick={e => e.stopPropagation()}>
+                                        <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4" />
+                                        <button onClick={(e) => handleLocate(e, file)} className={`w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm font-bold hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}><MapPin size={16} /> Ir para a Pasta</button>
+                                        <div className="h-px bg-borda my-1 md:my-1" />
+                                        <button onClick={(e) => { e.stopPropagation(); setActiveMenu(null); onOpenModule('studio', { mode: 'edit', type: file._itemType, fileId: file.id, fileData: file }); }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer"><Edit2 size={16} /> Editar</button>
+                                        <button onClick={(e) => { handleDelete(e, file.id, 'file', file._itemType); }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-xl md:rounded-lg transition-colors text-left cursor-pointer"><Trash2 size={16} /> Excluir</button>
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                
+                {/* PASTAS */}
+                {sortedFolders.length > 0 && !selectedCategory && (
+                  <div className={viewMode === 'grid' ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-5" : "flex flex-col gap-3"}>
+                    {sortedFolders.map(item => {
+                      const isDiscipline = item.type === 'discipline';
+                      const isSelected = selectedIds.includes(item.id);
+                      
+                      return (
+                        <div key={item.id} data-item-id={item.id}
+                          onTouchStart={() => handleItemTouchStart(item.id)}
+                          onTouchMove={handleItemTouchMove}
+                          onTouchEnd={handleItemTouchEnd}
+                          onClick={() => { if (justFinishedDragRef.current) return; handleOpenFolder(item); }} 
+                          className={`bg-superficie shadow-sm flex relative group cursor-pointer transition-all overflow-visible duration-300 select-none
+                          ${viewMode === 'grid' ? 'flex-col rounded-2xl min-h-[130px] md:min-h-[150px]' : 'flex-row items-center justify-between p-2 pr-3 md:pr-4 rounded-xl w-full min-w-0'}
+                          border hover:shadow-md
+                          border-l-[4px] ${theme === 'light' ? 'border-borda hover:border-sky-300 border-l-sky-600/40 hover:border-l-sky-600' : 'border-borda hover:border-borda-forte border-l-[#00a8e1]/30 hover:border-l-[#00a8e1]'}
+                          ${isSelected ? (theme === 'light' ? 'bg-sky-50 border-l-sky-600 border-sky-300' : 'bg-[#00a8e1]/5 border-l-[#00a8e1] border-[#00a8e1]/30') : ''}
+                          ${activeMenu === item.id ? 'z-50' : 'z-10'}
+                        `}>
+                          
+                          {isSelectionMode && (
+                            <div className={`absolute z-30 flex items-center justify-center rounded border transition-colors ${viewMode === 'grid' ? 'top-4 right-4 w-5 h-5' : 'left-4 w-5 h-5'} ${isSelected ? (theme === 'light' ? 'bg-sky-600 border-sky-600 text-white' : 'bg-[#00a8e1] border-[#00a8e1] text-white') : 'border-borda-forte bg-black/5 group-hover:border-opaco'}`}>
+                              {isSelected && <CheckSquare size={14} />}
+                            </div>
+                          )}
+                          
+                          {/* CONTAINER ESQUERDO: ÍCONE E NOME DA PASTA */}
+                          <div className={`flex items-center gap-3 flex-1 min-w-0 relative z-10 ${viewMode === 'grid' ? 'p-4 md:p-5 items-start' : 'p-2 md:p-3 items-center'} ${isSelectionMode && viewMode === 'list' ? 'pl-10 md:pl-12' : ''}`}>
+                            {isDiscipline ? <Folder size={24} className={`shrink-0 transition-colors ${theme === 'light' ? 'text-sky-500' : 'text-[#00a8e1]/80'}`} /> : <FolderOpen size={24} className="text-opaco shrink-0 transition-colors" />}
+                            <div className="flex-1 min-w-0 pr-2">
+                              <h3 className={`font-bold text-texto transition-colors block w-full ${viewMode === 'grid' ? 'leading-snug line-clamp-2 text-sm md:text-base' : 'truncate text-sm'}`}>{item.name}</h3>
+                              {isDiscipline && viewMode === 'grid' && <span className="text-[10px] uppercase tracking-wider text-opaco font-medium mt-1 block transition-colors">Pasta Principal</span>}
+                            </div>
+                          </div>
+
+                          {/* CONTAINER DIREITO: BOTÕES DE AÇÃO */}
+                          <div className={viewMode === 'grid' ? `mt-auto px-4 py-2.5 md:py-3 rounded-b-2xl flex items-center justify-between relative z-20 border-t border-borda transition-colors ${theme === 'light' ? 'bg-fundo' : 'bg-fundo/60'}` : "flex items-center gap-1 md:gap-2 relative z-50 shrink-0 ml-2"}>
+                            
+                            {viewMode === 'grid' ? (
+                              <div className="flex gap-1 md:gap-2 opacity-100 md:opacity-60 md:group-hover:opacity-100 transition-opacity">
+                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('questions', item.type, item.id); }} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-[#00a8e1] hover:text-white bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Resolver Questões"><Target size={16} /></button>
+                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('flashcards', item.type, item.id); }} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-orange-100 hover:text-orange-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-orange-500/10 hover:text-orange-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Estudar Flashcards"><Zap size={16} /></button>
+                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('mindmap', item.type, item.id); }} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-amber-100 hover:text-amber-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-yellow-500/10 hover:text-yellow-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Mapas Mentais"><Network size={16} /></button>
+                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('notes_viewer', item.type, item.id); }} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-emerald-100 hover:text-emerald-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-emerald-500/10 hover:text-emerald-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Notas de Estudo"><BookOpen size={16} /></button>
+                              </div>
+                            ) : (
+                              // No modo lista, os atalhos somem no mobile para dar espaço ao nome longo, mas aparecem no PC!
+                              <div className={`hidden md:flex gap-1 transition-opacity ${activeMenu === item.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'}`}>
+                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('questions', item.type, item.id); }} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 bg-white shadow-sm border border-borda' : 'hover:bg-[#00a8e1] hover:text-white bg-fundo border border-borda'}`} title="Resolver Questões"><Target size={16} /></button>
+                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('flashcards', item.type, item.id); }} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-orange-100 hover:text-orange-600 bg-white shadow-sm border border-borda' : 'hover:bg-orange-500/10 hover:text-orange-500 bg-fundo border border-borda'}`} title="Estudar Flashcards"><Zap size={16} /></button>
+                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('mindmap', item.type, item.id); }} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-amber-100 hover:text-amber-600 bg-white shadow-sm border border-borda' : 'hover:bg-yellow-500/10 hover:text-yellow-500 bg-fundo border border-borda'}`} title="Mapas Mentais"><Network size={16} /></button>
+                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('notes_viewer', item.type, item.id); }} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-emerald-100 hover:text-emerald-600 bg-white shadow-sm border border-borda' : 'hover:bg-emerald-500/10 hover:text-emerald-500 bg-fundo border border-borda'}`} title="Notas de Estudo"><BookOpen size={16} /></button>
+                              </div>
+                            )}
+
+                            <div className="relative shrink-0 ml-1">
+                              <button onClick={(e) => { e.stopPropagation(); setActiveMenu(activeMenu === item.id ? null : item.id); }} className="p-2 text-opaco hover:text-texto rounded-lg hover:bg-hover transition-colors cursor-pointer"><MoreVertical size={16} /></button>
+                              {activeMenu === item.id && (
+                                  <>
+                                    <div className="fixed inset-0 bg-black/60 z-[99998] md:hidden" onClick={(e) => {e.stopPropagation(); setActiveMenu(null);}} />
+                                    <div className="absolute right-0 top-full mt-2 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] overflow-hidden p-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[60px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={(e) => e.stopPropagation()}>
+                                      <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4" />
+                                      <button onClick={(e) => { handleRenameFolder(e, item.id, item.type, item.name); }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left"><Edit2 size={16} /> Renomear</button>
+                                      <button onClick={(e) => openMoveCopyModal(e, "move", item)} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left"><ArrowRightLeft size={16} /> Mover</button>
+                                      <button onClick={(e) => openMoveCopyModal(e, "copy", item)} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer"><Copy size={16} /> Copiar</button>
+                                      <div className="h-px bg-borda my-1" />
+                                      <button onClick={(e) => { handleDelete(e, item.id, item.type); }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-xl md:rounded-lg transition-colors text-left"><Trash2 size={16} /> Excluir</button>
+                                    </div>
+                                  </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* ARQUIVOS */}
+                {sortedFiles.length > 0 && (
+                  <div className="mt-2">
+                    
+                    {selectedCategory && (
+                      <div className="flex items-center gap-3 mb-6 bg-superficie border border-borda p-2.5 px-4 rounded-xl inline-flex shadow-sm -mt-2 transition-colors duration-300 w-full md:w-auto overflow-x-auto">
+                         <button onClick={() => setSelectedCategory(null)} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer text-sm font-bold border-r border-borda pr-3 whitespace-nowrap"><ArrowLeft size={16}/> Voltar</button>
+                         <span className={`font-bold text-sm flex items-center gap-2 pl-1 transition-colors whitespace-nowrap ${selectedCategory === 'question' ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : selectedCategory === 'flashcard' ? (theme === 'light' ? 'text-orange-600' : 'text-orange-500') : selectedCategory === 'note' ? (theme === 'light' ? 'text-emerald-600' : 'text-emerald-500') : (theme === 'light' ? 'text-amber-600' : 'text-yellow-500')}`}>
+                           {selectedCategory === 'question' ? <Target size={16}/> : selectedCategory === 'flashcard' ? <Zap size={16}/> : selectedCategory === 'note' ? <BookOpen size={16}/> : <Network size={16}/>}
+                           <span className="hidden md:inline">{selectedCategory === 'question' ? 'Questões' : selectedCategory === 'flashcard' ? 'Flashcards' : selectedCategory === 'note' ? 'Notas de Estudo' : 'Mapas Mentais'}</span> ({filesToRender.length})
+                         </span>
+                         <button onClick={() => {
+                            const sortedIds = filesToRender.map(f => f.id).join(',');
+                            const targetModule = selectedCategory === 'question' ? 'questions' : selectedCategory === 'flashcard' ? 'flashcards' : selectedCategory === 'note' ? 'notes_viewer' : 'mindmap_viewer';
+                            onQuickStart(targetModule, 'custom_list', sortedIds);
+                         }} className={`ml-auto md:ml-3 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap ${selectedCategory === 'question' ? (theme === 'light' ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400') : selectedCategory === 'flashcard' ? (theme === 'light' ? 'bg-orange-600 hover:bg-orange-700' : 'bg-orange-500 hover:bg-orange-400') : selectedCategory === 'note' ? (theme === 'light' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-500 hover:bg-emerald-400') : (theme === 'light' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-yellow-500 hover:bg-yellow-400')}`}>
+                        <Play size={14} className="fill-current" /> <span className="hidden md:inline">{(selectedCategory as string) === 'mindmap' || (selectedCategory as string) === 'note' ? 'Visualizar Tudo' : 'Resolver Tudo'}</span><span className="md:hidden">Iniciar</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {!selectedCategory ? (
+                      <div>
+                        <h3 className="text-xs font-bold text-opaco uppercase tracking-widest mb-4 flex items-center gap-2 transition-colors">Módulos de Estudo ({currentFiles.length} arquivos soltos)</h3>
+                        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+                          
+                          {(() => {
+                            // 1. Mapeamos os módulos ativos na pasta atual
+                            const studyModules = [];
+                            if (qCount > 0) studyModules.push('questions');
+                            if (nCount > 0) studyModules.push('notes');
+                            if (fCount > 0) studyModules.push('flashcards');
+                            if (mCount > 0) studyModules.push('mindmaps');
+                            if (qCount > 0 || fCount > 0) studyModules.push('simulado');
+
+                            // 2. Renderizamos com a inteligência de Grid Span (Órfão)
+                            return studyModules.map((modId, index) => {
+                              const isLastAndOdd = studyModules.length % 2 !== 0 && index === studyModules.length - 1;
+                              const spanClass = isLastAndOdd ? 'col-span-2 md:col-span-1' : 'col-span-1';
+
+                              if (modId === 'questions') return (
+                                <div key="q" onClick={() => setSelectedCategory('question')} className={`bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-sky-400 hover:shadow-md' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-[0_10px_30px_rgba(0,168,225,0.15)]'}`}>
+                                  <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-3 md:mb-4 transition-all duration-300 relative z-10 ${theme === 'light' ? 'bg-sky-100 text-sky-600 group-hover:bg-sky-600 group-hover:text-white' : 'bg-[#00a8e1]/10 text-[#00a8e1] group-hover:bg-[#00a8e1] group-hover:text-white'}`}><Target className="w-5 h-5 md:w-6 md:h-6" /></div>
+                                  <h3 className="text-texto font-bold text-sm md:text-lg mb-0.5 md:mb-1 transition-colors relative z-10">Questões</h3>
+                                  <p className="text-opaco text-[10px] md:text-sm mb-3 md:mb-4 transition-colors relative z-10">{qCount} itens</p>
+                                  <button className={`w-full py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-bold flex items-center justify-center gap-2 transition-colors relative z-10 ${theme === 'light' ? 'bg-fundo border border-borda text-opaco group-hover:bg-sky-600 group-hover:text-white group-hover:border-sky-600' : 'bg-fundo border border-borda text-opaco group-hover:bg-[#00a8e1] group-hover:text-white group-hover:border-[#00a8e1]'}`}><List size={14} /> <span className="hidden md:inline">Abrir Aba</span></button>
+                                </div>
+                              );
+
+                              if (modId === 'notes') return (
+                                <div key="n" onClick={() => setSelectedCategory('note')} className={`bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-emerald-400 hover:shadow-md' : 'border-borda hover:border-emerald-500/50 hover:shadow-[0_10px_30px_rgba(16,185,129,0.15)]'}`}>
+                                  <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-3 md:mb-4 transition-all duration-300 relative z-10 ${theme === 'light' ? 'bg-emerald-100 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white' : 'bg-emerald-500/10 text-emerald-500 group-hover:bg-emerald-500 group-hover:text-white'}`}><BookOpen className="w-5 h-5 md:w-6 md:h-6" /></div>
+                                  <h3 className="text-texto font-bold text-sm md:text-lg mb-0.5 md:mb-1 transition-colors relative z-10 leading-tight">Notas de Estudo</h3>
+                                  <p className="text-opaco text-[10px] md:text-sm mb-3 md:mb-4 transition-colors relative z-10">{nCount} itens</p>
+                                  <button className={`w-full py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-bold flex items-center justify-center gap-2 transition-colors relative z-10 ${theme === 'light' ? 'bg-fundo border border-borda text-opaco group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600' : 'bg-fundo border border-borda text-opaco group-hover:bg-emerald-500 group-hover:text-white group-hover:border-emerald-500'}`}><List size={14} /> <span className="hidden md:inline">Abrir Aba</span></button>
+                                </div>
+                              );
+
+                              if (modId === 'flashcards') return (
+                                <div key="f" onClick={() => setSelectedCategory('flashcard')} className={`bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-orange-400 hover:shadow-md' : 'border-borda hover:border-orange-500/50 hover:shadow-[0_10px_30px_rgba(249,115,22,0.15)]'}`}>
+                                  <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-3 md:mb-4 transition-all duration-300 relative z-10 ${theme === 'light' ? 'bg-orange-100 text-orange-600 group-hover:bg-orange-600 group-hover:text-white' : 'bg-orange-500/10 text-orange-500 group-hover:bg-orange-500 group-hover:text-white'}`}><Zap className="w-5 h-5 md:w-6 md:h-6" /></div>
+                                  <h3 className="text-texto font-bold text-sm md:text-lg mb-0.5 md:mb-1 transition-colors relative z-10">Flashcards</h3>
+                                  <p className="text-opaco text-[10px] md:text-sm mb-3 md:mb-4 transition-colors relative z-10">{fCount} itens</p>
+                                  <button className={`w-full py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-bold flex items-center justify-center gap-2 transition-colors relative z-10 ${theme === 'light' ? 'bg-fundo border border-borda text-opaco group-hover:bg-orange-600 group-hover:text-white group-hover:border-orange-600' : 'bg-fundo border border-borda text-opaco group-hover:bg-orange-500 group-hover:text-white group-hover:border-orange-500'}`}><List size={14} /> <span className="hidden md:inline">Abrir Aba</span></button>
+                                </div>
+                              );
+
+                              if (modId === 'mindmaps') return (
+                                <div key="m" onClick={() => setSelectedCategory('mindmap')} className={`bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-amber-400 hover:shadow-md' : 'border-borda hover:border-yellow-500/50 hover:shadow-[0_10px_30px_rgba(234,179,8,0.15)]'}`}>
+                                  <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-3 md:mb-4 transition-all duration-300 relative z-10 ${theme === 'light' ? 'bg-amber-100 text-amber-600 group-hover:bg-amber-500 group-hover:text-white' : 'bg-yellow-500/10 text-yellow-500 group-hover:bg-yellow-500 group-hover:text-white'}`}><Network className="w-5 h-5 md:w-6 md:h-6" /></div>
+                                  <h3 className="text-texto font-bold text-sm md:text-lg mb-0.5 md:mb-1 transition-colors relative z-10 leading-tight">Mapas Mentais</h3>
+                                  <p className="text-opaco text-[10px] md:text-sm mb-3 md:mb-4 transition-colors relative z-10">{mCount} itens</p>
+                                  <button className={`w-full py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-bold flex items-center justify-center gap-2 transition-colors relative z-10 ${theme === 'light' ? 'bg-fundo border border-borda text-opaco group-hover:bg-amber-500 group-hover:text-white group-hover:border-amber-500' : 'bg-fundo border border-borda text-opaco group-hover:bg-yellow-500 group-hover:text-white group-hover:border-yellow-500'}`}><List size={14} /> <span className="hidden md:inline">Abrir Aba</span></button>
+                                </div>
+                              );
+
+                              if (modId === 'simulado') return (
+                                <div key="s" onClick={() => onQuickStart('simulado_misto', folderPath.length > 0 ? folderPath[folderPath.length - 1].type : 'track', currentFolderId)} className={`rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'bg-superficie border-borda hover:border-purple-400 hover:shadow-md' : 'bg-gradient-to-br from-purple-500/10 to-fundo border-purple-500/30 hover:border-purple-500 hover:shadow-[0_10px_30px_rgba(168,85,247,0.2)]'}`}>
+                                  <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-3 md:mb-4 transition-all duration-300 relative z-10 ${theme === 'light' ? 'bg-purple-100 text-purple-600 group-hover:bg-purple-600 group-hover:text-white' : 'bg-purple-500/20 text-purple-400 group-hover:bg-purple-500 group-hover:text-white'}`}><Timer className="w-5 h-5 md:w-6 md:h-6" /></div>
+                                  <h3 className="text-texto font-bold text-sm md:text-lg mb-0.5 md:mb-1 transition-colors relative z-10">Simulado Misto</h3>
+                                  <p className={`text-[10px] md:text-sm mb-3 md:mb-4 transition-colors relative z-10 ${theme === 'light' ? 'text-opaco' : 'text-purple-400'}`}>Questões e Flashcards</p>
+                                  <button className={`w-full py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-bold flex items-center justify-center gap-2 transition-colors relative z-10 shadow-sm ${theme === 'light' ? 'bg-fundo border border-borda text-opaco group-hover:bg-purple-600 group-hover:text-white group-hover:border-purple-600' : 'bg-purple-500/20 text-purple-300 border border-transparent group-hover:bg-purple-500 group-hover:text-white'}`}><Play size={14} className="fill-current"/> Iniciar</button>
+                                </div>
+                              );
+
+                              return null;
+                            });
+                          })()}
+                        </div>
+                      </div>
+                    ) : (
+                      
+                      <div className="flex flex-col gap-3">
+                        {filesToRender.map(file => {
+                          const isFlashcard = file._itemType === 'flashcard';
+                          const isMindmap = file._itemType === 'mindmap';
+                          const isNote = file._itemType === 'note';
+                          const isSelected = selectedIds.includes(file.id);
+                          
+                          const rawTitle = isFlashcard ? (file.content?.front || file.front || 'Flashcard sem pergunta') 
+                            : isMindmap ? (file.name || 'Mapa Mental Sem Título')
+                            : isNote ? (file.name || file.content?.title || 'Nota de Estudo')
+                            : (file.content?.prompt || file.prompt || 'Questão sem enunciado');
+                          
+                          const cardTitle = stripFormat(rawTitle);
+                          
+                          return (
+                            <div key={file.id} data-item-id={file.id}
+                              onTouchStart={() => handleItemTouchStart(file.id)}
+                              onTouchMove={handleItemTouchMove}
+                              onTouchEnd={handleItemTouchEnd}
+                              onClick={() => { if (justFinishedDragRef.current) return; isSelectionMode && toggleSelection(file.id); }} 
+                              className={`bg-superficie border flex relative group transition-all duration-300 overflow-visible cursor-pointer flex-row items-center justify-between p-3 pl-4 rounded-xl shadow-sm border-l-[4px] select-none ${isFlashcard ? (theme === 'light' ? 'border-borda border-l-orange-500 hover:border-orange-300' : 'border-borda border-l-orange-500/50 hover:border-orange-500') : isMindmap ? (theme === 'light' ? 'border-borda border-l-amber-500 hover:border-amber-300' : 'border-borda border-l-yellow-500/50 hover:border-yellow-500') : isNote ? (theme === 'light' ? 'border-borda border-l-emerald-500 hover:border-emerald-300' : 'border-borda border-l-emerald-500/50 hover:border-emerald-500') : (theme === 'light' ? 'border-borda border-l-sky-500 hover:border-sky-300' : 'border-borda border-l-[#00a8e1]/50 hover:border-[#00a8e1]')} ${isSelected ? (theme === 'light' ? 'bg-sky-50 border-sky-300 border-l-sky-600' : 'bg-[#00a8e1]/5 border-[#00a8e1]/30 border-l-[#00a8e1]') : ''} ${activeMenu === file.id ? 'z-50' : 'z-10'}`}>
+                              
+                              {isSelectionMode && (
+                                <div className={`absolute z-30 flex items-center justify-center rounded border transition-colors left-4 w-5 h-5 ${isSelected ? (theme === 'light' ? 'bg-sky-600 border-sky-600 text-white' : 'bg-[#00a8e1] border-[#00a8e1] text-white') : 'border-borda-forte bg-black/5 group-hover:border-opaco'}`}>
+                                  {isSelected && <CheckSquare size={14} />}
+                                </div>
+                              )}
+                              
+                              <div className={`flex items-start gap-3 md:gap-4 flex-1 min-w-0 relative z-10 pl-2 items-center ${isSelectionMode ? 'pl-10' : ''}`}>
+                                <div className={`w-8 h-8 md:w-9 md:h-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-colors ${isFlashcard ? (theme === 'light' ? 'bg-orange-100 text-orange-600' : 'bg-orange-500/10 text-orange-500') : isMindmap ? (theme === 'light' ? 'bg-amber-100 text-amber-600' : 'bg-yellow-500/10 text-yellow-500') : isNote ? (theme === 'light' ? 'bg-emerald-100 text-emerald-600' : 'bg-emerald-500/10 text-emerald-500') : (theme === 'light' ? 'bg-sky-100 text-sky-600' : 'bg-[#00a8e1]/10 text-[#00a8e1]')}`}>
+                                  {isFlashcard ? <Zap size={16} /> : isMindmap ? <Network size={16} /> : isNote ? <BookOpen size={16} /> : <Target size={16} />}
+                                </div>
+                                
+                                <div className="flex-1 min-w-0 pr-2 md:pr-4">
+                                  <h4 className="text-texto font-bold leading-relaxed text-[12px] md:text-[14px] truncate block w-full transition-colors">
+                                    {cardTitle}
+                                  </h4>
+                                  <span className={`text-[8px] md:text-[9px] font-bold px-2 py-0.5 rounded uppercase tracking-wider mt-1.5 inline-block transition-colors ${isFlashcard ? (theme === 'light' ? 'text-orange-700 bg-orange-50 border border-orange-200' : 'text-orange-500 bg-orange-500/10') : isMindmap ? (theme === 'light' ? 'text-amber-700 bg-amber-50 border border-amber-200' : 'text-yellow-500 bg-yellow-500/10') : isNote ? (theme === 'light' ? 'text-emerald-700 bg-emerald-50 border border-emerald-200' : 'text-emerald-500 bg-emerald-500/10') : (theme === 'light' ? 'text-sky-700 bg-sky-50 border border-sky-200' : 'text-[#00a8e1] bg-[#00a8e1]/10')}`}>
+                                    {isFlashcard ? 'Flashcard' : isMindmap ? 'Mapa Mental' : isNote ? 'Nota de Estudo' : (file.type === 'true_false' ? 'Certo/Errado' : 'Múltipla Escolha')}
+                                  </span>
+                                </div>
+                              </div>
+                              
+                              <div className={`flex items-center gap-1 shrink-0 relative z-20 ${activeMenu === file.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'} transition-opacity`}>
+                                
+                                {!isSelectionMode && (
+                                  <button onClick={(e) => {e.stopPropagation(); onQuickStart(isFlashcard ? 'flashcards' : isMindmap ? 'mindmap_viewer' : isNote ? 'notes_viewer' : 'questions', 'file', file.id);}} className={`px-3 md:px-4 py-2 text-white rounded-lg font-bold text-[10px] md:text-xs flex items-center gap-1 md:gap-2 shadow-sm cursor-pointer mr-0 md:mr-2 transition-colors ${isFlashcard ? (theme === 'light' ? 'bg-orange-600 hover:bg-orange-700' : 'bg-orange-500 hover:bg-orange-400') : isMindmap ? (theme === 'light' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-yellow-500 hover:bg-yellow-400') : isNote ? (theme === 'light' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-500 hover:bg-emerald-400') : (theme === 'light' ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400')}`}>
+                                    <Play size={14} className="fill-current" /> <span className="hidden md:inline">{isFlashcard ? 'Estudar' : isMindmap ? 'Visualizar' : isNote ? 'Ler Nota' : 'Resolver'}</span>
+                                  </button>
+                                )}
+
+                                {!isSelectionMode && (
+                                  <>
+                                    <button onClick={(e) => openMoveCopyModal(e, "move", file)} className="p-2 hidden md:block bg-fundo border border-borda text-opaco hover:text-texto rounded-lg transition-colors cursor-pointer" title="Mover"><ArrowRightLeft size={16}/></button>
+                                    <button onClick={(e) => openMoveCopyModal(e, "copy", file)} className="p-2 hidden md:block bg-fundo border border-borda text-opaco hover:text-texto rounded-lg transition-colors cursor-pointer" title="Copiar"><Copy size={16}/></button>
+                                  </>
+                                )}
+
+                                <div className="relative">
+                                  <button onClick={(e) => { e.stopPropagation(); setActiveMenu(activeMenu === file.id ? null : file.id); }} className="p-1.5 text-opaco hover:text-texto rounded-lg hover:bg-hover transition-colors cursor-pointer"><MoreVertical size={16} /></button>
+                                  {activeMenu === file.id && (
+                                    <>
+                                      <div className="fixed inset-0 bg-black/60 z-[99998] md:hidden" onClick={(e) => {e.stopPropagation(); setActiveMenu(null);}} />
+                                      <div className={`absolute right-0 top-full mt-2 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] overflow-hidden p-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[72px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda`} onClick={e => e.stopPropagation()}>
+                                        <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4" />
+                                        <button onClick={(e) => handleLocate(e, file)} className={`w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm font-bold hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}><MapPin size={16} /> Ir para a Pasta</button>
+                                        <div className="h-px bg-borda my-1 md:my-1" />
+                                        <button onClick={(e) => { 
+                                          e.stopPropagation(); 
+                                          setActiveMenu(null); 
+                                          if (file._itemType === 'mindmap') {
+                                              onQuickStart('mindmap_editor', 'file', file.id); 
+                                          } else if (file._itemType === 'note') {
+                                              onQuickStart('editor_notes', 'file', file.id);
+                                          } else {
+                                              onOpenModule('studio', { mode: 'edit', type: file._itemType, fileId: file.id, fileData: file }); 
+                                          }
+                                        }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer">
+                                          <Edit2 size={16} /> Editar
+                                        </button>
+                                        <button onClick={(e) => openMoveCopyModal(e, "move", file)} className="w-full flex md:hidden items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left"><ArrowRightLeft size={16} /> Mover</button>
+                                        <button onClick={(e) => openMoveCopyModal(e, "copy", file)} className="w-full flex md:hidden items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left"><Copy size={16} /> Copiar</button>
+                                        <div className="h-px bg-borda my-1" />
+                                        <button onClick={(e) => { handleDelete(e, file.id, 'file', file._itemType); }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-xl md:rounded-lg transition-colors text-left"><Trash2 size={16} /> Excluir</button>
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {currentFolders.length === 0 && currentFiles.length === 0 && !isLoading && (
+                  <div className="col-span-full py-10 flex flex-col items-center justify-center gap-4 text-opaco bg-superficie border border-dashed border-borda rounded-xl transition-colors duration-300">
+                    <FolderOpen size={48} className="opacity-30" />
+                    <p className="text-sm font-medium">Pasta vazia.</p>
+                    <button onClick={(e) => { e.stopPropagation(); setIsAddMenuOpen(true); }} className={`text-sm hover:underline font-bold cursor-pointer flex items-center gap-1 transition-colors ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Plus size={16}/> Criar novo conteúdo</button>
+                  </div>
+                )}
+
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* BARRA FLUTUANTE DE SELEÇÃO GLOBAL */}
+      {isSelectionMode && selectedIds.length > 0 && (
+        <div className={`fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 md:left-[calc(50%+135px)] bg-superficie border border-borda px-3 md:px-6 py-2 md:py-4 rounded-full shadow-[0_10px_40px_rgba(0,0,0,0.2)] z-[9999] flex items-center justify-between md:justify-start gap-1 md:gap-6 animate-in slide-in-from-bottom-10 transition-colors duration-300 w-max max-w-[95vw] md:w-auto overflow-x-auto hide-scrollbar`}>
+          <span className={`font-black text-sm md:text-lg whitespace-nowrap px-1 ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}>{selectedIds.length} <span className="font-medium text-[10px] md:text-sm text-opaco">itens</span></span>
+          <div className="w-px h-5 md:h-6 bg-borda shrink-0 mx-1 md:mx-0" />
+          <button onClick={handleSelectAll} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Selecionar Tudo"><List size={16}/> <span className="hidden md:inline">Selecionar Tudo</span></button>
+          <button onClick={(e) => openMoveCopyModal(e, "move")} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Mover"><ArrowRightLeft size={16}/> <span className="hidden md:inline">Mover</span></button>
+          <button onClick={(e) => openMoveCopyModal(e, "copy")} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Copiar"><Copy size={16}/> <span className="hidden md:inline">Copiar</span></button>
+          <button onClick={handleBulkDelete} disabled={isProcessingAction} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-red-500 hover:text-red-600 font-bold text-xs md:text-sm cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap shrink-0" title="Excluir">
+             {isProcessingAction ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16}/>} <span className="hidden md:inline">Excluir</span>
+          </button>
+          <div className="w-px h-5 md:h-6 bg-borda shrink-0 mx-1 md:mx-0" />
+          <button onClick={() => {setIsSelectionMode(false); setSelectedIds([]);}} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto text-opaco hover:bg-hover hover:text-texto rounded-full transition-colors cursor-pointer shrink-0"><X size={16} className="md:w-[18px] md:h-[18px]"/></button>
+        </div>
+      )}
+      
+      <TrackPlannerModal 
+        isOpen={isTrackPlannerOpen} 
+        onClose={() => setIsTrackPlannerOpen(false)} 
+        trackId={activeTrack} 
+      />
+
+      <TrackPerformancePanel 
+        isOpen={isPerformanceModalOpen} 
+        onClose={() => setIsPerformanceModalOpen(false)} 
+        trackId={activeTrack} 
+        folderPath={folderPath}
+      />
+
+      <NotebookPerformancePanel 
+        isOpen={isNotebookPerformanceModalOpen} 
+        onClose={() => setIsNotebookPerformanceModalOpen(false)} 
+        notebookId={folderPath.length > 0 ? folderPath[folderPath.length - 1].id : null} 
+      />
+
+      {mindmapViewerConfig && (
+        <div className="fixed inset-0 z-[100]">
+          <MindMapViewer 
+            config={mindmapViewerConfig} 
+            onExit={() => setMindmapViewerConfig(null)} 
+            onEdit={(id: string) => { 
+               onQuickStart('mindmap_editor', 'file', id);
+            }} 
+          />
+        </div>
+      )}
+
+      {noteViewerConfig && (
+        <div className="fixed inset-0 z-[100]">
+          <NotesViewer 
+            config={noteViewerConfig} 
+            onExit={() => setNoteViewerConfig(null)} 
+            onEdit={(id: string) => { 
+               onQuickStart('editor_notes', 'file', id);
+            }} 
+          />
+        </div>
+      )}
+      
+      </div>
+  );
+}

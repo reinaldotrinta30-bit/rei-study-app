@@ -1,0 +1,823 @@
+'use client';
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { ArrowLeft, Database, Code2, Loader2, CheckCircle2, AlertTriangle, Crown, ChevronRight, Folder, FolderOpen, Wand2, X, Copy, FileText, BrainCircuit, BookOpen } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { Q } from '@nozbe/watermelondb';
+import { database } from '../database';
+
+interface ImporterMassProps {
+  onExit?: () => void;
+}
+
+const convertMindMapJsonToNodes = (tema_central: string, ramos: any[]) => {
+  const newNodes: any[] = [];
+  const newEdges: any[] = [];
+  
+  newNodes.push({
+    id: 'root',
+    type: 'custom',
+    position: { x: 400, y: 100 },
+    data: { label: tema_central, color: 'yellow', shape: 'circle', fontSize: 18, isBold: true, textAlign: 'center' },
+    style: { width: 250, height: 80 }
+  });
+
+  let currentY = 250;
+  
+  ramos.forEach((ramo, index) => {
+    const ramoId = `ramo_${index}`;
+    
+    let textoCompleto = ramo.topico;
+    if (ramo.detalhes && ramo.detalhes.length > 0) {
+      textoCompleto += '\n' + ramo.detalhes.join('\n');
+    }
+
+    newNodes.push({
+      id: ramoId,
+      type: 'custom',
+      position: { x: 100 + (index % 2 === 0 ? 0 : 600), y: currentY }, 
+      data: { label: textoCompleto, color: 'blue', shape: 'rectangle', fontSize: 14, isBold: false, textAlign: 'center' },
+      style: { width: 300, height: 100 }
+    });
+
+    newEdges.push({
+      id: `e-root-${ramoId}`,
+      source: 'root',
+      target: ramoId,
+      type: 'smoothstep',
+      animated: true,
+      style: { stroke: '#8197a4', strokeWidth: 2 }
+    });
+
+    if (index % 2 !== 0) currentY += 150; 
+  });
+
+  return { nodes: newNodes, edges: newEdges };
+};
+
+export default function ImporterMass({ onExit }: ImporterMassProps) {
+  // LEITURA DO TEMA
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const isLight = theme === 'light';
+
+  const [jsonText, setJsonText] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<{ tipo: 'idle' | 'success' | 'error', msg: string }>({ tipo: 'idle', msg: '' });
+
+  // === CONTROLES DE DESTINO ===
+  const [destMode, setDestMode] = useState<'tracks' | 'notebooks'>('tracks'); // MÁGICA: Controla o alvo!
+  const [destPath, setDestPath] = useState<any[]>([]); 
+  const [destFolders, setDestFolders] = useState<any[]>([]);
+  const [destLoading, setDestLoading] = useState(false);
+
+  // === ESTADOS DO PROMPT BUILDER (GERADOR DE IA) ===
+  const [isPromptBuilderOpen, setIsPromptBuilderOpen] = useState(false);
+  const [pbOrigem, setPbOrigem] = useState('tema_livre'); 
+  const [pbTipo, setPbTipo] = useState('certo_errado');
+  const [pbAssunto, setPbAssunto] = useState('');
+  const [pbFoco, setPbFoco] = useState('Geral'); 
+  const [pbQuantidade, setPbQuantidade] = useState(10);
+  const [pbBanca, setPbBanca] = useState('');
+  const [pbDificuldade, setPbDificuldade] = useState('Média');
+  const [pbIneditas, setPbIneditas] = useState(true);
+  const [pbAnos, setPbAnos] = useState('2022 a 2024');
+  const [isCopied, setIsCopied] = useState(false);
+
+  // MÁGICA: FUNÇÃO DE SAÍDA SEGURA E DO ESCUDO PROTETOR
+  const handleSafeClose = useCallback(() => {
+    document.body.classList.remove('global-modal-open');
+    if (onExit) onExit();
+  }, [onExit]);
+
+  // MÁGICA: FOTOGRAFIA INSTANTÂNEA DO SUB-MODAL (Estúdio de Prompts)
+  const isPromptModalOpenRef = useRef(isPromptBuilderOpen);
+  useEffect(() => {
+    isPromptModalOpenRef.current = isPromptBuilderOpen;
+  }, [isPromptBuilderOpen]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+      if (savedTheme) setTheme(savedTheme);
+    }
+  }, []);
+
+  // =========================================================================
+  // MÁGICA: INTERCEPTA O GESTO DE VOLTAR DO ANDROID COM SUPORTE A SUBCAMADAS
+  // =========================================================================
+  useEffect(() => {
+    // Ativa o escudo protetor do Dashboard
+    document.body.classList.add('global-modal-open');
+
+    const handleBackAction = () => {
+      // Se o modal interno de Prompts estiver aberto, fecha apenas ele!
+      if (isPromptModalOpenRef.current) {
+        setIsPromptBuilderOpen(false);
+      } else {
+        // Se estiver na raiz do Importador, fecha o Importador e volta pro Dashboard
+        handleSafeClose();
+      }
+    };
+
+    // Ouvinte do Navegador (Web)
+    const handlePopState = () => {
+      handleBackAction();
+    };
+    window.addEventListener('popstate', handlePopState);
+
+    // Ouvinte do Capacitor (Hardware Android)
+    let nativeListener: any = null;
+    const setupNativeBack = async () => {
+      try {
+        const { App } = await import('@capacitor/app');
+        nativeListener = await App.addListener('backButton', () => {
+          handleBackAction();
+        });
+      } catch (err) { }
+    };
+    setupNativeBack();
+
+    return () => {
+      document.body.classList.remove('global-modal-open');
+      window.removeEventListener('popstate', handlePopState);
+      if (nativeListener) nativeListener.remove();
+    };
+  }, [handleSafeClose]);
+
+  // Nova função limpa, sem poluir o histórico
+  const handleOpenPromptBuilder = () => {
+    setIsPromptBuilderOpen(true);
+  };
+
+  // === CIRURGIA 1: Carregamento do Destino para Importação (Offline) ===
+  useEffect(() => {
+    async function loadDest() {
+      setDestLoading(true);
+      try {
+        if (destMode === 'notebooks') {
+          if (destPath.length === 0) {
+            const data = await database.get('notebooks').query(Q.where('parent_id', null), Q.sortBy('name', Q.asc)).fetch();
+            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+          } else {
+            const current = destPath[destPath.length - 1];
+            const data = await database.get('notebooks').query(Q.where('parent_id', current.id), Q.sortBy('name', Q.asc)).fetch();
+            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+          }
+        } else {
+          if (destPath.length === 0) {
+            const data = await database.get('tracks').query(Q.sortBy('name', Q.asc)).fetch();
+            setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'track' })));
+          } else {
+            const current = destPath[destPath.length - 1];
+            if (current.type === 'track') {
+              const data = await database.get('disciplines').query(Q.where('track_id', current.id), Q.sortBy('name', Q.asc)).fetch();
+              setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', discipline_id: d.id })));
+            } else if (current.type === 'discipline') {
+              const data = await database.get('topics').query(Q.where('discipline_id', current.id), Q.where('parent_id', null), Q.sortBy('name', Q.asc)).fetch();
+              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.id })));
+            } else if (current.type === 'topic') {
+              const data = await database.get('topics').query(Q.where('parent_id', current.id), Q.sortBy('name', Q.asc)).fetch();
+              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.discipline_id })));
+            }
+          }
+        }
+      } catch(err: any) { setStatus({tipo: 'error', msg: "Erro ao carregar pastas locais: " + err.message}); }
+      setDestLoading(false);
+    }
+    loadDest();
+  }, [destPath, destMode]);
+
+  // === MOTOR DE GERAÇÃO DO PROMPT DINÂMICO ===
+  const generatePrompt = () => {
+    let p = `Atue como um examinador e especialista em concursos públicos e aprendizado de alto nível.\n\n`;
+
+    if (pbOrigem === 'extrair_pdf') {
+      p += `Estou enviando em anexo (ou colado na próxima mensagem) um material contendo questões de prova. Sua tarefa é EXTRAIR essas questões do documento e formatá-las.\n`;
+    } else if (pbOrigem === 'gerar_pdf') {
+      p += `Estou enviando em anexo (ou colado na próxima mensagem) um material de estudo teórico. Leia o documento com máxima atenção. O conteúdo gerado deve ser extraído e embasado EXCLUSIVAMENTE neste material anexado.\n`;
+    }
+
+    if (pbTipo === 'mapa_mental') {
+      p += `Crie ${pbQuantidade} mapa(s) mental(is) aprofundado(s) e muito bem estruturado(s) sobre o tema: ${pbAssunto || '[INSERIR TEMA]'}.\n`;
+      if (pbBanca) p += `Foque na abordagem, jurisprudência e doutrina mais cobradas pela banca ${pbBanca}.\n`;
+    } else if (pbTipo === 'nota_estudo') {
+      p += `Crie ${pbQuantidade} resumo(s) teórico(s) elegante(s), aprofundado(s) e estruturado(s) em formato de "Nota de Estudo" (Página de Livro) sobre o tema: ${pbAssunto || '[INSERIR TEMA]'}.\n`;
+      p += `O conteúdo DEVE SER ENVIADO EM HTML limpo (usando <h2>, <h3>, <ul>, <li>, <strong>, <blockquote>) para ser renderizado num editor Rich Text da minha plataforma.\n`;
+      if (pbBanca) p += `Foque na abordagem, jurisprudência e doutrina mais cobradas pela banca ${pbBanca}.\n`;
+    } else {
+      const qType = pbTipo === 'certo_errado' ? 'do tipo CERTO ou ERRADO' : pbTipo === 'multipla_escolha' ? 'de múltipla escolha (com 5 alternativas: A, B, C, D, E)' : 'flashcards curtos e diretos (pergunta e resposta)';
+      
+      if (pbOrigem === 'extrair_pdf') {
+        p += `Formate as questões extraídas rigorosamente no modelo ${qType}.\n`;
+      } else {
+        const ineditaText = pbIneditas ? 'INÉDITAS' : `reais de provas passadas (focando nos anos de ${pbAnos})`;
+        p += `Crie ${pbQuantidade} ${pbTipo === 'flashcard' ? 'flashcards' : 'questões'} ${ineditaText} ${qType} sobre o tema: ${pbAssunto || '[INSERIR TEMA]'}.\n`;
+      }
+      
+      if (pbBanca && pbTipo !== 'flashcard' && pbOrigem !== 'extrair_pdf') p += `Siga rigorosamente o estilo de cobrança, vocabulário e pegadinhas típicas da banca ${pbBanca}.\n`;
+      if (pbDificuldade !== 'Qualquer' && pbOrigem !== 'extrair_pdf') p += `Nível de dificuldade exigido: ${pbDificuldade}.\n`;
+    }
+
+    if (pbOrigem !== 'extrair_pdf' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo') {
+      if (pbFoco === 'Lei Seca') p += `\nFoque na "Letra da Lei" (Lei Seca), explorando prazos, exceções e trocas de palavras clássicas de bancas.\n`;
+      if (pbFoco === 'Jurisprudência') p += `\nFoque na jurisprudência predominante e nas súmulas dos tribunais superiores (STF/STJ) sobre o tema.\n`;
+      if (pbFoco === 'Casos Práticos') p += `\nCrie as questões utilizando Situações Hipotéticas (Casos Práticos) para que o candidato aplique a teoria no caso concreto.\n`;
+    }
+
+    p += `\nRegra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois, sem introduções ou explicações. O JSON deve seguir estritamente esta estrutura e nomes de chaves:\n\n`;
+
+    if (pbTipo === 'certo_errado') {
+      p += `\`\`\`json\n{\n  "tipo_importacao": "certo_errado",\n  "dados": [\n    {\n      "pergunta": "Texto da afirmativa aqui.",\n      "resposta": "Certo",\n      "justificativa": "Breve comentário com o embasamento legal ou teórico."\n    }\n  ]\n}\n\`\`\``;
+    } else if (pbTipo === 'multipla_escolha') {
+      p += `\`\`\`json\n{\n  "tipo_importacao": "multipla_escolha",\n  "dados": [\n    {\n      "enunciado": "Texto da questão",\n      "alternativas": ["A) ...", "B) ...", "C) ...", "D) ...", "E) ..."],\n      "gabarito": "C",\n      "justificativa": "Comentário com o embasamento"\n    }\n  ]\n}\n\`\`\``;
+    } else if (pbTipo === 'flashcard') {
+      p += `\`\`\`json\n{\n  "tipo_importacao": "flashcard",\n  "dados": [\n    {\n      "frente": "Pergunta ou termo central",\n      "verso": "Resposta ou definição concisa"\n    }\n  ]\n}\n\`\`\``;
+    } else if (pbTipo === 'mapa_mental') {
+      p += `\`\`\`json\n{\n  "tipo_importacao": "mapa_mental",\n  "dados": [\n    {\n      "tema_central": "Nome do Tema Principal",\n      "ramos": [\n        {\n          "topico": "Nome do Subtópico principal",\n          "detalhes": ["Informação 1", "Informação 2", "Informação 3"]\n        }\n      ]\n    }\n  ]\n}\n\`\`\``;
+    } else if (pbTipo === 'nota_estudo') {
+      p += `\`\`\`json\n{\n  "tipo_importacao": "nota_estudo",\n  "dados": [\n    {\n      "titulo": "Título do Resumo",\n      "html": "<h2>Introdução</h2><p>Texto do resumo aqui...</p><h3>Subtópico</h3><ul><li>Ponto 1</li></ul><blockquote>Citação de lei ou jurisprudência</blockquote>"\n    }\n  ]\n}\n\`\`\``;
+    }
+    return p;
+  };
+
+  const handleCopyPrompt = () => {
+    navigator.clipboard.writeText(generatePrompt());
+    setIsCopied(true);
+    setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  // === CIRURGIA 2: Injetor de Massa Local com Stringify ===
+  const handleImport = async () => {
+    setStatus({ tipo: 'idle', msg: '' });
+    
+    let targetDisciplineId = null;
+    let targetTopicId = null;
+    let targetNotebookId = null;
+
+    if (destMode === 'tracks') {
+      const disciplineNode = destPath.find(p => p.type === 'discipline');
+      const topicNode = destPath.length > 0 && destPath[destPath.length - 1].type === 'topic' ? destPath[destPath.length - 1] : null;
+      targetDisciplineId = disciplineNode ? disciplineNode.id : null;
+      targetTopicId = topicNode ? topicNode.id : null;
+
+      if (!targetDisciplineId) {
+        setStatus({ tipo: 'error', msg: 'Erro crítico: Navegue e entre em uma Disciplina antes de importar.' });
+        return;
+      }
+    } else {
+      const notebookNode = destPath.length > 0 ? destPath[destPath.length - 1] : null;
+      targetNotebookId = notebookNode ? notebookNode.id : null;
+
+      if (!targetNotebookId) {
+        setStatus({ tipo: 'error', msg: 'Erro crítico: Navegue e entre em um Caderno antes de importar.' });
+        return;
+      }
+    }
+
+    if (!jsonText.trim()) {
+      setStatus({ tipo: 'error', msg: 'Cole o código JSON gerado pela IA antes de continuar.' });
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      let objetoJson;
+      try {
+        objetoJson = JSON.parse(jsonText);
+      } catch (erro) {
+        throw new Error('Erro de Sintaxe: O texto colado não é um formato JSON válido. Peça para a IA gerar sem formatação extra (apenas as chaves e colchetes).');
+      }
+
+      if (!objetoJson.tipo_importacao || !objetoJson.dados) {
+        throw new Error('Estrutura Inválida: O JSON precisa ter as chaves "tipo_importacao" e "dados".');
+      }
+
+      const tipo = objetoJson.tipo_importacao;
+      let arrayDados = Array.isArray(objetoJson.dados) ? objetoJson.dados : [objetoJson.dados];
+      
+      let payloadParaSalvar: any[] = [];
+
+      if (tipo === 'flashcard') {
+        payloadParaSalvar = arrayDados.map((item: any) => ({
+          discipline_id: targetDisciplineId,
+          topic_id: targetTopicId,
+          type: 'flashcard',
+          content: JSON.stringify({ type: 'flashcard', front: item.frente, back: item.verso }),
+          metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
+        }));
+      } 
+      else if (tipo === 'certo_errado') {
+        payloadParaSalvar = arrayDados.map((item: any) => ({
+          discipline_id: targetDisciplineId,
+          topic_id: targetTopicId,
+          type: 'true_false',
+          content: JSON.stringify({
+            prompt: item.pergunta,
+            options: [ { id: 'C', text: 'Certo' }, { id: 'E', text: 'Errado' } ],
+            correct_answer: [item.resposta.toUpperCase().startsWith('C') ? 'C' : 'E'],
+            explanation: item.justificativa || ''
+          }),
+          metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
+        }));
+      }
+      else if (tipo === 'multipla_escolha') {
+        payloadParaSalvar = arrayDados.map((item: any) => {
+          const opcoesMapeadas = item.alternativas.map((alt: string) => ({
+            id: alt.charAt(0).toUpperCase(),
+            text: alt.substring(3).trim()
+          }));
+          return {
+            discipline_id: targetDisciplineId,
+            topic_id: targetTopicId,
+            type: 'multiple_choice',
+            content: JSON.stringify({
+              prompt: item.enunciado,
+              options: opcoesMapeadas,
+              correct_answer: [item.gabarito.toUpperCase()],
+              explanation: item.justificativa || ''
+            }),
+            metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
+          };
+        });
+      }
+      else if (tipo === 'mapa_mental') {
+        payloadParaSalvar = arrayDados.map((item: any) => {
+          const { nodes, edges } = convertMindMapJsonToNodes(item.tema_central, item.ramos);
+          return {
+            discipline_id: targetDisciplineId,
+            topic_id: targetTopicId,
+            name: item.tema_central,
+            type: 'mindmap',
+            content: JSON.stringify({
+              prompt: item.tema_central,
+              nodes: nodes,
+              edges: edges,
+              edgeStyle: 'smoothstep'
+            }),
+            metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
+          };
+        });
+      } else if (tipo === 'nota_estudo') {
+        payloadParaSalvar = arrayDados.map((item: any) => {
+          return {
+            discipline_id: targetDisciplineId,
+            topic_id: targetTopicId,
+            name: item.titulo,
+            type: 'note',
+            content: JSON.stringify({
+              title: item.titulo,
+              rawText: item.html
+            }),
+            metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
+          };
+        });
+      } else {
+        throw new Error(`Tipo de importação "${tipo}" desconhecido pelo sistema.`);
+      }
+
+      // Executa a escrita em massa na RAM local
+      const insertedIds: string[] = [];
+      await database.write(async () => {
+        for (const p of payloadParaSalvar) {
+           const record = await database.get('questions').create((q: any) => {
+             q.disciplineId = p.discipline_id;
+             q.topicId = p.topic_id;
+             q.type = p.type;
+             if (p.name) q.name = p.name;
+             q.content = p.content;
+             q.metadata = p.metadata;
+           });
+           insertedIds.push(record.id);
+        }
+
+        // Se for Caderno, gera os links matemáticos locais na tabela notebook_items
+        if (destMode === 'notebooks' && targetNotebookId && insertedIds.length > 0) {
+          for (const id of insertedIds) {
+             await database.get('notebook_items').create((ni: any) => {
+               ni.notebookId = targetNotebookId;
+               ni.itemId = id;
+             });
+          }
+        }
+      });
+
+      setStatus({ tipo: 'success', msg: `Sucesso! ${payloadParaSalvar.length} itens foram injetados na sua base local.` });
+      setJsonText(""); 
+    } catch (erro: any) {
+      setStatus({ tipo: 'error', msg: erro.message });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[99999] flex flex-col h-[100dvh] w-screen bg-fundo text-texto font-sans overflow-hidden animate-in fade-in zoom-in-95 duration-200 transition-colors">
+      
+      {/* HEADER ELEVADO COM DEGRADÊ */}
+      <header className={`flex justify-between items-center p-4 md:p-6 border-b z-10 shadow-sm shrink-0 relative transition-colors duration-300 ${isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent border-sky-200/60' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'}`}>
+        <div className="flex-1 flex justify-start z-20">
+          <button 
+            onClick={() => isPromptBuilderOpen ? setIsPromptBuilderOpen(false) : handleSafeClose()} 
+            className="flex items-center justify-center w-9 h-9 md:w-10 md:h-10 text-opaco hover:text-texto bg-hover hover:bg-borda rounded-full transition-colors cursor-pointer"
+          >
+            <ArrowLeft size={20} />
+          </button>
+        </div>
+        <div className="flex items-center gap-2 md:gap-3 shrink-0">
+          <div className={`w-8 h-8 md:w-10 md:h-10 rounded-xl flex items-center justify-center transition-colors ${isLight ? 'bg-white border border-borda shadow-sm text-sky-600' : 'bg-[#00a8e1]/10 text-[#00a8e1]'}`}>
+            <Code2 size={18} className="md:w-5 md:h-5" />
+          </div>
+          <span className="text-texto font-black text-sm md:text-xl tracking-wider uppercase transition-colors hidden sm:block">IMPORTAÇÃO INTELIGENTE (IA)</span>
+          <span className="text-texto font-black text-sm tracking-wider uppercase transition-colors sm:hidden">IMPORTAR (IA)</span>
+        </div>
+        <div className="flex-1 flex justify-end">
+          <button 
+            onClick={() => setIsPromptBuilderOpen(!isPromptBuilderOpen)}
+            className={`flex items-center justify-center md:gap-2 w-9 h-9 md:w-auto md:h-auto md:px-4 md:py-2 rounded-lg transition-all font-bold text-xs md:text-sm cursor-pointer shadow-sm ${
+              isPromptBuilderOpen 
+                ? (isLight ? 'bg-fundo text-opaco hover:text-texto border border-borda' : 'bg-white/5 text-[#8197a4] hover:text-white border border-white/10')
+                : (isLight ? 'bg-sky-600 text-white hover:bg-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1] border border-[#00a8e1]/30 hover:bg-[#00a8e1] hover:text-white shadow-[0_0_15px_rgba(0,168,225,0.2)]')
+            }`}
+            title={isPromptBuilderOpen ? "Voltar à Importação" : "Estúdio de Prompts"}
+          >
+            {isPromptBuilderOpen ? (
+              <><ArrowLeft size={18} className="md:w-[16px] md:h-[16px]" /> <span className="hidden md:inline">Voltar à Importação</span></>
+            ) : (
+              <><Wand2 size={18} className="md:w-[16px] md:h-[16px]" /> <span className="hidden md:inline">Estúdio de Prompts</span></>
+            )}
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 overflow-y-auto p-4 md:p-10 custom-scrollbar flex justify-center relative bg-fundo transition-colors">
+        <div className="w-full max-w-[900px] flex flex-col gap-6 md:gap-8 pb-20">
+          
+          {/* BLOCO DE IMPORTAÇÃO (Oculto no Desktop se o Prompt estiver aberto) */}
+          <div className={`bg-superficie p-5 md:p-8 rounded-2xl md:rounded-3xl border border-borda shadow-md flex-col transition-colors ${isPromptBuilderOpen ? 'flex md:hidden' : 'flex'}`}>
+            <h2 className="text-xl md:text-2xl font-black mb-4 md:mb-6 flex items-center gap-3 text-texto">
+              <Database className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} /> Base de Destino
+            </h2>
+
+            {/* SELETOR DE PASTA E MODO */}
+            <div className={`mb-6 p-4 md:p-5 rounded-2xl border transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-fundo border-borda'}`}>
+              
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+                <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider block">1. Selecione o Destino</label>
+                
+                {/* TOGGLE MODO: Trilhas ou Cadernos */}
+                <div className={`flex p-1 rounded-xl border transition-colors ${isLight ? 'bg-superficie border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                   <button 
+                     onClick={() => { setDestMode('tracks'); setDestPath([]); }} 
+                     className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${destMode === 'tracks' ? (isLight ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
+                   >
+                     <Crown size={14} /> Trilhas
+                   </button>
+                   <button 
+                     onClick={() => { setDestMode('notebooks'); setDestPath([]); }} 
+                     className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${destMode === 'notebooks' ? (isLight ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-500 text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
+                   >
+                     <BookOpen size={14} /> Cadernos
+                   </button>
+                </div>
+              </div>
+
+              <div className="flex gap-2 bg-superficie border border-borda p-3 rounded-xl overflow-x-auto mb-3 items-center shrink-0 hide-scrollbar transition-colors">
+                 <button onClick={() => setDestPath([])} className={`p-1 rounded transition text-opaco cursor-pointer ${isLight ? 'hover:bg-sky-100 hover:text-sky-600' : 'hover:bg-white/10 hover:text-[#00a8e1]'}`}>
+                   {destMode === 'tracks' ? <Crown size={18}/> : <BookOpen size={18}/>}
+                 </button>
+                 {destPath.map((p, i) => (
+                    <React.Fragment key={p.id}>
+                      <ChevronRight size={18} className="text-opaco shrink-0" />
+                      <button onClick={() => setDestPath(destPath.slice(0, i+1))} className={`whitespace-nowrap text-sm font-bold text-texto transition cursor-pointer ${isLight ? 'hover:text-sky-600' : 'hover:text-[#00a8e1]'}`}>{p.name}</button>
+                    </React.Fragment>
+                 ))}
+              </div>
+
+              <div className="h-[140px] md:h-[200px] overflow-y-auto bg-superficie rounded-xl border border-borda p-2 hide-scrollbar md:custom-scrollbar relative transition-colors shadow-inner">
+                 {destLoading ? (
+                   <div className="absolute inset-0 flex items-center justify-center"><Loader2 className={`animate-spin ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} size={24} /></div>
+                 ) : (
+                    destFolders.length === 0 ? <p className="text-center mt-10 text-opaco text-xs md:text-sm">Pronto! Os dados serão salvos neste nível.</p> :
+                    destFolders.map(f => (
+                       <button key={f.id} onClick={() => setDestPath([...destPath, f])} className={`w-full text-left p-2.5 rounded-lg flex items-center justify-between group transition-colors cursor-pointer border-b border-borda last:border-0 ${isLight ? 'hover:bg-sky-50' : 'hover:bg-[#00a8e1]/10'}`}>
+                          <div className="flex items-center gap-3">
+                            {f.type === 'track' ? <Crown size={16} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'}/> : f.type === 'notebook' ? <BookOpen size={16} className={isLight ? 'text-purple-500' : 'text-purple-400'}/> : f.type === 'discipline' ? <Folder size={16} className={isLight ? 'text-sky-500' : 'text-[#00a8e1]/80'}/> : <FolderOpen size={16} className="text-opaco"/>}
+                            <span className={`font-bold text-xs md:text-sm text-texto transition-colors line-clamp-1 ${isLight ? 'group-hover:text-sky-600' : 'group-hover:text-[#00a8e1]'}`}>{f.name}</span>
+                          </div>
+                          <ChevronRight size={16} className={`text-opaco transition-colors ${isLight ? 'group-hover:text-sky-600' : 'group-hover:text-[#00a8e1]'}`} />
+                       </button>
+                    ))
+                 )}
+              </div>
+            </div>
+
+            {/* CAIXA DE CÓDIGO */}
+            <div className="flex flex-col flex-1">
+              <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider block mb-2 flex justify-between">
+                <span>2. Cole o Código JSON</span>
+              </label>
+              <textarea 
+                value={jsonText} 
+                onChange={(e) => setJsonText(e.target.value)} 
+                placeholder='Cole o bloco de código [ { ... } ] aqui...'
+                className={`w-full h-[200px] md:h-[300px] bg-fundo border border-borda rounded-2xl p-4 md:p-5 text-xs md:text-sm font-mono whitespace-pre focus:outline-none hide-scrollbar md:custom-scrollbar shadow-inner transition-colors ${isLight ? 'text-emerald-700 placeholder:text-emerald-700/60 focus:border-sky-500' : 'text-[#a6e22e] placeholder:text-[#a6e22e]/60 focus:border-[#00a8e1]'}`}
+              />
+            </div>
+
+            {/* MENSAGENS DE STATUS */}
+            {status.tipo === 'error' && (
+              <div className={`mt-4 border p-4 rounded-xl flex items-center gap-3 text-xs md:text-sm font-medium animate-in fade-in transition-colors ${isLight ? 'bg-red-50 border-red-200 text-red-600' : 'bg-red-500/10 border-red-500/20 text-red-400'}`}>
+                <AlertTriangle className="shrink-0" size={20} /> {status.msg}
+              </div>
+            )}
+            {status.tipo === 'success' && (
+              <div className={`mt-4 border p-4 rounded-xl flex items-center gap-3 text-xs md:text-sm font-medium animate-in fade-in transition-colors ${isLight ? 'bg-emerald-50 border-emerald-200 text-emerald-600' : 'bg-green-500/10 border-green-500/20 text-green-400'}`}>
+                <CheckCircle2 className="shrink-0" size={20} /> {status.msg}
+              </div>
+            )}
+
+            {/* BOTÃO DE AÇÃO */}
+            <div className="mt-6 md:mt-8 flex justify-end shrink-0 border-t border-borda pt-6 transition-colors">
+              <button 
+                onClick={handleImport} 
+                disabled={loading}
+                className={`w-full md:w-auto justify-center px-6 md:px-8 py-3.5 text-white font-bold rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
+              >
+                {loading ? <><Loader2 className="animate-spin" size={18} /> Processando Banco...</> : "Concluir e Importar"}
+              </button>
+            </div>
+
+          </div>
+
+            {/* ============================================================== */}
+          {/* PROMPT BUILDER DESKTOP (Aparece exatamente no lugar da base)   */}
+          {/* ============================================================== */}
+          {isPromptBuilderOpen && (
+            <div className="hidden md:flex bg-superficie p-8 rounded-3xl border border-borda shadow-md flex-col transition-colors animate-in fade-in slide-in-from-bottom-4">
+              <h2 className="text-2xl font-black mb-6 flex items-center gap-3 text-texto border-b border-borda pb-5">
+                <Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} /> Estúdio de Prompts
+              </h2>
+
+              <div className="grid grid-cols-2 gap-8">
+                {/* COLUNA ESQUERDA */}
+                <div className="flex flex-col gap-6">
+                  <div className="bg-fundo p-5 rounded-2xl border border-borda flex flex-col gap-3 shadow-sm">
+                    <label className={`text-xs font-bold uppercase tracking-wider flex items-center gap-2 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Base da Inteligência</label>
+                    <select value={pbOrigem} onChange={(e) => setPbOrigem(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                      <option value="tema_livre">Modo Livre (qualquer referência)</option>
+                      <option value="extrair_pdf">Extrair de PDF</option>
+                      <option value="gerar_pdf">Usar PDF como Base</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-2">
+                      <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Formato do Conteúdo</label>
+                      <select value={pbTipo} onChange={(e) => setPbTipo(e.target.value)} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                        <option value="certo_errado">Questão: Certo ou Errado</option>
+                        <option value="multipla_escolha">Questão: Múltipla Escolha</option>
+                        <option value="flashcard">Flashcards</option>
+                        <option value="mapa_mental">Mapa Mental (Tópicos)</option>
+                        <option value="nota_estudo">Nota de Estudo (Resumo)</option>
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                      <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Tema / Assunto Específico</label>
+                      <input type="text" value={pbAssunto} onChange={(e) => setPbAssunto(e.target.value)} placeholder="Ex: Atos Administrativos" className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                    </div>
+
+                    {/* MOVIDO PARA A ESQUERDA: Origem das Questões */}
+                    {pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' && (
+                      <div className="flex flex-col gap-3 mt-1 bg-fundo p-4 rounded-2xl border border-borda shadow-sm">
+                        <label className="text-xs font-bold text-opaco uppercase tracking-wider">Origem das Questões</label>
+                        <div className="flex items-center gap-4">
+                          <label className="flex items-center gap-2 text-sm cursor-pointer text-opaco hover:text-texto transition">
+                            <input type="radio" checked={pbIneditas} onChange={() => setPbIneditas(true)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} /> Inéditas
+                          </label>
+                          <label className="flex items-center gap-2 text-sm cursor-pointer text-opaco hover:text-texto transition">
+                            <input type="radio" checked={!pbIneditas} onChange={() => setPbIneditas(false)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} /> Provas Anteriores
+                          </label>
+                        </div>
+                        {!pbIneditas && (
+                          <input type="text" value={pbAnos} onChange={(e) => setPbAnos(e.target.value)} placeholder="Ex: 2022 a 2024" className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none mt-2 shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* COLUNA DIREITA */}
+                <div className="flex flex-col gap-6">
+                  {pbOrigem !== 'extrair_pdf' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && (
+                    <div className="bg-fundo p-5 rounded-2xl border border-borda flex flex-col gap-3 shadow-sm">
+                      <label className={`text-xs font-bold uppercase tracking-wider flex items-center gap-2 ${isLight ? 'text-amber-600' : 'text-yellow-500'}`}><FileText size={16}/> 2. Foco da Cobrança</label>
+                      <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer shadow-sm ${isLight ? 'focus:border-amber-500' : 'focus:border-yellow-500'}`}>
+                        <option value="Geral">Misto (Lei, Doutrina e Jurisprudência)</option>
+                        <option value="Lei Seca">Lei Seca (Prazos e pegadinhas)</option>
+                        <option value="Jurisprudência">Jurisprudência (Súmulas STF/STJ)</option>
+                        <option value="Casos Práticos">Casos Práticos (Situações Hipotéticas)</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <div className={`grid gap-4 ${pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                    <div className="flex flex-col gap-2">
+                      <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Quantidade</label>
+                      <input type="number" min="1" max="100" value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none text-center font-bold ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                    </div>
+                    {pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' && (
+                      <div className="flex flex-col gap-2">
+                        <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Dificuldade</label>
+                        <select value={pbDificuldade} onChange={(e) => setPbDificuldade(e.target.value)} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                          <option value="Qualquer">Qualquer</option>
+                          <option value="Fácil">Fácil</option>
+                          <option value="Média">Média</option>
+                          <option value="Alta / Avançada">Alta / Avançada</option>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Banca (Opcional)</label>
+                    <input type="text" value={pbBanca} onChange={(e) => setPbBanca(e.target.value)} placeholder="Ex: Cebraspe, FGV..." className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                  </div>
+                </div>
+              </div>
+
+              {/* PREVIEW DO PROMPT (Desktop) */}
+              <div className="mt-8 flex flex-col flex-1">
+                <label className={`text-xs font-bold uppercase tracking-wider mb-3 block pl-1 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                  Resultado do Prompt (Copie e cole na IA)
+                </label>
+                <div className={`w-full border border-borda rounded-2xl p-5 text-sm font-mono whitespace-pre-wrap overflow-y-auto max-h-[300px] custom-scrollbar shadow-inner ${isLight ? 'bg-fundo text-opaco' : 'bg-black/40 text-[#8197a4]'}`}>
+                  {generatePrompt()}
+                </div>
+              </div>
+
+              {/* BOTÃO COPIAR (Desktop) */}
+              <div className="mt-8 flex justify-end shrink-0 border-t border-borda pt-6">
+                <button 
+                  onClick={handleCopyPrompt}
+                  className={`px-8 py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-600 text-white shadow-emerald-600/30' : 'bg-green-500 text-white shadow-green-500/20') : (isLight ? 'bg-sky-600 text-white hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20')}`}
+                >
+                  {isCopied ? <><CheckCircle2 size={18}/> Copiado!</> : <><Copy size={18}/> Copiar Prompt</>}
+                </button>
+              </div>
+            </div>
+          )}
+
+        </div>
+      </main>
+
+      {/* ============================================================== */}
+      {/* DRAWER DO ESTÚDIO DE PROMPTS (Mobile ONLY - Intacto!) */}
+      {/* ============================================================== */}
+      {isPromptBuilderOpen && (
+        <div className="md:hidden absolute inset-0 z-[100000] flex justify-end overflow-hidden max-md:items-end">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in" onClick={handleSafeClose} />
+          
+          <div className="w-full md:w-[480px] h-[90vh] md:h-full mt-auto bg-superficie md:border-l border-borda shadow-[0_-10px_50px_rgba(0,0,0,0.5)] relative z-10 flex flex-col animate-in max-md:slide-in-from-bottom md:slide-in-from-right duration-300 transition-colors max-md:rounded-t-[2rem]">
+            
+            <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
+            
+            <div className="p-4 md:p-6 border-b border-borda flex justify-between items-center transition-colors max-md:pt-2 max-md:border-none shrink-0">
+              <h3 className="text-base md:text-lg font-black flex items-center gap-2 text-texto"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={20}/> Gerador de Prompts</h3>
+              <button onClick={() => setIsPromptBuilderOpen(false)} className="text-opaco hover:text-texto bg-hover rounded-full transition-colors cursor-pointer p-2"><X size={20}/></button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 md:p-6 hide-scrollbar md:custom-scrollbar flex flex-col gap-6">
+              
+              {/* BLOCO 1: O MODO DE AÇÃO */}
+              <div className="bg-fundo p-4 md:p-5 rounded-2xl border border-borda flex flex-col gap-3 transition-colors shadow-sm">
+                <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Base da Inteligência</label>
+                <select value={pbOrigem} onChange={(e) => setPbOrigem(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                  <option value="tema_livre">Modo Livre (qualquer referência)</option>
+                  <option value="extrair_pdf">Extrair de PDF</option>
+                  <option value="gerar_pdf">Usar PDF como Base</option>
+                </select>
+              </div>
+
+              {/* BLOCO 2: FORMATO E ASSUNTO */}
+              <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                  <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Formato do Conteúdo</label>
+                  <select value={pbTipo} onChange={(e) => setPbTipo(e.target.value)} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                    <option value="certo_errado">Questão: Certo ou Errado</option>
+                    <option value="multipla_escolha">Questão: Múltipla Escolha</option>
+                    <option value="flashcard">Flashcards</option>
+                    <option value="mapa_mental">Mapa Mental (Tópicos)</option>
+                    <option value="nota_estudo">Nota de Estudo (Resumo)</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Tema / Assunto Específico</label>
+                  <input type="text" value={pbAssunto} onChange={(e) => setPbAssunto(e.target.value)} placeholder="Ex: Atos Administrativos" className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                </div>
+              </div>
+
+              {/* BLOCO 3: FOCO TEÓRICO */}
+              {pbOrigem !== 'extrair_pdf' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && (
+                <div className="bg-fundo p-4 md:p-5 rounded-2xl border border-borda flex flex-col gap-3 transition-colors shadow-sm">
+                  <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${isLight ? 'text-amber-600' : 'text-yellow-500'}`}><FileText size={16}/> 2. Foco da Cobrança</label>
+                  <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-amber-500' : 'focus:border-yellow-500'}`}>
+                    <option value="Geral">Misto (Lei, Doutrina e Jurisprudência)</option>
+                    <option value="Lei Seca">Lei Seca (Prazos e pegadinhas)</option>
+                    <option value="Jurisprudência">Jurisprudência (Súmulas STF/STJ)</option>
+                    <option value="Casos Práticos">Casos Práticos (Situações Hipotéticas)</option>
+                  </select>
+                </div>
+              )}
+
+              {/* BLOCO 4: QUANTIDADE E DIFICULDADE */}
+              <div className={`grid gap-4 ${pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
+                <div className="flex flex-col gap-2">
+                  <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Quantidade</label>
+                  <input type="number" min="1" max="100" value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none text-center font-bold transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                </div>
+                {pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' && (
+                  <div className="flex flex-col gap-2">
+                    <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Dificuldade</label>
+                    <select value={pbDificuldade} onChange={(e) => setPbDificuldade(e.target.value)} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                      <option value="Qualquer">Qualquer</option>
+                      <option value="Fácil">Fácil</option>
+                      <option value="Média">Média</option>
+                      <option value="Alta / Avançada">Alta / Avançada</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Banca (Opcional)</label>
+                <input type="text" value={pbBanca} onChange={(e) => setPbBanca(e.target.value)} placeholder="Ex: Cebraspe, FGV..." className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+              </div>
+
+              {pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' && (
+                <div className="flex flex-col gap-3 mt-2 bg-fundo p-4 md:p-5 rounded-2xl border border-borda transition-colors shadow-sm">
+                  <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider">Origem das Questões</label>
+                  <div className="flex items-center gap-4 flex-wrap">
+                    <label className="flex items-center gap-2 text-sm cursor-pointer text-opaco hover:text-texto transition">
+                      <input type="radio" checked={pbIneditas} onChange={() => setPbIneditas(true)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} /> Inéditas
+                    </label>
+                    <label className="flex items-center gap-2 text-sm cursor-pointer text-opaco hover:text-texto transition">
+                      <input type="radio" checked={!pbIneditas} onChange={() => setPbIneditas(false)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} /> Provas Anteriores
+                    </label>
+                  </div>
+                  {!pbIneditas && (
+                    <input type="text" value={pbAnos} onChange={(e) => setPbAnos(e.target.value)} placeholder="Quais anos? (Ex: 2022 a 2024)" className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none mt-2 transition-colors shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                  )}
+                </div>
+              )}
+
+              {/* CAIXA DE PREVIEW DO PROMPT */}
+              <div className="mt-2 flex flex-col flex-1 min-h-[150px]">
+                <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider mb-2 flex justify-between items-center transition-colors pl-1 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                  <span>Resultado do Prompt</span>
+                </label>
+                <div className={`w-full flex-1 border border-borda rounded-2xl p-4 md:p-5 text-[11px] md:text-xs font-mono whitespace-pre-wrap overflow-y-auto hide-scrollbar md:custom-scrollbar transition-colors shadow-inner ${isLight ? 'bg-fundo text-opaco' : 'bg-black/40 text-[#8197a4]'}`}>
+                  {generatePrompt()}
+                </div>
+              </div>
+
+            </div>
+
+            <div className="p-4 md:p-6 border-t border-borda bg-superficie md:bg-fundo transition-colors pb-safe shrink-0">
+              <button 
+                onClick={handleCopyPrompt}
+                className={`w-full py-3.5 md:py-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-600 text-white shadow-emerald-600/30' : 'bg-green-500 text-white shadow-green-500/20') : (isLight ? 'bg-sky-600 text-white hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20')}`}
+              >
+                {isCopied ? <><CheckCircle2 size={18}/> Copiado!</> : <><Copy size={18}/> Copiar Prompt</>}
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      <style dangerouslySetInnerHTML={{__html: `
+        @media (min-width: 768px) {
+          .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+          .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+          .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--color-superficie); border-radius: 4px; border: 1px solid var(--color-borda); }
+          .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--color-opaco); }
+        }
+        
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+          -webkit-appearance: none;
+          margin: 0;
+        }
+        input[type="number"] {
+          -moz-appearance: textfield;
+        }
+      `}} />
+    </div>
+  );
+}

@@ -1,0 +1,852 @@
+'use client';
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { 
+  ArrowLeft, Save, Loader2, CheckCircle2, Target, Zap, Network, FolderPlus, RotateCcw,
+  Bold, Italic, Strikethrough, Underline, Palette, Highlighter, List, ListOrdered, Eraser, FileText, MousePointer2, BookOpen
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { Q } from '@nozbe/watermelondb';
+import { database } from '../database';
+
+interface StudioCreatorProps {
+  initialContext?: any;
+  onExit: () => void; 
+  onOpenMindMap?: (id: string) => void;
+  onOpenNote?: (id: string) => void;
+}
+
+// ============================================================================
+// COMPONENTE WYSIWYG (Rich Text Visual Real)
+// ============================================================================
+interface RichTextareaProps {
+  value: string;
+  onChange: (val: string) => void;
+  placeholder?: string;
+  className?: string;
+  variant?: 'standard' | 'flashcard' | 'inline';
+  minHeight?: string;
+  theme?: 'dark' | 'light';
+  focusColorClass?: string; 
+}
+
+const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholder, className, variant = 'standard', minHeight = '100px', theme = 'dark', focusColorClass = 'focus-within:border-sky-500' }) => {
+  const editorRef = useRef<HTMLDivElement>(null);
+  const [showColor, setShowColor] = useState(false);
+  const [showHighlight, setShowHighlight] = useState(false);
+
+  useEffect(() => {
+    if (editorRef.current && value !== editorRef.current.innerHTML) {
+      editorRef.current.innerHTML = value || '';
+    }
+  }, [value]);
+
+  const handleInput = () => {
+    if (editorRef.current) {
+      onChange(editorRef.current.innerHTML);
+    }
+  };
+
+  const applyFormat = (command: string, cmdValue: string = '') => {
+    document.execCommand(command, false, cmdValue);
+    editorRef.current?.focus();
+    handleInput();
+    setShowColor(false);
+    setShowHighlight(false);
+  };
+
+  const ToolbarButtons = () => (
+    <div className="flex items-center gap-1.5 w-max shrink-0 px-1" onMouseDown={e => e.preventDefault()}>
+      <button type="button" onClick={() => applyFormat('bold')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Negrito"><Bold size={16} /></button>
+      <button type="button" onClick={() => applyFormat('italic')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Itálico"><Italic size={16} /></button>
+      <button type="button" onClick={() => applyFormat('underline')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Sublinhado"><Underline size={16} /></button>
+      <button type="button" onClick={() => applyFormat('strikeThrough')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Taxado"><Strikethrough size={16} /></button>
+      <button type="button" onClick={() => applyFormat('removeFormat')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-red-600 hover:text-red-700 hover:bg-red-50' : 'text-red-400 hover:text-red-300 hover:bg-red-500/10'}`} title="Remover Formatação"><Eraser size={16} /></button>
+      
+      <div className={`w-px h-4 mx-1 ${theme === 'light' ? 'bg-borda' : 'bg-borda'}`}></div>
+      
+      <div className="relative">
+        <button type="button" onClick={() => {setShowColor(!showColor); setShowHighlight(false)}} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Cor do Texto"><Palette size={16} /></button>
+        {showColor && (
+          <div className={`absolute top-full left-1/2 -translate-x-1/2 mt-2 flex gap-2 p-2 rounded-lg z-50 transition-colors border ${theme === 'light' ? 'bg-white border-borda shadow-lg' : 'bg-superficie border-borda shadow-xl'}`}>
+            {['#0ea5e9', '#f97316', '#eab308', '#22c55e', '#ef4444', '#a855f7'].map((cLight, idx) => {
+              const cDark = ['#00a8e1', '#f97316', '#eab308', '#22c55e', '#ef4444', '#a855f7'][idx];
+              const color = theme === 'light' ? cLight : cDark;
+              return (
+                <button key={color} type="button" onClick={() => applyFormat('foreColor', color)} className="w-5 h-5 rounded-full border border-borda hover:scale-110 transition-transform cursor-pointer shadow-sm" style={{ backgroundColor: color }} />
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="relative">
+        <button type="button" onClick={() => {setShowHighlight(!showHighlight); setShowColor(false)}} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Marca-texto"><Highlighter size={16} /></button>
+        {showHighlight && (
+          <div className={`absolute top-full left-1/2 -translate-x-1/2 mt-2 flex gap-2 p-2 rounded-lg z-50 transition-colors border ${theme === 'light' ? 'bg-white border-borda shadow-lg' : 'bg-superficie border-borda shadow-xl'}`}>
+            {[
+              { bgDark: '#00a8e1', fgDark: '#ffffff', bgLight: '#38bdf8', fgLight: '#ffffff' }, 
+              { bgDark: '#f97316', fgDark: '#ffffff', bgLight: '#f97316', fgLight: '#ffffff' }, 
+              { bgDark: '#eab308', fgDark: '#000000', bgLight: '#fde047', fgLight: '#000000' }, 
+              { bgDark: '#22c55e', fgDark: '#ffffff', bgLight: '#4ade80', fgLight: '#ffffff' }, 
+              { bgDark: '#ef4444', fgDark: '#ffffff', bgLight: '#f87171', fgLight: '#ffffff' }, 
+              { bgDark: '#a855f7', fgDark: '#ffffff', bgLight: '#c084fc', fgLight: '#ffffff' }  
+            ].map(h => {
+              const bg = theme === 'light' ? h.bgLight : h.bgDark;
+              const fg = theme === 'light' ? h.fgLight : h.fgDark;
+              return (
+                <button 
+                  key={bg} 
+                  type="button" 
+                  onClick={() => {
+                    document.execCommand('backColor', false, bg);
+                    if (h.bgDark === '#eab308') document.execCommand('foreColor', false, theme === 'light' ? '#111827' : '#000000');
+                    editorRef.current?.focus();
+                    handleInput();
+                    setShowHighlight(false);
+                  }} 
+                  className="w-5 h-5 rounded-full border border-borda hover:scale-110 transition-transform flex items-center justify-center font-bold text-[10px] cursor-pointer shadow-sm" 
+                  style={{ backgroundColor: bg, color: fg }}
+                >
+                  A
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className={`w-px h-4 mx-1 ${theme === 'light' ? 'bg-borda' : 'bg-borda'}`}></div>
+
+      <button type="button" onClick={() => applyFormat('insertUnorderedList')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Lista de Tópicos"><List size={16} /></button>
+      <button type="button" onClick={() => applyFormat('insertOrderedList')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Lista Numérica"><ListOrdered size={16} /></button>
+    </div>
+  );
+
+  const baseClasses = `rich-editor w-full bg-transparent border-none focus:outline-none hide-scrollbar text-left transition-colors ${theme === 'light' ? 'text-texto' : 'text-texto'} ${className}`;
+
+  if (variant === 'standard') {
+    return (
+      <div className={`group relative border rounded-xl transition-all flex flex-col shadow-sm ${theme === 'light' ? 'bg-white border-borda' : 'bg-fundo border-borda'} ${focusColorClass}`}>
+        <div className={`flex items-center overflow-x-auto hide-scrollbar rounded-t-xl px-2 py-1.5 border-b opacity-50 group-focus-within:opacity-100 transition-opacity ${theme === 'light' ? 'bg-fundo border-borda' : 'bg-hover border-borda'}`}>
+          <ToolbarButtons />
+        </div>
+        <div
+          ref={editorRef} onInput={handleInput} onBlur={handleInput}
+          contentEditable suppressContentEditableWarning
+          data-placeholder={placeholder}
+          className={`${baseClasses} p-4`}
+          style={{ minHeight }}
+        />
+      </div>
+    );
+  }
+
+  if (variant === 'flashcard') {
+    return (
+      <div className="group relative flex flex-col w-full h-full pointer-events-auto">
+        <div className={`absolute -top-[48px] left-1/2 -translate-x-1/2 backdrop-blur-md border rounded-xl shadow-lg px-2 py-1 z-[100] opacity-0 group-focus-within:opacity-100 transition-all duration-300 pointer-events-none group-focus-within:pointer-events-auto w-max ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/90 border-borda'}`}>
+          <ToolbarButtons />
+        </div>
+        
+        <div className="flex-1 overflow-y-auto hide-scrollbar flex flex-col w-full">
+          <div className="flex-1 min-h-0 pointer-events-none"></div>
+          <div
+            ref={editorRef} onInput={handleInput} onBlur={handleInput}
+            contentEditable suppressContentEditableWarning
+            data-placeholder={placeholder}
+            className={`${baseClasses} shrink-0 relative z-10`}
+            style={{ textAlign: 'center' }}
+          />
+          <div className="flex-1 min-h-0 pointer-events-none"></div>
+        </div>
+      </div>
+    );
+  }
+
+  if (variant === 'inline') {
+    return (
+      <div className="group relative flex-1 flex flex-col justify-center min-w-0">
+        <div className={`absolute -top-12 right-0 md:left-1/2 md:-translate-x-1/2 backdrop-blur-md border rounded-xl shadow-xl px-2 py-1 z-[100] opacity-0 group-focus-within:opacity-100 transition-all duration-300 pointer-events-none group-focus-within:pointer-events-auto w-max ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/90 border-borda'}`}>
+          <ToolbarButtons />
+        </div>
+        <div
+          ref={editorRef} onInput={handleInput} onBlur={handleInput}
+          contentEditable suppressContentEditableWarning
+          data-placeholder={placeholder}
+          className={`${baseClasses} py-2 text-sm overflow-hidden break-words`}
+        />
+      </div>
+    );
+  }
+
+  return null;
+};
+
+// ============================================================================
+// COMPONENTE PRINCIPAL: STUDIO CREATOR
+// ============================================================================
+export default function StudioCreator({ initialContext, onExit, onOpenMindMap, onOpenNote }: StudioCreatorProps) {
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const isLight = theme === 'light';
+
+  // MÁGICA: FUNÇÃO DE SAÍDA SEGURA E DO ESCUDO PROTETOR
+  const handleSafeClose = useCallback(() => {
+    document.body.classList.remove('global-modal-open');
+    onExit();
+  }, [onExit]);
+
+  const [type, setType] = useState('multiple_choice');
+  const [prompt, setPrompt] = useState('');
+  const [options, setOptions] = useState<string[]>(['', '', '', '', '']);
+  const [correctOption, setCorrectOption] = useState<number>(0);
+  const [explanation, setExplanation] = useState('');
+  
+  const [front, setFront] = useState('');
+  const [back, setBack] = useState('');
+  const [isFlipped, setIsFlipped] = useState(false);
+
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+
+  const [tracks, setTracks] = useState<any[]>([]);
+  const [disciplines, setDisciplines] = useState<any[]>([]);
+  const [topics, setTopics] = useState<any[]>([]);
+
+  const [selectedTrack, setSelectedTrack] = useState<string>('');
+  const [selectedDiscipline, setSelectedDiscipline] = useState<string>('');
+  const [selectedTopic, setSelectedTopic] = useState<string>('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+      if (savedTheme) setTheme(savedTheme);
+    }
+  }, []);
+
+  // =========================================================================
+  // MÁGICA: INTERCEPTA O GESTO DE VOLTAR DO ANDROID (SEM LIXO NO HISTÓRICO)
+  // =========================================================================
+  useEffect(() => {
+    // Ativa o escudo protetor do Dashboard
+    document.body.classList.add('global-modal-open');
+    
+    // Navegador (Consome o popstate do Dashboard que logo será reposto)
+    const handlePopState = () => {
+      handleSafeClose();
+    };
+    window.addEventListener('popstate', handlePopState);
+
+    // Nativo Capacitor
+    let nativeListener: any = null;
+    const setupNativeBack = async () => {
+      try {
+        const { App } = await import('@capacitor/app');
+        nativeListener = await App.addListener('backButton', () => {
+          handleSafeClose(); 
+        });
+      } catch (err) { }
+    };
+    setupNativeBack();
+
+    return () => {
+      // Limpeza brutal para não deixar rastros
+      document.body.classList.remove('global-modal-open');
+      window.removeEventListener('popstate', handlePopState);
+      if (nativeListener) nativeListener.remove();
+    };
+  }, [handleSafeClose]);
+
+  // === CIRURGIA 1: Carregando Trilhas do Banco Local ===
+  useEffect(() => {
+    async function loadTracks() {
+      try {
+        const data = await database.get('tracks').query(Q.sortBy('name', Q.asc)).fetch();
+        setTracks(data.map((t: any) => ({ id: t.id, name: t.name })));
+      } catch (err) { console.error(err); }
+    }
+    loadTracks();
+
+    if (initialContext) {
+      let currentType = initialContext.type;
+
+      if (initialContext.mode === 'edit' && initialContext.fileData) {
+        setIsEditing(true);
+        const data = initialContext.fileData.content;
+        
+        currentType = initialContext.fileData.type; 
+        setType(currentType);
+        
+        if (currentType === 'multiple_choice') {
+          setPrompt(data.prompt || '');
+          const opts = data.options?.map((o: any) => o.text) || [];
+          while (opts.length < 5) opts.push('');
+          setOptions(opts);
+          const correctIdx = data.options?.findIndex((o: any) => o.id === data.correct_answer?.[0]);
+          setCorrectOption(correctIdx !== -1 ? correctIdx : 0);
+          setExplanation(data.explanation || '');
+        } 
+        else if (currentType === 'true_false') {
+          setPrompt(data.prompt || '');
+          setCorrectOption(data.correct_answer?.[0] === 'C' ? 0 : 1);
+          setExplanation(data.explanation || '');
+        } 
+        else if (currentType === 'flashcard') {
+          setFront(data.front || '');
+          setBack(data.back || '');
+        }
+      } else {
+        setType(currentType);
+      }
+
+      if (initialContext.trackId) setSelectedTrack(initialContext.trackId);
+      if (initialContext.disciplineId) setSelectedDiscipline(initialContext.disciplineId);
+      if (initialContext.topicId) setSelectedTopic(initialContext.topicId);
+    }
+  }, [initialContext]);
+
+  // === CIRURGIA 2: Carregando Disciplinas do Banco Local ===
+  useEffect(() => {
+    async function loadDisciplines() {
+      if (!selectedTrack) { setDisciplines([]); return; }
+      try {
+        const data = await database.get('disciplines').query(Q.where('track_id', selectedTrack), Q.sortBy('name', Q.asc)).fetch();
+        setDisciplines(data.map((d: any) => ({ id: d.id, name: d.name })));
+      } catch (err) { console.error(err); }
+    }
+    loadDisciplines();
+  }, [selectedTrack]);
+
+  // === CIRURGIA 3: Carregando Assuntos do Banco Local ===
+  useEffect(() => {
+    async function loadTopics() {
+      if (!selectedDiscipline) { setTopics([]); return; }
+      try {
+        const data = await database.get('topics').query(Q.where('discipline_id', selectedDiscipline), Q.sortBy('name', Q.asc)).fetch();
+        setTopics(data.map((t: any) => ({ id: t.id, name: t.name })));
+      } catch (err) { console.error(err); }
+    }
+    loadTopics();
+  }, [selectedDiscipline]);
+
+  const handleCreateVisualMap = async () => {
+    setIsLoading(true);
+    if (!selectedDiscipline) {
+      alert("Selecione a Trilha e a Disciplina!");
+      setIsLoading(false); return;
+    }
+    
+    try {
+      const lines = (explanation || '').split('\n'); 
+      const parsedData: { level: number, label: string }[] = [];
+      let currentNode: { level: number, label: string } | null = null;
+
+      lines.forEach(line => {
+        if (line.trim() === '' && !currentNode) return;
+        const match = line.match(/^(\s*)[-*•]\s(.*)/);
+        
+        if (match) {
+          const spaces = match[1].length;
+          const level = Math.floor(spaces / 2);
+          currentNode = { level, label: match[2] };
+          parsedData.push(currentNode);
+        } else if (currentNode) {
+          currentNode.label += '\n' + line.trim();
+        }
+      });
+
+      const newNodes: any[] = [];
+      const newEdges: any[] = [];
+      const levelTracking: { id: string, level: number }[] = [];
+
+      const X_SPACING = 350; 
+      let currentY = 100;
+
+      parsedData.forEach((data, index) => {
+        const { level, label } = data;
+        if (!label) return;
+
+        const nodeId = `node_${Date.now()}_${index}`;
+        const color = level === 0 ? 'yellow' : 'blue';
+        const shape = level === 0 ? 'circle' : 'rectangle';
+        const fontSize = level === 0 ? 18 : 14;
+        const isBold = level === 0 ? true : false;
+
+        const labelLines = label.split('\n');
+        const maxLineLength = Math.max(...labelLines.map(l => l.length));
+        const estimatedWidth = Math.max(160, Math.min(400, maxLineLength * (fontSize * 0.65) + 40));
+        const estimatedHeight = Math.max(60, labelLines.length * (fontSize * 1.5) + 50);
+
+        newNodes.push({
+          id: nodeId,
+          type: 'custom',
+          position: { x: level * X_SPACING + 100, y: currentY },
+          data: { label, color, shape, fontSize, isTransparent: false, borderThickness: '2', isBold, isItalic: false, textAlign: 'center' },
+          style: { width: estimatedWidth, height: estimatedHeight }
+        });
+
+        currentY += estimatedHeight + 50;
+
+        if (level > 0) {
+          for (let i = levelTracking.length - 1; i >= 0; i--) {
+            if (levelTracking[i].level < level) {
+              newEdges.push({
+                id: `e-${levelTracking[i].id}-${nodeId}`,
+                source: levelTracking[i].id,
+                sourceHandle: 'right', 
+                target: nodeId,
+                targetHandle: 'left',
+                type: 'smoothstep', 
+                animated: true,
+                style: { stroke: isLight ? '#0ea5e9' : '#8197a4', strokeWidth: 2 }
+              });
+              break;
+            }
+          }
+        }
+        levelTracking.push({ id: nodeId, level });
+      });
+
+      // === CIRURGIA 4: Criando Mapa Mental no SQLite ===
+      let newId = '';
+      await database.write(async () => {
+        const newMindmap = await database.get('questions').create((q: any) => {
+          q.type = 'mindmap';
+          q.name = prompt || 'Novo Mapa Mental';
+          q.content = { 
+            type: 'mindmap', 
+            prompt: prompt || 'Novo Mapa Mental', 
+            rawText: explanation || '', 
+            nodes: newNodes,
+            edges: newEdges,
+            edgeStyle: 'smoothstep'
+          };
+          q.disciplineId = selectedDiscipline;
+          q.topicId = selectedTopic || null;
+          q.metadata = { created_at: new Date().toISOString() };
+        });
+        newId = newMindmap.id;
+      });
+      
+      if (onOpenMindMap && newId) {
+        onOpenMindMap(newId);
+      }
+    } catch (err: any) {
+      alert("Erro: " + err.message);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    setIsLoading(true);
+    let payloadContent: any = {};
+    const targetDiscipline = selectedDiscipline || null;
+    const targetTopic = selectedTopic || null;
+
+    if (!isEditing && !targetDiscipline) {
+      alert("Selecione pelo menos a Trilha e a Disciplina onde o arquivo será salvo!");
+      setIsLoading(false); return;
+    }
+
+    const stripHTML = (html: string) => html ? html.replace(/<[^>]*>?/gm, '').trim() : '';
+    let itemName = ''; 
+
+    if (type === 'multiple_choice') {
+      const validOptions = options.map((opt, i) => ({ id: String.fromCharCode(65 + i), text: opt })).filter(o => stripHTML(o.text) !== '');
+      if (!stripHTML(prompt) || validOptions.length < 2) {
+        alert("Preencha o enunciado e pelo menos 2 alternativas.");
+        setIsLoading(false); return;
+      }
+      payloadContent = { type: 'multiple_choice', prompt, options: validOptions, correct_answer: [String.fromCharCode(65 + correctOption)], explanation };
+    } else if (type === 'true_false') {
+      if (!stripHTML(prompt)) { alert("Preencha o enunciado."); setIsLoading(false); return; }
+      payloadContent = { type: 'true_false', prompt, options: [{ id: 'C', text: 'Certo' }, { id: 'E', text: 'Errado' }], correct_answer: [correctOption === 0 ? 'C' : 'E'], explanation };
+    } else if (type === 'flashcard') {
+      if (!stripHTML(front) || !stripHTML(back)) { alert("Preencha a frente e o verso."); setIsLoading(false); return; }
+      payloadContent = { type: 'flashcard', front, back };
+    } else if (type === 'mindmap') {
+      if (!stripHTML(prompt) || !stripHTML(explanation)) { 
+        alert("Preencha o Título do mapa e a Estrutura de Tópicos."); 
+        setIsLoading(false); return; 
+      }
+      payloadContent = { type: 'mindmap', prompt: prompt, rawText: explanation };
+      itemName = stripHTML(prompt); 
+    } else if (type === 'note') {
+      if (!stripHTML(prompt)) { 
+        alert("Sua Nota precisa de um título."); 
+        setIsLoading(false); return; 
+      }
+      payloadContent = { type: 'note', title: prompt, rawText: '' };
+      itemName = stripHTML(prompt); 
+    }
+
+    try {
+      // === CIRURGIA 5: Salvando ou Editando Item no Banco Local ===
+      let createdId = '';
+      await database.write(async () => {
+        if (isEditing) {
+          const recordToUpdate = await database.get('questions').find(initialContext.fileId);
+          await recordToUpdate.update((q: any) => {
+            q.content = JSON.stringify(payloadContent);
+            if (type === 'mindmap' || type === 'note') q.name = itemName;
+          });
+        } else {
+          const newRecord = await database.get('questions').create((q: any) => {
+            q.type = type;
+            q.content = JSON.stringify(payloadContent);
+            q.disciplineId = targetDiscipline;
+            q.topicId = targetTopic || null;
+            q.metadata = JSON.stringify({ created_at: new Date().toISOString() });
+            if (type === 'mindmap' || type === 'note') q.name = itemName;
+          });
+          createdId = newRecord.id;
+        }
+      });
+
+      if (!isEditing && type === 'note' && onOpenNote && createdId) {
+        onOpenNote(createdId);
+        setIsLoading(false);
+        return;
+      }
+      
+      setIsSaved(true);
+      setTimeout(() => { 
+        setIsSaved(false); 
+        if (type === 'flashcard') { setFront(''); setBack(''); setIsFlipped(false); }
+        else if (type === 'mindmap') { setPrompt(''); setExplanation(''); }
+        else if (type === 'note') { setPrompt(''); }
+        else { setPrompt(''); setExplanation(''); setOptions(['', '', '', '', '']); setCorrectOption(0); }
+      }, 1500);
+    } catch (err: any) { alert("Erro ao salvar no banco de dados: " + err.message); } 
+    finally { setIsLoading(false); }
+  };
+
+  // ==========================================
+  // VARIÁVEIS INTELIGENTES DE TEMA E GRADIENTES
+  // ==========================================
+  const isMC = type === 'multiple_choice' || type === 'true_false';
+  const isFC = type === 'flashcard';
+  const isMM = type === 'mindmap';
+  const isNT = type === 'note';
+
+  const brandText = isFC ? (isLight ? 'text-orange-600' : 'text-orange-500') :
+                    isMM ? (isLight ? 'text-amber-600' : 'text-yellow-500') :
+                    isNT ? (isLight ? 'text-emerald-600' : 'text-emerald-500') :
+                    (isLight ? 'text-sky-600' : 'text-[#00a8e1]');
+
+  const brandBg = isFC ? (isLight ? 'bg-orange-600' : 'bg-orange-500') :
+                  isMM ? (isLight ? 'bg-amber-500' : 'bg-yellow-500') :
+                  isNT ? (isLight ? 'bg-emerald-600' : 'bg-emerald-500') :
+                  (isLight ? 'bg-sky-600' : 'bg-[#00a8e1]');
+
+  const brandBgHover = isFC ? (isLight ? 'hover:bg-orange-700' : 'hover:bg-orange-400') :
+                       isMM ? (isLight ? 'hover:bg-amber-600' : 'hover:bg-yellow-400') :
+                       isNT ? (isLight ? 'hover:bg-emerald-700' : 'hover:bg-emerald-400') :
+                       (isLight ? 'hover:bg-sky-700' : 'hover:bg-sky-400');
+
+  const brandLightBg = isFC ? (isLight ? 'bg-orange-50 text-orange-700' : 'bg-orange-500/10 text-orange-500') :
+                       isMM ? (isLight ? 'bg-amber-50 text-amber-700' : 'bg-yellow-500/10 text-yellow-500') :
+                       isNT ? (isLight ? 'bg-emerald-50 text-emerald-700' : 'bg-emerald-500/10 text-emerald-500') :
+                       (isLight ? 'bg-sky-50 text-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1]');
+
+  const brandBorderFocus = isFC ? (isLight ? 'focus-within:border-orange-500 focus:border-orange-500' : 'focus-within:border-orange-500 focus:border-orange-500') :
+                           isMM ? (isLight ? 'focus-within:border-amber-500 focus:border-amber-500' : 'focus-within:border-yellow-500 focus:border-yellow-500') :
+                           isNT ? (isLight ? 'focus-within:border-emerald-500 focus:border-emerald-500' : 'focus-within:border-emerald-500 focus:border-emerald-500') :
+                           (isLight ? 'focus-within:border-sky-500 focus:border-sky-500' : 'focus-within:border-[#00a8e1] focus:border-[#00a8e1]');
+
+  const brandHeaderBg = isFC ? (isLight ? 'bg-gradient-to-r from-orange-100/80 to-transparent' : 'bg-gradient-to-r from-orange-500/10 to-transparent') :
+                        isMM ? (isLight ? 'bg-gradient-to-r from-amber-100/80 to-transparent' : 'bg-gradient-to-r from-yellow-500/10 to-transparent') :
+                        isNT ? (isLight ? 'bg-gradient-to-r from-emerald-100/80 to-transparent' : 'bg-gradient-to-r from-emerald-500/10 to-transparent') :
+                        (isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent');
+
+  const brandHeaderBorder = isFC ? (isLight ? 'border-orange-200/60' : 'border-borda') :
+                            isMM ? (isLight ? 'border-amber-200/60' : 'border-borda') :
+                            isNT ? (isLight ? 'border-emerald-200/60' : 'border-borda') :
+                            (isLight ? 'border-sky-200/60' : 'border-borda');
+
+  const brandIconContainer = isLight ? `bg-white border border-borda/50 shadow-sm ${brandText}` : brandLightBg;
+
+  return (
+    <div className={`flex flex-col h-screen w-screen font-sans overflow-hidden relative transition-colors duration-300 ${isLight ? 'bg-fundo text-texto' : 'bg-fundo text-texto'}`}>
+      
+      <style dangerouslySetInnerHTML={{__html: `
+        .perspective-1000 { perspective: 1000px; }
+        .transform-style-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--color-superficie); border-radius: 4px; border: 1px solid var(--color-borda); }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--color-opaco); }
+        
+        .rich-editor:empty:before {
+          content: attr(data-placeholder);
+          color: var(--color-opaco);
+          opacity: 0.7;
+          pointer-events: none;
+          display: block;
+        }
+        .rich-editor ul {
+          list-style-type: disc !important;
+          padding-left: 1.5rem !important;
+          margin-top: 0.5rem;
+          margin-bottom: 0.5rem;
+        }
+        .rich-editor ol {
+          list-style-type: decimal !important;
+          padding-left: 1.5rem !important;
+          margin-top: 0.5rem;
+          margin-bottom: 0.5rem;
+        }
+        .rich-editor b, .rich-editor strong { font-weight: 800 !important; }
+        .rich-editor i, .rich-editor em { font-style: italic !important; }
+        .rich-editor u { text-decoration: underline !important; }
+        .rich-editor strike { text-decoration: line-through !important; }
+      `}} />
+
+      {/* CABEÇALHO CONTEXTUAL RESPONSIVO */}
+      <header className={`p-4 md:p-6 md:px-10 border-b flex items-center justify-between shrink-0 transition-colors duration-300 ${brandHeaderBg} ${brandHeaderBorder}`}>
+        
+        <div className="flex-1 flex justify-start z-20">
+          <button onClick={handleSafeClose} className={`flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full transition-colors cursor-pointer ${isLight ? 'text-opaco hover:text-texto bg-white/50 hover:bg-white border border-borda shadow-sm' : 'text-opaco hover:text-texto bg-hover hover:bg-borda'}`}>
+            <ArrowLeft size={20} />
+          </button>
+        </div>
+        
+        <div className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center pointer-events-none z-10 w-max gap-2 md:gap-3">
+          <div className={`w-8 h-8 md:w-10 md:h-10 rounded-xl flex items-center justify-center transition-colors ${brandIconContainer}`}>
+            {type === 'flashcard' ? <Zap className="w-4 h-4 md:w-5 md:h-5" /> : type === 'mindmap' ? <Network className="w-4 h-4 md:w-5 md:h-5" /> : type === 'note' ? <BookOpen className="w-4 h-4 md:w-5 md:h-5" /> : <Target className="w-4 h-4 md:w-5 md:h-5" />}
+          </div>
+          <h2 className="text-base md:text-xl font-black text-texto pointer-events-auto whitespace-nowrap transition-colors">
+            {isEditing ? 'EDITAR' : 'CRIAR'} <span className="hidden md:inline">CONTEÚDO</span>
+          </h2>
+        </div>
+
+        <div className="flex-1 flex justify-end z-20">
+          <button onClick={handleSave} disabled={isLoading} className={`flex items-center gap-1.5 md:gap-2 px-3 py-1.5 md:px-4 md:py-2 text-white font-bold rounded-lg transition-all cursor-pointer text-xs md:text-sm whitespace-nowrap shadow-sm ${isSaved ? 'bg-emerald-500' : `${brandBg} ${brandBgHover}`} disabled:opacity-50 disabled:cursor-not-allowed`}>
+            {isLoading ? <Loader2 size={16} className="animate-spin" /> : isSaved ? <CheckCircle2 size={16} /> : <Save size={16} />}
+            <span className="hidden md:inline">{isSaved ? 'Salvo!' : isEditing ? 'Atualizar' : 'Salvar Arquivo'}</span>
+            <span className="md:hidden">{isSaved ? 'Salvo!' : 'Salvar'}</span>
+          </button>
+        </div>
+        
+      </header>
+
+      <main className="flex-1 overflow-y-auto p-4 md:p-6 hide-scrollbar flex flex-col items-center">
+        <div className="w-full max-w-[800px] flex flex-col gap-2 pb-24 md:pb-20 mx-auto mt-2">
+          
+          {/* SELETOR DE TIPO (CARROSSEL NO MOBILE) */}
+          <div className={`flex w-full max-w-full overflow-x-auto snap-x snap-mandatory flex-nowrap md:w-fit p-1.5 rounded-xl border mx-auto mb-4 shadow-sm transition-colors duration-300 hide-scrollbar ${isLight ? 'bg-white border-borda' : 'bg-fundo border-borda'}`}>
+            <button onClick={() => setType('multiple_choice')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'multiple_choice' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Múltipla Escolha</button>
+            <button onClick={() => setType('true_false')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'true_false' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Certo / Errado</button>
+            <button onClick={() => setType('flashcard')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'flashcard' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Flashcard</button>
+            <button onClick={() => setType('mindmap')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${type === 'mindmap' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Mapa Mental</button>
+            <button onClick={() => setType('note')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${type === 'note' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Nota de Estudo</button>
+          </div>
+
+          {!isEditing && (
+            <div className={`p-5 md:p-6 rounded-2xl border shadow-sm w-full animate-in fade-in slide-in-from-top-4 transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
+              <h3 className={`text-sm font-bold uppercase mb-4 flex items-center gap-2 transition-colors ${brandText}`}><FolderPlus size={16}/> Onde deseja salvar?</h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
+                <select value={selectedTrack} onChange={e => { setSelectedTrack(e.target.value); setSelectedDiscipline(''); setSelectedTopic(''); }} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer transition-colors ${brandBorderFocus}`}>
+                  <option value="" disabled>1. Trilha...</option>
+                  {tracks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+                <select value={selectedDiscipline} onChange={e => { setSelectedDiscipline(e.target.value); setSelectedTopic(''); }} disabled={!selectedTrack} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandBorderFocus}`}>
+                  <option value="" disabled>2. Disciplina (Pasta Principal)...</option>
+                  {disciplines.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+                <select value={selectedTopic} onChange={e => setSelectedTopic(e.target.value)} disabled={!selectedDiscipline} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 font-bold text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandText} ${brandBorderFocus}`}>
+                  <option value="">3. Assunto / Subpasta (Opcional)...</option>
+                  {topics.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {(type === 'multiple_choice' || type === 'true_false') && (
+            <div className={`mt-2 p-5 md:p-8 rounded-2xl border shadow-sm animate-in fade-in slide-in-from-bottom-4 w-full transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
+              {type === 'multiple_choice' && (
+                <div className="flex flex-col gap-6">
+                  <div>
+                    <label className="block text-xs font-bold text-opaco uppercase mb-2 transition-colors">Enunciado da Questão</label>
+                    <RichTextarea theme={theme} focusColorClass={brandBorderFocus} variant="standard" value={prompt} onChange={setPrompt} minHeight="120px" placeholder="Digite o enunciado base..." />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-opaco uppercase mb-4 transition-colors">Alternativas</label>
+                    <div className="flex flex-col gap-3">
+                      {options.map((opt, i) => (
+                        <div key={i} className={`flex items-start gap-2 md:gap-3 border rounded-xl p-2 pl-3 md:pl-4 transition-colors shadow-sm ${isLight ? 'bg-fundo' : 'bg-fundo'} ${correctOption === i ? (isLight ? 'border-sky-500 bg-sky-50/50' : 'border-[#00a8e1]') : 'border-borda hover:border-borda-forte'}`}>
+                          <button onClick={() => setCorrectOption(i)} className={`mt-1.5 w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center font-bold text-xs md:text-sm transition-all cursor-pointer shrink-0 ${correctOption === i ? (isLight ? 'bg-sky-600 text-white shadow-md' : 'bg-[#00a8e1] text-white shadow-[0_0_10px_rgba(0,168,225,0.4)]') : 'bg-superficie text-opaco border border-borda hover:bg-hover hover:text-texto'}`}>
+                            {String.fromCharCode(65 + i)}
+                          </button>
+                          <RichTextarea theme={theme} variant="inline" value={opt} onChange={(val) => {const newOpts = [...options]; newOpts[i] = val; setOptions(newOpts);}} placeholder={`Alternativa ${String.fromCharCode(65 + i)}...`} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-opaco uppercase mb-2 transition-colors">Comentário / Explicação (Opcional)</label>
+                    <RichTextarea theme={theme} focusColorClass={brandBorderFocus} variant="standard" value={explanation} onChange={setExplanation} minHeight="100px" placeholder="Digite a explicação da resposta..." />
+                  </div>
+                </div>
+              )}
+
+              {type === 'true_false' && (
+                <div className="flex flex-col gap-6">
+                  <div>
+                    <label className="block text-xs font-bold text-opaco uppercase mb-2 transition-colors">Enunciado / Afirmação</label>
+                    <RichTextarea theme={theme} focusColorClass={brandBorderFocus} variant="standard" value={prompt} onChange={setPrompt} minHeight="120px" placeholder="Digite a afirmação que será julgada..." />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-opaco uppercase mb-4 transition-colors">Gabarito Oficial</label>
+                    <div className="flex gap-3 md:gap-4">
+                      <button onClick={() => setCorrectOption(0)} className={`flex-1 py-3 md:py-4 rounded-xl border flex flex-col items-center justify-center gap-2 transition-all cursor-pointer font-bold ${correctOption === 0 ? (isLight ? 'bg-sky-50 border-sky-600 text-sky-700 shadow-sm' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-[#00a8e1] shadow-lg') : 'bg-fundo border-borda text-opaco hover:border-borda-forte shadow-sm hover:text-texto'}`}>CERTO</button>
+                      <button onClick={() => setCorrectOption(1)} className={`flex-1 py-3 md:py-4 rounded-xl border flex flex-col items-center justify-center gap-2 transition-all cursor-pointer font-bold ${correctOption === 1 ? (isLight ? 'bg-red-50 border-red-600 text-red-700 shadow-sm' : 'bg-red-500/10 border-red-500 text-red-500 shadow-lg') : 'bg-fundo border-borda text-opaco hover:border-borda-forte shadow-sm hover:text-texto'}`}>ERRADO</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-opaco uppercase mb-2 transition-colors">Comentário / Explicação (Opcional)</label>
+                    <RichTextarea theme={theme} focusColorClass={brandBorderFocus} variant="standard" value={explanation} onChange={setExplanation} minHeight="100px" placeholder="Justifique o gabarito..." />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ESTÚDIO: FLASHCARD WYSIWYG 3D */}
+          {type === 'flashcard' && (
+             <div className="w-full max-w-[600px] mx-auto mt-4 md:mt-2 animate-in fade-in zoom-in-95 flex flex-col items-center">
+                
+                <div className="relative w-full h-[350px] md:h-[450px] perspective-1000 mb-6">
+                   <div className={`w-full h-full relative transition-transform duration-700 transform-style-3d ${isFlipped ? 'rotate-y-180' : ''}`}>
+                      
+                      {/* FRENTE */}
+                      <div className={`absolute inset-0 rounded-[2rem] border shadow-md flex flex-col items-center justify-center text-center backface-hidden focus-within:border-orange-500/50 transition-all duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'} ${isFlipped ? 'opacity-0 z-0 pointer-events-none' : 'opacity-100 z-20 pointer-events-auto'}`}>
+                         <span className={`absolute top-6 left-6 transition-colors ${isLight ? 'text-orange-500' : 'text-orange-500/30'}`}><Zap size={24} className="md:w-7 md:h-7"/></span>
+                         <span className={`absolute top-6 right-6 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full transition-colors ${isLight ? 'bg-fundo text-opaco border border-borda shadow-sm' : 'bg-fundo text-opaco'}`}>Frente (Enunciado)</span>
+                         
+                         <div className="absolute inset-0 pt-16 pb-16 px-6 flex flex-col pointer-events-none">
+                            <RichTextarea theme={theme} variant="flashcard" value={front} onChange={setFront} placeholder="Digite a frente do cartão..." className={`text-xl md:text-2xl font-bold leading-relaxed py-4 transition-colors ${isLight ? 'text-texto' : 'text-white'}`} />
+                         </div>
+                      </div>
+
+                      {/* VERSO */}
+                      <div className={`absolute inset-0 rounded-[2rem] border shadow-lg flex flex-col items-center justify-center text-center backface-hidden rotate-y-180 focus-within:border-emerald-500/50 transition-all duration-300 ${isLight ? 'bg-white border-orange-200 shadow-[0_20px_50px_rgba(234,88,12,0.1)]' : 'bg-superficie border-orange-500/20 shadow-[0_20px_50px_rgba(249,115,22,0.1)]'} ${!isFlipped ? 'opacity-0 z-0 pointer-events-none' : 'opacity-100 z-20 pointer-events-auto'}`}>
+                         <span className={`absolute top-6 left-6 transition-colors ${isLight ? 'text-emerald-500' : 'text-emerald-500/30'}`}><CheckCircle2 size={24} className="md:w-7 md:h-7"/></span>
+                         <span className={`absolute top-6 right-6 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full transition-colors ${isLight ? 'bg-fundo text-opaco border border-borda shadow-sm' : 'bg-fundo text-opaco'}`}>VERSO (Resposta)</span>
+                         
+                         <div className="absolute inset-0 pt-16 pb-16 px-6 flex flex-col pointer-events-none">
+                            <RichTextarea theme={theme} variant="flashcard" value={back} onChange={setBack} placeholder="Digite a resposta do cartão..." className={`text-lg md:text-xl font-medium leading-relaxed py-4 transition-colors ${isLight ? 'text-texto' : 'text-white/90'}`} />
+                         </div>
+                      </div>
+
+                   </div>
+                </div>
+
+                <button type="button" onClick={() => setIsFlipped(!isFlipped)} className={`px-6 md:px-8 py-3 rounded-full font-bold text-xs uppercase tracking-widest shadow-sm flex items-center gap-3 transition-colors cursor-pointer mb-4 border ${isFlipped ? (isLight ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100' : 'bg-green-500/10 border-green-500/30 text-green-400 hover:bg-green-500/20') : (isLight ? 'bg-orange-50 border-orange-300 text-orange-700 hover:bg-orange-100' : 'bg-orange-500/10 border-orange-500/30 text-orange-400 hover:bg-orange-500/20')}`}>
+                    <RotateCcw size={16} className={isFlipped ? (isLight ? 'text-emerald-600' : 'text-green-400') : (isLight ? 'text-orange-600' : 'text-orange-400')} />
+                    {isFlipped ? 'Voltar para a Pergunta' : 'Ir para a Resposta'}
+                </button>
+
+                <p className="text-center text-opaco text-[11px] md:text-sm transition-colors">Selecione um texto para usar a barra de formatação mágica.</p>
+             </div>
+          )}
+
+          {/* ESTÚDIO: MAPA MENTAL (Modo Texto Estruturado) */}
+          {type === 'mindmap' && (
+            <div className="w-full max-w-[800px] mx-auto mt-2 animate-in fade-in zoom-in-95">
+               <div className={`rounded-2xl border shadow-sm p-5 md:p-8 transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
+                  <h3 className="text-base md:text-lg font-bold text-texto mb-2 flex items-center gap-2 transition-colors">
+                    <Network className={isLight ? 'text-amber-500' : 'text-yellow-500'} size={20} /> Estrutura do Mapa Mental
+                  </h3>
+                  <p className="text-opaco text-xs md:text-sm mb-6 leading-relaxed transition-colors">
+                    Use <strong>hífen (-)</strong> para criar novos balões e <strong>espaços</strong> para a hierarquia. Linhas sem hífen viram quebras de linha dentro do balão acima.
+                  </p>
+                  
+                  <div className="mb-6">
+                     <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider mb-2 block transition-colors">Título do Mapa</label>
+                     <input 
+                       type="text" 
+                       value={prompt} 
+                       onChange={(e) => setPrompt(e.target.value)} 
+                       placeholder="Ex: Teorias Administrativas..." 
+                       className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 md:p-4 text-texto font-bold focus:outline-none transition-colors ${brandBorderFocus}`}
+                     />
+                  </div>
+
+                  <div>
+                     <div className="flex items-center justify-between mb-2">
+                       <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider block transition-colors">Hierarquia de Tópicos</label>
+                       <span className={`text-[9px] md:text-[10px] px-2 py-1 rounded font-bold uppercase tracking-widest transition-colors ${isLight ? 'bg-amber-100 text-amber-700' : 'bg-yellow-500/10 text-yellow-500'}`}>2 espaços = 1 nível filho</span>
+                     </div>
+                     <textarea 
+                       value={explanation} 
+                       onChange={(e) => setExplanation(e.target.value)}
+                       placeholder="- Tema Central&#10;  - Ramificação 1&#10;    Texto de detalhe (sem hífen)&#10;  - Ramificação 2"
+                       className={`w-full h-[250px] md:h-[300px] ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 md:p-4 text-texto text-sm font-mono leading-relaxed focus:outline-none transition-colors custom-scrollbar resize-none ${brandBorderFocus}`}
+                     />
+                  </div>
+
+                  {/* BOTÕES DE AÇÃO */}
+                  <div className="flex flex-col md:flex-row gap-3 md:gap-4 mt-6">
+                    <button onClick={handleSave} className={`w-full md:flex-1 py-3 md:py-4 border font-black rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer shadow-sm ${isLight ? 'bg-white border-amber-500 text-amber-600 hover:bg-amber-50' : 'bg-fundo border-yellow-500 text-yellow-500 hover:bg-yellow-500/10'}`}>
+                      <FileText size={18}/> Salvar por Texto
+                    </button>
+                    <button onClick={handleCreateVisualMap} className={`w-full md:flex-1 py-3 md:py-4 text-white font-black rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer shadow-md ${isLight ? 'bg-amber-500 hover:bg-amber-600' : 'bg-yellow-500 hover:bg-yellow-400'}`}>
+                      <MousePointer2 size={18}/> Criar no Editor Visual
+                    </button>
+                  </div>
+
+               </div>
+            </div>
+          )}
+
+          {/* ESTÚDIO: NOTAS DE ESTUDO (Apenas a Casca e Título) */}
+          {type === 'note' && (
+            <div className="w-full max-w-[800px] mx-auto mt-2 animate-in fade-in zoom-in-95">
+               <div className={`rounded-2xl border p-5 md:p-8 transition-colors duration-300 ${isLight ? 'bg-white border-emerald-200 shadow-[0_10px_30px_rgba(16,185,129,0.05)]' : 'bg-superficie border-emerald-500/30 shadow-[0_10px_40px_rgba(16,185,129,0.1)]'}`}>
+                  
+                  <div className="flex items-center gap-3 mb-6">
+                    <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${isLight ? 'bg-emerald-100 text-emerald-600' : 'bg-emerald-500/10 text-emerald-500'}`}><BookOpen size={24} className="w-5 h-5 md:w-6 md:h-6" /></div>
+                    <div>
+                      <h3 className="text-lg md:text-xl font-bold text-texto leading-tight transition-colors">Caderno de Notas</h3>
+                      <p className="text-opaco text-xs md:text-sm transition-colors">Crie resumos elegantes e estruturados como livros.</p>
+                    </div>
+                  </div>
+                  
+                  <div className={`mb-6 md:mb-8 p-4 md:p-6 rounded-xl border border-borda transition-colors ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'}`}>
+                     <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider mb-2 block transition-colors">Título da Nota</label>
+                     <input 
+                       type="text" 
+                       value={prompt} 
+                       onChange={(e) => setPrompt(e.target.value)} 
+                       placeholder="Ex: Resumo sobre Licitações (Lei 14.133)..." 
+                       className="w-full bg-transparent border-none p-0 text-texto text-xl md:text-2xl font-black focus:outline-none placeholder:text-opaco/50 transition-colors"
+                       autoFocus
+                     />
+                  </div>
+
+                  {/* BOTÃO DE AÇÃO DIRETA */}
+                  <div className="flex gap-4">
+                    <button 
+                      onClick={handleSave} 
+                      className={`w-full py-3.5 md:py-4 text-white font-black rounded-xl transition-all flex justify-center items-center gap-2 md:gap-3 cursor-pointer shadow-md ${isLight ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-500 hover:bg-emerald-400'}`}
+                    >
+                      <BookOpen size={18}/> Abrir Caderno Mágico
+                    </button>
+                  </div>
+
+               </div>
+            </div>
+          )}
+
+        </div>
+      </main>
+    </div>
+  );
+}

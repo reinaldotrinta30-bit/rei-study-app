@@ -1,0 +1,237 @@
+import { NextResponse } from 'next/server';
+import * as xlsx from 'xlsx';
+import mammoth from 'mammoth';
+
+
+// ============================================================================
+// 1. INTEGRAÇÃO COM GOOGLE GEMINI (Auto-Discovery)
+// ============================================================================
+
+let cachedLatestGeminiModel = '';
+
+async function autoDiscoverLatestGemini(apiKey: string) {
+  if (cachedLatestGeminiModel) return cachedLatestGeminiModel;
+
+  try {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1/models?key=${apiKey}`);
+    const data = await response.json();
+    
+    if (!data.models) throw new Error("Falha ao ler modelos do Google.");
+
+    const flashModels = data.models.filter((m: any) => 
+      m.name.includes('flash') && 
+      !m.name.includes('lite') && 
+      !m.name.includes('image') &&
+      m.supportedGenerationMethods.includes('generateContent')
+    );
+
+    flashModels.sort((a: any, b: any) => b.name.localeCompare(a.name));
+    const bestModel = flashModels[0]?.name.replace('models/', '');
+    
+    cachedLatestGeminiModel = bestModel || 'gemini-3.6-flash';
+    console.log(`🤖 [NOB] Auto-Discovery Concluído. Motor engatado: ${cachedLatestGeminiModel}`);
+    
+    return cachedLatestGeminiModel;
+  } catch (error) {
+    console.error("❌ [NOB] Erro no Auto-Discovery. Usando fallback.", error);
+    return 'gemini-3.6-flash';
+  }
+}
+
+async function callGemini(systemInstruction: string, messages: any[]) {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) throw new Error("Chave do Gemini ausente.");
+
+  const targetModel = await autoDiscoverLatestGemini(apiKey);
+  const url = `https://generativelanguage.googleapis.com/v1/models/${targetModel}:generateContent`;
+
+  const contents = messages.map(msg => ({
+    role: msg.role === 'nob' ? 'model' : 'user',
+    parts: [{ text: msg.text }]
+  }));
+
+  const payload = {
+    system_instruction: { parts: [{ text: systemInstruction }] },
+    contents: contents,
+    generationConfig: { temperature: 0.7 }
+  };
+
+  console.log(`📡 [NOB] Enviando requisição para o Google Gemini (${targetModel})...`);
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey 
+    },
+    body: JSON.stringify(payload)
+  });
+
+  const rawText = await response.text();
+
+  if (!response.ok) {
+    console.error("❌ [NOB] ERRO DIRETO DO GOOGLE:", rawText);
+    throw new Error(`Recusa do Google: ${rawText}`);
+  }
+
+  let data;
+  try {
+    data = JSON.parse(rawText);
+  } catch (e) {
+    console.error("❌ [NOB] Erro ao decodificar a resposta do Google:", rawText);
+    throw new Error("O Google retornou um formato inválido.");
+  }
+  
+  return data.candidates[0].content.parts[0].text;
+}
+
+// ============================================================================
+// 2. INTEGRAÇÃO COM OPENAI / GROQ (Motores OpenAI-Compatible)
+// ============================================================================
+async function callOpenAICompatible(provider: 'openai' | 'groq', systemInstruction: string, messages: any[]) {
+  const isGroq = provider === 'groq';
+  const apiKey = isGroq ? process.env.GROQ_API_KEY : process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error(`Chave da ${provider.toUpperCase()} ausente.`);
+
+  const url = isGroq ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
+  const model = isGroq ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini';
+
+  const formattedMessages = [
+    { role: 'system', content: systemInstruction },
+    ...messages.map(msg => ({
+      role: msg.role === 'nob' ? 'assistant' : 'user',
+      content: msg.text
+    }))
+  ];
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`
+    },
+    body: JSON.stringify({
+      model: model,
+      messages: formattedMessages,
+      temperature: 0.7
+    })
+  });
+
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error?.message || `Erro no ${provider}`);
+
+  return data.choices[0].message.content;
+}
+
+// ============================================================================
+// ENDPOINT PRINCIPAL (POST) - Recebe as mensagens e ARQUIVOS do Front-end
+// ============================================================================
+export async function POST(req: Request) {
+  try {
+    const body = await req.json();
+    const { messages, contextName, provider = 'gemini', files } = body;
+
+    if (!messages || messages.length === 0) {
+      return NextResponse.json({ error: "O histórico de mensagens está vazio." }, { status: 400 });
+    }
+
+    // A Personalidade e Diretriz do Nob
+    const systemInstruction = `
+      Você é Nob (Nobreza), a Inteligência Artificial e mentor de estudos oficial da plataforma StudyKing.
+      Sua comunicação deve ser elegante, direta, estratégica e encorajadora. Você atende a concurseiros e estudantes de alto desempenho.
+      Formate suas respostas usando Markdown limpo, destacando termos importantes em negrito. Não use LaTeX, apenas Markdown padrão.
+      
+      O CONTEXTO ATUAL DO USUÁRIO NO SISTEMA É: "${contextName}".
+      Se o contexto não for "Modo Livre", relacione sua explicação, exemplos e diretrizes para essa matéria/tópico específico sempre que possível.
+    `;
+
+    // Clona as mensagens para podermos injetar os textos extraídos dos documentos
+    let processedMessages = [...messages];
+    let arquivosExtraidos = "";
+
+    // =======================================================================
+    // MOTOR DE LEITURA MULTIMODAL (Processa Base64 para Texto)
+    // =======================================================================
+    if (files && files.length > 0) {
+      console.log(`📎 [NOB] Extraindo texto de ${files.length} arquivo(s) anexado(s)...`);
+      
+      for (const file of files) {
+        try {
+          // Remove o cabeçalho 'data:application/pdf;base64,'
+          const base64Data = file.base64.includes(',') ? file.base64.split(',')[1] : file.base64;
+          const buffer = Buffer.from(base64Data, 'base64');
+          let textoDoArquivo = "";
+
+          // Identifica e processa de acordo com o formato
+          if (file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf')) {
+            const pdfParse = require('pdf-parse'); // <--- Importação dinâmica segura!
+            const data = await pdfParse(buffer);
+            textoDoArquivo = data.text;
+          }
+          else if (file.type.includes('wordprocessingml') || file.name.toLowerCase().endsWith('.docx')) {
+            const data = await mammoth.extractRawText({ buffer });
+            textoDoArquivo = data.value;
+          } 
+          else if (file.type.includes('spreadsheetml') || file.type.includes('excel') || file.name.toLowerCase().endsWith('.xlsx') || file.name.toLowerCase().endsWith('.xls')) {
+            const workbook = xlsx.read(buffer, { type: 'buffer' });
+            // Lê a primeira aba da planilha e converte para texto CSV delimitado
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            textoDoArquivo = xlsx.utils.sheet_to_csv(firstSheet);
+          } 
+          else {
+            // Se for TXT, CSV puro, HTML ou código, tenta ler como string bruta
+            textoDoArquivo = buffer.toString('utf-8');
+          }
+
+          if (textoDoArquivo.trim()) {
+            // Limitamos a extração para não explodir a janela de contexto da IA (Aprox. 20.000 caracteres por arquivo)
+            const textoLimitado = textoDoArquivo.substring(0, 20000);
+            arquivosExtraidos += `\n\n--- INÍCIO DO ARQUIVO: ${file.name} ---\n${textoLimitado}\n--- FIM DO ARQUIVO ---`;
+          }
+        } catch (e) {
+          console.error(`❌ [NOB] Erro ao processar o arquivo ${file.name}:`, e);
+        }
+      }
+
+      // Se conseguimos extrair texto, acoplamos na última mensagem (do usuário)
+      if (arquivosExtraidos) {
+        const lastMsgIndex = processedMessages.length - 1;
+        processedMessages[lastMsgIndex].text += `\n\n[ATENÇÃO IA: O usuário anexou os seguintes documentos para a sua base de conhecimento. Use os dados abaixo para responder a pergunta ou gerar os materiais solicitados:\n${arquivosExtraidos}\n]`;
+      }
+    }
+
+    let responseText = "";
+    let providerUsed = provider;
+
+    try {
+      if (provider === 'openai' || provider === 'groq') {
+        responseText = await callOpenAICompatible(provider, systemInstruction, processedMessages);
+      } else {
+        responseText = await callGemini(systemInstruction, processedMessages);
+      }
+    } catch (primaryError: any) {
+      console.error(`Falha no provedor ${provider}:`, primaryError.message);
+      
+      if (provider !== 'gemini') {
+        console.log("Acionando modo de emergência: Redirecionando para o Gemini...");
+        responseText = await callGemini(systemInstruction, processedMessages);
+        providerUsed = 'gemini (fallback)';
+      } else {
+        throw primaryError; 
+      }
+    }
+
+    return NextResponse.json({ 
+      success: true, 
+      text: responseText,
+      provider: providerUsed
+    });
+
+  } catch (error: any) {
+    console.error("Erro Crítico na Rota Nob:", error);
+    return NextResponse.json({ 
+      success: false, 
+      error: "Houve uma instabilidade na conexão com a inteligência neural. Tente novamente em alguns segundos." 
+    }, { status: 500 });
+  }
+}

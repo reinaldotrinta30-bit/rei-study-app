@@ -1,0 +1,2074 @@
+'use client';
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { 
+  ArrowLeft, Send, Sparkles, Target, Zap, Network, BookOpen, 
+  BarChart2, ChevronDown, BrainCircuit, X, FolderOpen, Crown, ChevronRight, Loader2, Folder, CheckSquare, Wand2, Paperclip, File as FileIcon
+} from 'lucide-react';
+import { Q } from '@nozbe/watermelondb';
+import { database } from '../database';
+
+interface PesquisaMestreProps {
+  onExit: () => void;
+}
+
+type Message = {
+  id: string;
+  role: 'user' | 'nob';
+  text: string;
+};
+
+type ContextData = {
+  id: string;
+  name: string;
+  type: 'livre' | 'track' | 'discipline' | 'topic' | 'notebook';
+  discipline_id?: string;
+};
+
+// =========================================================================
+// MOTOR DE CONVERSÃO: JSON PARA MAPA MENTAL (NÓS E ARESTAS)
+// =========================================================================
+const convertMindMapJsonToNodes = (tema_central: string, ramos: any[]) => {
+  const newNodes: any[] = [];
+  const newEdges: any[] = [];
+  
+  newNodes.push({
+    id: 'root',
+    type: 'custom',
+    position: { x: 400, y: 100 },
+    data: { label: tema_central, color: 'yellow', shape: 'circle', fontSize: 18, isBold: true, textAlign: 'center' },
+    style: { width: 250, height: 80 }
+  });
+
+  let currentY = 250;
+  
+  ramos.forEach((ramo, index) => {
+    const ramoId = `ramo_${index}`;
+    let textoCompleto = ramo.topico;
+    if (ramo.detalhes && ramo.detalhes.length > 0) {
+      textoCompleto += '\n' + ramo.detalhes.join('\n');
+    }
+
+    newNodes.push({
+      id: ramoId,
+      type: 'custom',
+      position: { x: 100 + (index % 2 === 0 ? 0 : 600), y: currentY }, 
+      data: { label: textoCompleto, color: 'blue', shape: 'rectangle', fontSize: 14, isBold: false, textAlign: 'center' },
+      style: { width: 300, height: 100 }
+    });
+
+    newEdges.push({
+      id: `e-root-${ramoId}`,
+      source: 'root',
+      target: ramoId,
+      type: 'smoothstep',
+      animated: true,
+      style: { stroke: '#8197a4', strokeWidth: 2 }
+    });
+
+    if (index % 2 !== 0) currentY += 150; 
+  });
+
+  return { nodes: newNodes, edges: newEdges };
+};
+
+export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
+  
+  // INJETOR GLOBAL DE ESTILOS PARA O PESQUISA MESTRE
+  useEffect(() => {
+    const style = document.createElement('style');
+    style.innerHTML = `
+      input[type="number"]::-webkit-inner-spin-button,
+      input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+      input[type="number"] { -moz-appearance: textfield; }
+    `;
+    document.head.appendChild(style);
+    return () => { document.head.removeChild(style); };
+  }, []);
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const isLight = theme === 'light';
+
+  // Estados do Chat
+  const [inputText, setInputText] = useState('');
+  const [messages, setMessages] = useState<Message[]>([
+    { 
+      id: '1', 
+      role: 'nob', 
+      text: 'Saudações, Nobreza. Sou Nob, a inteligência central do StudyKing. Defina um contexto nas opções para sermos mais precisos, ou fale livremente!' 
+    }
+  ]);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Estados dos Menus e Contexto Global
+  const [activeContext, setActiveContext] = useState<ContextData>({ id: 'livre', name: 'Modo Livre', type: 'livre' });
+  const [isMobileContextOpen, setIsMobileContextOpen] = useState(false);
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
+
+  // Estados do Motor IA
+  const [selectedProvider, setSelectedProvider] = useState<'gemini' | 'openai' | 'groq'>('gemini');
+  const [isTyping, setIsTyping] = useState(false);
+
+  // Estados do Estúdio de Prompts Integrado
+  const [isPromptBuilderOpen, setIsPromptBuilderOpen] = useState(false);
+  const [pbOrigem, setPbOrigem] = useState('tema_livre'); 
+  const [pbTipo, setPbTipo] = useState('multipla_escolha');
+  const [pbAssunto, setPbAssunto] = useState('');
+  const [pbFoco, setPbFoco] = useState('Geral'); 
+  const [pbQuantidade, setPbQuantidade] = useState(10);
+  const [pbBanca, setPbBanca] = useState('');
+  const [pbDificuldade, setPbDificuldade] = useState('Média');
+  const [pbIneditas, setPbIneditas] = useState(true);
+  const [pbAnos, setPbAnos] = useState('2022 a 2024');
+
+  // Estados de Upload de Arquivos (Multimodal)
+  const [attachments, setAttachments] = useState<{name: string, type: string, base64: string}[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64 = event.target?.result as string;
+        setAttachments(prev => [...prev, { name: file.name, type: file.type, base64 }]);
+      };
+      reader.readAsDataURL(file);
+    });
+    if (e.target) e.target.value = ''; // Limpa o input para poder selecionar o mesmo arquivo novamente
+  };
+
+  const removeAttachment = (index: number) => {
+    setAttachments(prev => prev.filter((_, i) => i !== index));
+  };
+
+  // Estados do Estruturador de Edital (Trilhas)
+  const [isTrackBuilderOpen, setIsTrackBuilderOpen] = useState(false);
+  const [tbConcurso, setTbConcurso] = useState('');
+  const [tbCargo, setTbCargo] = useState('');
+  const [tbModo, setTbModo] = useState('ia');
+  const [tbFoco, setTbFoco] = useState('completo');
+  const [tbDisciplinasEspecificas, setTbDisciplinasEspecificas] = useState('');
+  
+  // Controle de Navegação de Pastas (Para o Menu de Contexto)
+  const [isDesktopContextOpen, setIsDesktopContextOpen] = useState(false);
+  const [destMode, setDestMode] = useState<'tracks' | 'notebooks'>('tracks'); 
+  const [destPath, setDestPath] = useState<any[]>([]); 
+  const [destFolders, setDestFolders] = useState<any[]>([]);
+  const [destLoading, setDestLoading] = useState(false);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+      if (savedTheme) setTheme(savedTheme);
+    }
+  }, []);
+
+  const handleSafeClose = useCallback(() => {
+    document.body.classList.remove('global-modal-open');
+    onExit();
+  }, [onExit]);
+
+  useEffect(() => {
+    document.body.classList.add('global-modal-open');
+    const handlePopState = () => {
+      if (isPromptBuilderOpen) setIsPromptBuilderOpen(false);
+      else if (isTrackBuilderOpen) setIsTrackBuilderOpen(false);
+      else if (isMobileContextOpen) setIsMobileContextOpen(false);
+      else if (isActionMenuOpen) setIsActionMenuOpen(false);
+      else if (isDesktopContextOpen) setIsDesktopContextOpen(false);
+      else handleSafeClose();
+    };
+    window.addEventListener('popstate', handlePopState);
+    
+    let nativeListener: any = null;
+    const setupNativeBack = async () => {
+      try {
+        const { App } = await import('@capacitor/app');
+        nativeListener = await App.addListener('backButton', () => handlePopState());
+      } catch (err) { }
+    };
+    setupNativeBack();
+    return () => {
+      document.body.classList.remove('global-modal-open');
+      window.removeEventListener('popstate', handlePopState);
+      if (nativeListener) nativeListener.remove();
+    };
+  }, [handleSafeClose, isMobileContextOpen, isActionMenuOpen, isDesktopContextOpen]);
+
+  // =========================================================================
+  // MÁGICA: CARREGADOR DE PASTAS LOCAIS (WatermelonDB)
+  // =========================================================================
+  useEffect(() => {
+    async function loadDestinations() {
+      setDestLoading(true);
+      try {
+        if (destMode === 'notebooks') {
+          if (destPath.length === 0) {
+            const data = await database.get('notebooks').query(Q.where('parent_id', null), Q.sortBy('name', Q.asc)).fetch();
+            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+          } else {
+            const current = destPath[destPath.length - 1];
+            const data = await database.get('notebooks').query(Q.where('parent_id', current.id), Q.sortBy('name', Q.asc)).fetch();
+            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+          }
+        } else {
+          if (destPath.length === 0) {
+            const data = await database.get('tracks').query(Q.sortBy('name', Q.asc)).fetch();
+            setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'track' })));
+          } else {
+            const current = destPath[destPath.length - 1];
+            if (current.type === 'track') {
+              const data = await database.get('disciplines').query(Q.where('track_id', current.id), Q.sortBy('name', Q.asc)).fetch();
+              setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', discipline_id: d.id })));
+            } else if (current.type === 'discipline') {
+              const data = await database.get('topics').query(Q.where('discipline_id', current.id), Q.where('parent_id', null), Q.sortBy('name', Q.asc)).fetch();
+              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.id })));
+            } else if (current.type === 'topic') {
+              const data = await database.get('topics').query(Q.where('parent_id', current.id), Q.sortBy('name', Q.asc)).fetch();
+              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.discipline_id })));
+            }
+          }
+        }
+      } catch(err: any) { console.error("Erro ao carregar pastas locais:", err); }
+      setDestLoading(false);
+    }
+    
+    // Só carrega se alguma gaveta de contexto estiver aberta
+    if (isMobileContextOpen || isDesktopContextOpen) {
+      loadDestinations();
+    }
+  }, [destPath, destMode, isMobileContextOpen, isDesktopContextOpen]);
+
+  const handleSelectFolder = (folder: any) => {
+    // Ao invés de só entrar na pasta, já define o contexto
+    setActiveContext({
+      id: folder.id,
+      name: folder.name,
+      type: folder.type,
+      discipline_id: folder.discipline_id
+    });
+    // Continua navegando para dentro se o usuário quiser aprofundar
+    setDestPath([...destPath, folder]);
+  };
+
+  const confirmContextSelection = () => {
+    setIsMobileContextOpen(false);
+    setIsDesktopContextOpen(false);
+  };
+
+  // =========================================================================
+
+  // =========================================================================
+  // MOTOR DE CHAT E INTENT ROUTER (O Cérebro Autônomo Multi-Ações do NOB)
+  // =========================================================================
+  const handleSendMessage = async () => {
+    if (!inputText.trim() || isTyping) return;
+    
+    const userText = inputText.trim();
+    const newMsg: Message = { id: Date.now().toString(), role: 'user', text: userText };
+    
+    const currentMessages = [...messages, newMsg];
+    setMessages(currentMessages);
+    setInputText('');
+    setIsTyping(true);
+    
+    try {
+      // 1. DATA MINING: Mapeamento Espacial (Árvore de Pastas + Itens + Agenda)
+      let contextItemsList = "Nenhum arquivo na pasta atual.";
+      let globalFolderMap = "MAPA DE PASTAS:\n";
+      let agendaList = "Agenda vazia. Nenhuma missão pendente.";
+      
+      try {
+         // Itens da pasta atual (Fase 2)
+         if (activeContext.type !== 'livre' && activeContext.type !== 'track') {
+           let qQuery: any[] = [];
+           if (activeContext.type === 'notebook') {
+              const nItems = await database.get('notebook_items').query(Q.where('notebook_id', activeContext.id)).fetch();
+              const ids = nItems.map((n:any) => n.itemId);
+              if(ids.length > 0) qQuery = [Q.where('id', Q.oneOf(ids))];
+           } else if (activeContext.type === 'topic') { qQuery = [Q.where('topic_id', activeContext.id)];
+           } else if (activeContext.type === 'discipline') { qQuery = [Q.where('discipline_id', activeContext.id)]; }
+           
+           if (qQuery.length > 0) {
+              const items = await database.get('questions').query(...qQuery).fetch();
+              contextItemsList = items.slice(0, 15).map((i:any) => {
+                 let n = i.name;
+                 if (!n && i.content) { try { n = JSON.parse(i.content).prompt?.substring(0, 40) + '...'; } catch(e){} }
+                 return `[ID: ${i.id}] Tipo: ${i.type} | Info: ${n || 'Sem título'}`;
+              }).join('\n');
+           }
+         }
+
+         // A Árvore Completa (Tracks > Disciplines)
+         const tks = await database.get('tracks').query().fetch();
+         const dcs = await database.get('disciplines').query().fetch();
+         const nbs = await database.get('notebooks').query().fetch();
+
+         globalFolderMap += "[TRILHAS E DISCIPLINAS]\n";
+         tks.forEach((t:any) => {
+            globalFolderMap += `- Trilha: ${t.name} [ID: ${t.id}, Tipo: track]\n`;
+            const dcsOfTrack = dcs.filter((d:any) => d.trackId === t.id);
+            dcsOfTrack.forEach((d:any) => { globalFolderMap += `  -> Disciplina: ${d.name} [ID: ${d.id}, Tipo: discipline]\n`; });
+         });
+         globalFolderMap += "\n[CADERNOS]\n";
+         nbs.forEach((n:any) => globalFolderMap += `- Caderno: ${n.name} [ID: ${n.id}, Tipo: notebook]\n`);
+
+         // A Agenda do Aluno (Fase 3)
+         const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+         const todayStr = d.toISOString().split('T')[0];
+         const pendingTasks = await database.get('planner_tasks').query(Q.where('is_completed', false)).fetch();
+         
+         if (pendingTasks.length > 0) {
+            agendaList = pendingTasks.slice(0, 20).map((t:any) => {
+               const dName = dcs.find((d:any) => d.id === t.disciplineId)?.name || 'Geral';
+               const status = t.scheduledDate < todayStr ? '(ATRASADA)' : t.scheduledDate === todayStr ? '(HOJE)' : '(FUTURA)';
+               return `[TaskID: ${t.id}] Data: ${t.scheduledDate} ${status} | Alvo: ${dName} | Missão: ${t.title}`;
+            }).join('\n');
+         }
+      } catch(e) {}
+
+      // 2. O PROMPT DE DEUS (Orquestrador)
+      const agentSystemInstruction = `
+Você é o NOB, a inteligência operacional do StudyKing.
+O usuário enviou: "${userText}"
+
+=== CONTEXTO E NAVEGAÇÃO ESPACIAL ===
+Pasta atual: ${activeContext.name} (${activeContext.type})
+Se o usuário pedir ação numa pasta diferente, mude de contexto:
+[NOB_ACTION: {"type": "change_context", "id": "ID", "ctx_type": "TIPO", "name": "NOME"}]
+Use o Mapa: \n${globalFolderMap}
+
+=== GERAÇÃO E MENTORIA ===
+REGRA DE OURO PARA O MODO LIVRE: Se a pasta atual for "Modo Livre" e o usuário pedir para criar/gerar conteúdo (questões, mapas, notas), NÃO EMITA O COMANDO DE GERAÇÃO AINDA.
+1. Olhe o MAPA DE PASTAS fornecido.
+2. Identifique quais pastas (Trilhas/Disciplinas) têm relação com o assunto pedido.
+3. Responda PERGUNTANDO: "Vejo que pediu conteúdo sobre [Assunto]. Quer que eu salve isso na pasta [Nome da Pasta Encontrada] ou em outro lugar?".
+4. APENAS quando o usuário responder confirmando a pasta, você deve emitir a tag de "change_context" seguida imediatamente da tag de geração de conteúdo.
+
+Se o usuário JÁ estiver em uma pasta específica ou já tiver confirmado o destino, gere o conteúdo: 
+[NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD}] (Tipos: flashcards, multiple_choice, true_false, mindmap, note)
+Para Análise de Desempenho: [NOB_ACTION: {"type": "analyze_performance", "scope": "global" ou "specific"}]
+
+=== GUARDIÃO DE ARQUIVOS ===
+Itens na pasta atual:\n${contextItemsList}
+- Excluir item: [NOB_ACTION: {"type": "delete_item", "item_id": "ID"}]
+- Limpar pasta: [NOB_ACTION: {"type": "clear_folder"}]
+- Mover/Copiar: [NOB_ACTION: {"type": "move_item" ou "copy_item", "item_id": "ID", "target_name": "DESTINO"}]
+
+=== MAESTRO DO TEMPO (Planner e Trilhas) ===
+Missões pendentes (as primeiras 20):\n${agendaList}
+Se o usuário der ordens sobre agenda/planner, use as tags abaixo usando formato YYYY-MM-DD para datas:
+- Agendar nova tarefa: [NOB_ACTION: {"type": "create_task", "title": "TITULO", "date": "YYYY-MM-DD", "target_name": "NOME_DISCIPLINA_SE_HOUVER"}]
+- Remarcar tarefa da lista acima: [NOB_ACTION: {"type": "reschedule_task", "task_id": "TaskID", "new_date": "YYYY-MM-DD"}]
+- Auto-Ajustar (empurrar atrasos para hoje): [NOB_ACTION: {"type": "smart_postpone"}]
+- Criar Trilha/Plano do Zero: [NOB_ACTION: {"type": "create_track_plan", "track_name": "NOME", "disciplines": ["Mat 1", "Mat 2"], "start_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD"}]
+
+REGRAS VITAIS: 
+1. Responda normalmente e inclua TODAS as tags NOB_ACTION aplicáveis no final da sua mensagem.
+2. Em datas, sempre deduza qual o formato YYYY-MM-DD correto baseado no pedido do usuário. Hoje é ${new Date().toISOString().split('T')[0]}.
+3. NUNCA mencione os IDs técnicos (números, UUIDs ou códigos) na sua conversa com o usuário. Fale apenas os nomes das tarefas, assuntos ou pastas de forma totalmente natural, didática e humana.
+      `;
+
+      const apiMessages = [...currentMessages];
+      apiMessages[apiMessages.length - 1] = { role: 'user', text: agentSystemInstruction };
+
+      // Se houver arquivos, avisamos o LLM no prompt que ele deve analisá-los
+      if (attachments.length > 0) {
+         const fileNames = attachments.map(a => a.name).join(', ');
+         apiMessages[apiMessages.length - 1].text += `\n\n[O usuário anexou os seguintes arquivos para análise: ${fileNames}. Analise-os para responder ou gerar o conteúdo solicitado.]`;
+      }
+
+      const response = await fetch('/api/nob', { 
+        method: 'POST', 
+        headers: { 'Content-Type': 'application/json' }, 
+        body: JSON.stringify({ 
+          messages: apiMessages, 
+          contextName: activeContext.name, 
+          provider: selectedProvider,
+          files: attachments // <--- Enviando os PDFs/Docs convertidos em Base64 para a API do NOB
+        }) 
+      });
+      
+      // Limpa os anexos após enviar
+      setAttachments([]);
+      const data = await response.json();
+      if (!data.success) throw new Error(data.error);
+
+      // 3. O INTERCEPTADOR DE MÚLTIPLAS AÇÕES
+      let responseText = data.text;
+      const actionsPayload: any[] = [];
+      const actionRegex = /\[NOB_ACTION:\s*({.*?})\s*\]/g;
+      
+      let match;
+      while ((match = actionRegex.exec(responseText)) !== null) {
+        try { actionsPayload.push(JSON.parse(match[1])); } catch (e) {}
+      }
+      responseText = responseText.replace(actionRegex, '').trim();
+
+      setMessages(prev => [...prev, { id: Date.now().toString()+'-agent', role: 'nob', text: responseText }]);
+
+      // 4. A ESTEIRA DE EXECUÇÃO AUTÔNOMA
+      let effectiveContext = activeContext;
+
+      for (const action of actionsPayload) {
+        if (action.type === 'change_context') {
+           effectiveContext = { id: action.id, name: action.name, type: action.ctx_type as any };
+           setActiveContext(effectiveContext);
+           setMessages(prev => [...prev, { id: Date.now().toString()+'-nav', role: 'nob', text: `*(Navegando para **${action.name}**...)*` }]);
+        } else {
+           const needsFolder = ['flashcards', 'multiple_choice', 'true_false', 'mindmap', 'note', 'analyze_performance'].includes(action.type);
+           
+           if (needsFolder && action.scope !== 'global' && (effectiveContext.type === 'livre' || effectiveContext.type === 'track')) {
+              setTimeout(() => { setMessages(prev => [...prev, { id: Date.now().toString()+'-warn', role: 'nob', text: `⚠️ Me diga em qual **Disciplina, Assunto ou Caderno** deseja aplicar isso.` }]); }, 1000);
+           } else {
+              switch(action.type) {
+                // Fase 1
+                case 'flashcards': await handleGenerateFlashcards(action.theme, action.qty, effectiveContext); break;
+                case 'multiple_choice': await handleGenerateMultipleChoice(action.theme, action.qty, effectiveContext); break;
+                case 'true_false': await handleGenerateTrueFalse(action.theme, action.qty, effectiveContext); break;
+                case 'mindmap': await handleGenerateMindMap(action.theme, effectiveContext); break;
+                case 'note': await handleGenerateNote(action.theme, effectiveContext); break;
+                // Fase 2
+                case 'delete_item': await handleDeleteItem(action.item_id); break;
+                case 'clear_folder': await handleClearFolder(effectiveContext); break;
+                case 'move_item': await handleMoveCopyItem(action.item_id, action.target_name, 'move'); break;
+                case 'copy_item': await handleMoveCopyItem(action.item_id, action.target_name, 'copy'); break;
+                // Análise
+                case 'analyze_performance': await handleAnalyzePerformance(action.scope, effectiveContext); break;
+                // Fase 3: Maestro do Tempo
+                case 'create_task': await handleCreateTask(action.title, action.date, action.target_name); break;
+                case 'reschedule_task': await handleRescheduleTask(action.task_id, action.new_date); break;
+                case 'smart_postpone': await handleSmartPostpone(); break;
+                case 'create_track_plan': await handleCreateTrackPlan(action.track_name, action.disciplines, action.start_date, action.end_date); break;
+              }
+           }
+        }
+      }
+    } catch (error: any) {
+      setMessages(prev => [...prev, { id: Date.now().toString()+'-err', role: 'nob', text: `⚠️ **Erro de Inteligência:** ${error.message}` }]);
+    } finally { setIsTyping(false); }
+  };
+
+  // ============================================================================
+  // FÁBRICA AUTOMÁTICA DE CONTEÚDO (Modo Agente Autônomo)
+  // ============================================================================
+  const handleGenerateFlashcards = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData) => {
+    const ctx = ctxOverride || activeContext;
+    
+    if (ctx.type === 'livre' || ctx.type === 'track') {
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), role: 'nob', 
+        text: `⚠️ **Atenção:** Para que eu possa fabricar e salvar os flashcards, selecione uma **Disciplina, Assunto ou Caderno** no Foco e Contexto Alvo.` 
+      }]);
+      setIsActionMenuOpen(false);
+      return;
+    }
+
+    // Aceita o texto da caixa ou o comando oculto do NOB
+    const temaRaw = (temaOverride || inputText).trim();
+    if (!temaRaw) {
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), role: 'nob', 
+        text: `⚠️ **Faltou o comando!** Digite na caixa de texto a quantidade e o tema (ex: "Gere 5 flashcards sobre Licitações") e clique no botão novamente.` 
+      }]);
+      setIsActionMenuOpen(false);
+      return;
+    }
+
+    // Aceita a quantidade do NOB ou extrai da frase
+    const quantidadeFinal = qtyOverride || Math.max(1, Math.min(parseInt(temaRaw.match(/\d+/)?.[0] || '10', 10), 30));
+
+    setIsActionMenuOpen(false);
+    setInputText('');
+    setIsTyping(true);
+
+    const msgs: Message[] = [];
+    if (!temaOverride) msgs.push({ id: Date.now().toString() + '-user', role: 'user', text: temaRaw });
+    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Produzindo **${quantidadeFinal} flashcard(s)** para **${ctx.name}**. Por favor, aguarde...` });
+    setMessages(prev => [...prev, ...msgs]);
+
+    try {
+      // 4. Montagem do Prompt "Stealth" com Quantidade Dinâmica
+      const secretPrompt = `Atue como um examinador e especialista em concursos públicos. Analise a seguinte solicitação do usuário: "${temaRaw}".
+      Crie exatamente ${quantidadeFinal} flashcards curtos, diretos e de alto nível sobre o assunto principal contido na solicitação.
+      Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
+      \`\`\`json
+      {
+        "tipo_importacao": "flashcard",
+        "dados": [
+          {
+            "frente": "Pergunta ou termo central",
+            "verso": "Resposta ou definição concisa"
+          }
+        ]
+      }
+      \`\`\``;
+
+      // 5. Aciona o LLM via API
+      const response = await fetch('/api/nob', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', text: secretPrompt }],
+          contextName: ctx.name,
+          provider: selectedProvider,
+          files: attachments // <--- MÁGICA: Agora a Fábrica envia o PDF para a IA!
+        })
+      });
+
+      const rawText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch (e) {
+        throw new Error("O servidor falhou ao processar o arquivo (Verifique se o terminal foi reiniciado ou se o arquivo é muito grande).");
+      }
+      
+      if (!data.success) throw new Error(data.error);
+
+      // 6. Limpeza e Decodificação do JSON (Trata marcações Markdown residuais)
+      let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      let objetoJson = JSON.parse(jsonText);
+
+      if (objetoJson.tipo_importacao !== 'flashcard' || !objetoJson.dados) {
+        throw new Error("O motor não retornou o formato estruturado correto.");
+      }
+
+      let arrayDados = Array.isArray(objetoJson.dados) ? objetoJson.dados : [objetoJson.dados];
+      
+      // 7. Preparação dos IDs de Destino (Usando o ctx)
+      let targetDisciplineId = ctx.type === 'discipline' ? ctx.id : (ctx.discipline_id || null);
+      let targetTopicId = ctx.type === 'topic' ? ctx.id : null;
+      let targetNotebookId = ctx.type === 'notebook' ? ctx.id : null;
+
+      let payloadParaSalvar = arrayDados.map((item: any) => ({
+        discipline_id: targetDisciplineId,
+        topic_id: targetTopicId,
+        type: 'flashcard',
+        content: JSON.stringify({ type: 'flashcard', front: item.frente, back: item.verso }),
+        metadata: JSON.stringify({ source: `Nob IA (${selectedProvider})`, imported_at: new Date().toISOString() })
+      }));
+
+      // 8. Injeção Cirúrgica Local (WatermelonDB)
+      const insertedIds: string[] = [];
+      await database.write(async () => {
+        for (const p of payloadParaSalvar) {
+           const record = await database.get('questions').create((q: any) => {
+             q.disciplineId = p.discipline_id;
+             q.topicId = p.topic_id;
+             q.type = p.type;
+             q.content = p.content;
+             q.metadata = p.metadata;
+           });
+           insertedIds.push(record.id);
+        }
+
+        // Se for Caderno, constrói a ligação paralela matemática
+        if (ctx.type === 'notebook' && targetNotebookId && insertedIds.length > 0) {
+          for (const id of insertedIds) {
+             await database.get('notebook_items').create((ni: any) => {
+               ni.notebookId = targetNotebookId;
+               ni.itemId = id;
+             });
+          }
+        }
+      });
+
+      // 9. Feedback de Sucesso Absoluto
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), 
+        role: 'nob', 
+        text: `✅ **Operação Concluída!** Foram fabricados e injetados **${insertedIds.length} flashcards** diretamente na pasta **${ctx.name}**.` 
+      }]);
+
+    } catch (error: any) {
+      console.error("Erro na Fábrica:", error);
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), 
+        role: 'nob', 
+        text: `⚠️ **Falha na Produção:** Não foi possível injetar os flashcards. O LLM pode ter devolvido o texto fora do padrão. Detalhe: ${error.message}` 
+      }]);
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  // ============================================================================
+  // FÁBRICA AUTOMÁTICA DE QUESTÕES: MÚLTIPLA ESCOLHA
+  // ============================================================================
+  const handleGenerateMultipleChoice = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData) => {
+    const ctx = ctxOverride || activeContext;
+
+    if (ctx.type === 'livre' || ctx.type === 'track') {
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), role: 'nob', 
+        text: `⚠️ **Atenção:** Selecione uma **Disciplina, Assunto ou Caderno** no Foco e Contexto Alvo antes de gerar questões.` 
+      }]);
+      setIsActionMenuOpen(false);
+      return;
+    }
+
+    const temaRaw = (temaOverride || inputText).trim();
+    if (!temaRaw) {
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), role: 'nob', 
+        text: `⚠️ **Faltou o comando!** Digite a quantidade e o tema (ex: "Gere 5 questões de múltipla escolha") e clique no botão.` 
+      }]);
+      setIsActionMenuOpen(false);
+      return;
+    }
+
+    const quantidadeFinal = qtyOverride || Math.max(1, Math.min(parseInt(temaRaw.match(/\d+/)?.[0] || '5', 10), 20));
+
+    setIsActionMenuOpen(false);
+    setInputText('');
+    setIsTyping(true);
+
+    const msgs: Message[] = [];
+    if (!temaOverride) msgs.push({ id: Date.now().toString() + '-user', role: 'user', text: temaRaw });
+    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Elaborando **${quantidadeFinal} questão(ões) de múltipla escolha** para **${ctx.name}**. Aguarde...` });
+    setMessages(prev => [...prev, ...msgs]);
+
+    try {
+      const secretPrompt = `Atue como um examinador sênior de bancas de concurso público (como FGV, Cebraspe, FCC). Analise a solicitação: "${temaRaw}".
+      Crie exatamente ${quantidadeFinal} questões inéditas de múltipla escolha (com 5 alternativas: A, B, C, D, E) sobre o assunto.
+      Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
+      \`\`\`json
+      {
+        "tipo_importacao": "multipla_escolha",
+        "dados": [
+          {
+            "enunciado": "Texto completo da questão",
+            "alternativas": ["A) ...", "B) ...", "C) ...", "D) ...", "E) ..."],
+            "gabarito": "C",
+            "justificativa": "Comentário detalhado com o embasamento legal ou doutrinário"
+          }
+        ]
+      }
+      \`\`\``;
+
+      const response = await fetch('/api/nob', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', text: secretPrompt }],
+          contextName: ctx.name,
+          provider: selectedProvider,
+          files: attachments // <--- MÁGICA: Agora a Fábrica envia o PDF para a IA!
+        })
+      });
+
+      const rawText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch (e) {
+        throw new Error("O servidor falhou ao processar o arquivo (Verifique se o terminal foi reiniciado ou se o arquivo é muito grande).");
+      }
+      
+      if (!data.success) throw new Error(data.error);
+
+      let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      let objetoJson = JSON.parse(jsonText);
+
+      if (objetoJson.tipo_importacao !== 'multipla_escolha' || !objetoJson.dados) {
+        throw new Error("O motor não retornou o formato estruturado correto para múltipla escolha.");
+      }
+
+      let arrayDados = Array.isArray(objetoJson.dados) ? objetoJson.dados : [objetoJson.dados];
+      
+      let targetDisciplineId = ctx.type === 'discipline' ? ctx.id : (ctx.discipline_id || null);
+      let targetTopicId = ctx.type === 'topic' ? ctx.id : null;
+      let targetNotebookId = ctx.type === 'notebook' ? ctx.id : null;
+
+      let payloadParaSalvar = arrayDados.map((item: any) => {
+        const opcoesMapeadas = item.alternativas.map((alt: string) => ({
+          id: alt.charAt(0).toUpperCase(),
+          text: alt.substring(3).trim()
+        }));
+        return {
+          discipline_id: targetDisciplineId,
+          topic_id: targetTopicId,
+          type: 'multiple_choice',
+          content: JSON.stringify({
+            prompt: item.enunciado,
+            options: opcoesMapeadas,
+            correct_answer: [item.gabarito.toUpperCase()],
+            explanation: item.justificativa || ''
+          }),
+          metadata: JSON.stringify({ source: `Nob IA (${selectedProvider})`, imported_at: new Date().toISOString() })
+        };
+      });
+
+      const insertedIds: string[] = [];
+      await database.write(async () => {
+        for (const p of payloadParaSalvar) {
+           const record = await database.get('questions').create((q: any) => {
+             q.disciplineId = p.discipline_id;
+             q.topicId = p.topic_id;
+             q.type = p.type;
+             q.content = p.content;
+             q.metadata = p.metadata;
+           });
+           insertedIds.push(record.id);
+        }
+
+        if (ctx.type === 'notebook' && targetNotebookId && insertedIds.length > 0) {
+          for (const id of insertedIds) {
+             await database.get('notebook_items').create((ni: any) => {
+               ni.notebookId = targetNotebookId;
+               ni.itemId = id;
+             });
+          }
+        }
+      });
+
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), 
+        role: 'nob', 
+        text: `✅ **Operação Concluída!** Foram criadas e injetadas **${insertedIds.length} questões de múltipla escolha** na pasta **${ctx.name}**.` 
+      }]);
+
+    } catch (error: any) {
+      console.error("Erro na Fábrica de Múltipla Escolha:", error);
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), 
+        role: 'nob', 
+        text: `⚠️ **Falha na Produção:** Erro ao processar o JSON das questões. Detalhe: ${error.message}` 
+      }]);
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  // ============================================================================
+  // FÁBRICA AUTOMÁTICA DE QUESTÕES: CERTO OU ERRADO
+  // ============================================================================
+  const handleGenerateTrueFalse = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData) => {
+    const ctx = ctxOverride || activeContext;
+
+    if (ctx.type === 'livre' || ctx.type === 'track') {
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), role: 'nob', 
+        text: `⚠️ **Atenção:** Selecione uma **Disciplina, Assunto ou Caderno** no Foco e Contexto Alvo antes de gerar questões.` 
+      }]);
+      setIsActionMenuOpen(false);
+      return;
+    }
+
+    const temaRaw = (temaOverride || inputText).trim();
+    if (!temaRaw) {
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), role: 'nob', 
+        text: `⚠️ **Faltou o comando!** Digite a quantidade e o tema e clique no botão.` 
+      }]);
+      setIsActionMenuOpen(false);
+      return;
+    }
+
+    const quantidadeFinal = qtyOverride || Math.max(1, Math.min(parseInt(temaRaw.match(/\d+/)?.[0] || '10', 10), 25));
+
+    setIsActionMenuOpen(false);
+    setInputText('');
+    setIsTyping(true);
+
+    const msgs: Message[] = [];
+    if (!temaOverride) msgs.push({ id: Date.now().toString() + '-user', role: 'user', text: temaRaw });
+    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Elaborando **${quantidadeFinal} item(ns) de Certo ou Errado** para **${ctx.name}**. Aguarde...` });
+    setMessages(prev => [...prev, ...msgs]);
+
+    try {
+      const secretPrompt = `Atue como um examinador sênior do Cebraspe (Cespe). Analise a solicitação: "${temaRaw}".
+      Crie exatamente ${quantidadeFinal} assertivas inéditas do tipo CERTO ou ERRADO sobre o assunto, explorando pegadinhas de prazos, exceções e letra de lei.
+      Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
+      \`\`\`json
+      {
+        "tipo_importacao": "certo_errado",
+        "dados": [
+          {
+            "pergunta": "Texto da assertiva aqui.",
+            "resposta": "Certo",
+            "justificativa": "Breve comentário com o embasamento legal ou jurisprudencial."
+          }
+        ]
+      }
+      \`\`\``;
+
+      const response = await fetch('/api/nob', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', text: secretPrompt }],
+          contextName: ctx.name,
+          provider: selectedProvider,
+          files: attachments // <--- MÁGICA: Agora a Fábrica envia o PDF para a IA!
+        })
+      });
+
+      const rawText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch (e) {
+        throw new Error("O servidor falhou ao processar o arquivo (Verifique se o terminal foi reiniciado ou se o arquivo é muito grande).");
+      }
+      
+      if (!data.success) throw new Error(data.error);
+
+      let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      let objetoJson = JSON.parse(jsonText);
+
+      if (objetoJson.tipo_importacao !== 'certo_errado' || !objetoJson.dados) {
+        throw new Error("O motor não retornou o formato estruturado correto para certo/errado.");
+      }
+
+      let arrayDados = Array.isArray(objetoJson.dados) ? objetoJson.dados : [objetoJson.dados];
+      
+      let targetDisciplineId = ctx.type === 'discipline' ? ctx.id : (ctx.discipline_id || null);
+      let targetTopicId = ctx.type === 'topic' ? ctx.id : null;
+      let targetNotebookId = ctx.type === 'notebook' ? ctx.id : null;
+
+      let payloadParaSalvar = arrayDados.map((item: any) => ({
+        discipline_id: targetDisciplineId,
+        topic_id: targetTopicId,
+        type: 'true_false',
+        content: JSON.stringify({
+          prompt: item.pergunta,
+          options: [ { id: 'C', text: 'Certo' }, { id: 'E', text: 'Errado' } ],
+          correct_answer: [item.resposta.toUpperCase().startsWith('C') ? 'C' : 'E'],
+          explanation: item.justificativa || ''
+        }),
+        metadata: JSON.stringify({ source: `Nob IA (${selectedProvider})`, imported_at: new Date().toISOString() })
+      }));
+
+      const insertedIds: string[] = [];
+      await database.write(async () => {
+        for (const p of payloadParaSalvar) {
+           const record = await database.get('questions').create((q: any) => {
+             q.disciplineId = p.discipline_id;
+             q.topicId = p.topic_id;
+             q.type = p.type;
+             q.content = p.content;
+             q.metadata = p.metadata;
+           });
+           insertedIds.push(record.id);
+        }
+
+        if (ctx.type === 'notebook' && targetNotebookId && insertedIds.length > 0) {
+          for (const id of insertedIds) {
+             await database.get('notebook_items').create((ni: any) => {
+               ni.notebookId = targetNotebookId;
+               ni.itemId = id;
+             });
+          }
+        }
+      });
+
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), 
+        role: 'nob', 
+        text: `✅ **Operação Concluída!** Foram criadas e injetadas **${insertedIds.length} assertivas (Certo/Errado)** na pasta **${ctx.name}**.` 
+      }]);
+
+    } catch (error: any) {
+      console.error("Erro na Fábrica de Certo/Errado:", error);
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), 
+        role: 'nob', 
+        text: `⚠️ **Falha na Produção:** Erro ao processar o JSON de Certo/Errado. Detalhe: ${error.message}` 
+      }]);
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  // ============================================================================
+  // FÁBRICA AUTOMÁTICA DE CONTEÚDO: MAPA MENTAL
+  // ============================================================================
+  const handleGenerateMindMap = async (temaOverride?: string, ctxOverride?: ContextData) => {
+    const ctx = ctxOverride || activeContext;
+
+    if (ctx.type === 'livre' || ctx.type === 'track') {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Atenção:** Selecione uma **Disciplina, Assunto ou Caderno** no Foco e Contexto Alvo antes de gerar mapas mentais.` }]);
+      setIsActionMenuOpen(false); return;
+    }
+
+    const temaRaw = (temaOverride || inputText).trim();
+    if (!temaRaw) {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Faltou o comando!** Digite sobre o que você quer o mapa (ex: "Mapa mental sobre Licitações") e clique no botão.` }]);
+      setIsActionMenuOpen(false); return;
+    }
+
+    setIsActionMenuOpen(false); setInputText(''); setIsTyping(true);
+    const msgs: Message[] = [];
+    if (!temaOverride) msgs.push({ id: Date.now().toString() + '-user', role: 'user', text: temaRaw });
+    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Projetando a estrutura do **Mapa Mental** para **${ctx.name}**. Aguarde...` });
+    setMessages(prev => [...prev, ...msgs]);
+
+    try {
+      const secretPrompt = `Atue como um especialista em aprendizado e sintetização visual. Analise a solicitação: "${temaRaw}".
+      Crie 1 mapa mental aprofundado e muito bem estruturado sobre o tema central.
+      Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
+      \`\`\`json
+      {
+        "tipo_importacao": "mapa_mental",
+        "dados": [
+          {
+            "tema_central": "Nome do Tema Principal",
+            "ramos": [
+              {
+                "topico": "Nome do Subtópico principal",
+                "detalhes": ["Informação crucial 1", "Informação crucial 2"]
+              }
+            ]
+          }
+        ]
+      }
+      \`\`\``;
+
+      const response = await fetch('/api/nob', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', text: secretPrompt }],
+          contextName: ctx.name,
+          provider: selectedProvider,
+          files: attachments // <--- MÁGICA: Agora a Fábrica envia o PDF para a IA!
+        })
+      });
+
+      const rawText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch (e) {
+        throw new Error("O servidor falhou ao processar o arquivo (Verifique se o terminal foi reiniciado ou se o arquivo é muito grande).");
+      }
+      
+      if (!data.success) throw new Error(data.error);
+
+      let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      let objetoJson = JSON.parse(jsonText);
+
+      if (objetoJson.tipo_importacao !== 'mapa_mental' || !objetoJson.dados) throw new Error("Formato JSON inválido para Mapa Mental.");
+
+      let arrayDados = Array.isArray(objetoJson.dados) ? objetoJson.dados : [objetoJson.dados];
+      let targetDisciplineId = ctx.type === 'discipline' ? ctx.id : (ctx.discipline_id || null);
+      let targetTopicId = ctx.type === 'topic' ? ctx.id : null;
+      let targetNotebookId = ctx.type === 'notebook' ? ctx.id : null;
+
+      const insertedIds: string[] = [];
+      await database.write(async () => {
+        for (const item of arrayDados) {
+           const { nodes, edges } = convertMindMapJsonToNodes(item.tema_central, item.ramos);
+           const record = await database.get('questions').create((q: any) => {
+             q.disciplineId = targetDisciplineId;
+             q.topicId = targetTopicId;
+             q.type = 'mindmap';
+             q.name = item.tema_central;
+             q.content = JSON.stringify({ prompt: item.tema_central, nodes: nodes, edges: edges, edgeStyle: 'smoothstep' });
+             q.metadata = JSON.stringify({ source: `Nob IA (${selectedProvider})`, imported_at: new Date().toISOString() });
+           });
+           insertedIds.push(record.id);
+        }
+        if (ctx.type === 'notebook' && targetNotebookId && insertedIds.length > 0) {
+          for (const id of insertedIds) { await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetNotebookId; ni.itemId = id; }); }
+        }
+      });
+
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `✅ **Mapa Construído!** Um mapa mental estruturado foi injetado na pasta **${ctx.name}**.` }]);
+    } catch (error: any) {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Falha na Produção:** Erro ao processar o JSON do Mapa. Detalhe: ${error.message}` }]);
+    } finally { setIsTyping(false); }
+  };
+
+  // ============================================================================
+  // FÁBRICA AUTOMÁTICA DE CONTEÚDO: NOTA DE ESTUDO (RESUMO)
+  // ============================================================================
+  const handleGenerateNote = async (temaOverride?: string, ctxOverride?: ContextData) => {
+    const ctx = ctxOverride || activeContext;
+
+    if (ctx.type === 'livre' || ctx.type === 'track') {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Atenção:** Selecione uma **Disciplina, Assunto ou Caderno** no Foco e Contexto Alvo antes de gerar notas de estudo.` }]);
+      setIsActionMenuOpen(false); return;
+    }
+
+    const temaRaw = (temaOverride || inputText).trim();
+    if (!temaRaw) {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Faltou o comando!** Digite sobre o que você quer o resumo.` }]);
+      setIsActionMenuOpen(false); return;
+    }
+
+    setIsActionMenuOpen(false); setInputText(''); setIsTyping(true);
+    const msgs: Message[] = [];
+    if (!temaOverride) msgs.push({ id: Date.now().toString() + '-user', role: 'user', text: temaRaw });
+    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Redigindo uma **Nota de Estudo** para **${ctx.name}**. Aguarde...` });
+    setMessages(prev => [...prev, ...msgs]);
+
+    try {
+      const secretPrompt = `Atue como um professor de cursinho focado em alto rendimento. Analise a solicitação: "${temaRaw}".
+      Crie 1 resumo teórico elegante, aprofundado e estruturado em formato de "Nota de Estudo" (Página de Livro).
+      O conteúdo DEVE SER ENVIADO EM HTML limpo (usando <h2>, <h3>, <ul>, <li>, <strong>, <blockquote>).
+      Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
+      \`\`\`json
+      {
+        "tipo_importacao": "nota_estudo",
+        "dados": [
+          {
+            "titulo": "Título do Resumo",
+            "html": "<h2>Introdução</h2><p>Texto do resumo aqui...</p><h3>Subtópico</h3><ul><li>Ponto 1</li></ul><blockquote>Citação de lei ou doutrina</blockquote>"
+          }
+        ]
+      }
+      \`\`\``;
+
+      const response = await fetch('/api/nob', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', text: secretPrompt }],
+          contextName: ctx.name,
+          provider: selectedProvider,
+          files: attachments // <--- MÁGICA: Agora a Fábrica envia o PDF para a IA!
+        })
+      });
+
+      const rawText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch (e) {
+        throw new Error("O servidor falhou ao processar o arquivo (Verifique se o terminal foi reiniciado ou se o arquivo é muito grande).");
+      }
+      
+      if (!data.success) throw new Error(data.error);
+
+      let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      let objetoJson = JSON.parse(jsonText);
+
+      if (objetoJson.tipo_importacao !== 'nota_estudo' || !objetoJson.dados) throw new Error("Formato JSON inválido para Nota de Estudo.");
+
+      let arrayDados = Array.isArray(objetoJson.dados) ? objetoJson.dados : [objetoJson.dados];
+      let targetDisciplineId = ctx.type === 'discipline' ? ctx.id : (ctx.discipline_id || null);
+      let targetTopicId = ctx.type === 'topic' ? ctx.id : null;
+      let targetNotebookId = ctx.type === 'notebook' ? ctx.id : null;
+
+      const insertedIds: string[] = [];
+      await database.write(async () => {
+        for (const item of arrayDados) {
+           const record = await database.get('questions').create((q: any) => {
+             q.disciplineId = targetDisciplineId;
+             q.topicId = targetTopicId;
+             q.type = 'note';
+             q.name = item.titulo;
+             q.content = JSON.stringify({ title: item.titulo, rawText: item.html });
+             q.metadata = JSON.stringify({ source: `Nob IA (${selectedProvider})`, imported_at: new Date().toISOString() });
+           });
+           insertedIds.push(record.id);
+        }
+        if (ctx.type === 'notebook' && targetNotebookId && insertedIds.length > 0) {
+          for (const id of insertedIds) { await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetNotebookId; ni.itemId = id; }); }
+        }
+      });
+
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `✅ **Resumo Criado!** Uma Nota de Estudo completa foi injetada na pasta **${ctx.name}**.` }]);
+    } catch (error: any) {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Falha na Produção:** Erro ao processar o JSON da Nota. Detalhe: ${error.message}` }]);
+    } finally { setIsTyping(false); }
+  };
+
+  // ============================================================================
+  // GUARDIÃO DE ARQUIVOS (CRUD ESPACIAL)
+  // ============================================================================
+  const handleDeleteItem = async (itemId: string) => {
+    try {
+      await database.write(async () => {
+        const record = await database.get('questions').find(itemId);
+        await record.destroyPermanently();
+        // Limpa as ligações de caderno se existirem
+        const nbItems = await database.get('notebook_items').query(Q.where('item_id', itemId)).fetch();
+        for (const nb of nbItems) await nb.destroyPermanently();
+      });
+      setMessages(prev => [...prev, { id: `${Date.now()}-${itemId}-success`, role: 'nob', text: `✅ Arquivo **excluído** permanentemente da base de dados.` }]);
+    } catch (e: any) {
+      setMessages(prev => [...prev, { id: `${Date.now()}-${itemId}-err`, role: 'nob', text: `⚠️ Falha ao excluir item: ${e.message}` }]);
+    }
+  };
+
+  const handleClearFolder = async (ctxOverride?: ContextData) => {
+    const ctx = ctxOverride || activeContext;
+    if (ctx.type === 'livre') return;
+    try {
+      await database.write(async () => {
+        let qQuery: any[] = [];
+        if (ctx.type === 'notebook') {
+          const nItems = await database.get('notebook_items').query(Q.where('notebook_id', ctx.id)).fetch();
+          for (const nb of nItems) await nb.destroyPermanently(); 
+        } else if (ctx.type === 'topic') {
+          qQuery = [Q.where('topic_id', ctx.id)];
+        } else if (ctx.type === 'discipline') {
+          qQuery = [Q.where('discipline_id', ctx.id)];
+        }
+        
+        if (qQuery.length > 0) {
+           const items = await database.get('questions').query(...qQuery).fetch();
+           for (const item of items) await item.destroyPermanently();
+        }
+      });
+      setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-success`, role: 'nob', text: `🧹 A pasta **${ctx.name}** foi completamente esvaziada.` }]);
+    } catch (e: any) {
+      setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-err`, role: 'nob', text: `⚠️ Falha ao limpar pasta: ${e.message}` }]);
+    }
+  };
+
+  const handleMoveCopyItem = async (itemId: string, targetName: string, action: 'move' | 'copy') => {
+    try {
+      const term = targetName.toLowerCase().trim();
+      let targetId = null; let targetType = null;
+
+      // Busca super inteligente do destino (Encontra a pasta apenas pelo nome)
+      const nbs = await database.get('notebooks').query().fetch();
+      let found = nbs.find((n: any) => n.name.toLowerCase().includes(term));
+      if (found) { targetId = found.id; targetType = 'notebook'; }
+      else {
+        const discs = await database.get('disciplines').query().fetch();
+        found = discs.find((d: any) => d.name.toLowerCase().includes(term));
+        if (found) { targetId = found.id; targetType = 'discipline'; }
+      }
+
+      if (!targetId) {
+        setMessages(prev => [...prev, { id: `${Date.now()}-${itemId}-err`, role: 'nob', text: `⚠️ Não encontrei nenhuma pasta ou caderno chamado "${targetName}" para transferir o arquivo.` }]);
+        return;
+      }
+
+      const record = await database.get('questions').find(itemId);
+      
+      await database.write(async () => {
+        if (action === 'move') {
+          if (targetType === 'notebook') {
+             await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetId; ni.itemId = itemId; });
+          } else {
+             await record.update((q: any) => { q.disciplineId = targetId; q.topicId = null; });
+          }
+        } else {
+          const newRecord = await database.get('questions').create((q: any) => {
+             q.type = record.type; q.content = record.content; q.metadata = record.metadata; q.name = record.name;
+             if (targetType === 'discipline') { q.disciplineId = targetId; }
+             else { q.disciplineId = record.disciplineId; q.topicId = record.topicId; }
+          });
+          if (targetType === 'notebook') {
+             await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetId; ni.itemId = newRecord.id; });
+          }
+        }
+      });
+      
+      const actName = action === 'move' ? 'movido' : 'copiado';
+      setMessages(prev => [...prev, { id: `${Date.now()}-${itemId}-success`, role: 'nob', text: `✅ Arquivo **${actName}** com sucesso para a pasta **${targetName}**!` }]);
+    } catch (e: any) {
+      setMessages(prev => [...prev, { id: `${Date.now()}-${itemId}-err`, role: 'nob', text: `⚠️ Erro na transferência: ${e.message}` }]);
+    }
+  };
+
+  // ============================================================================
+  // MAESTRO DO TEMPO (PLANNER E TRILHAS)
+  // ============================================================================
+  const handleCreateTask = async (title: string, dateStr: string, targetName?: string) => {
+    try {
+      let discId = null;
+      if (targetName) {
+        const discs = await database.get('disciplines').query().fetch();
+        const found = discs.find((d: any) => d.name.toLowerCase().includes(targetName.toLowerCase().trim()));
+        if (found) discId = found.id;
+      }
+      
+      await database.write(async () => {
+        await database.get('planner_tasks').create((t: any) => {
+          t.title = title; t.taskType = 'theory'; t.scheduledDate = dateStr;
+          t.isCompleted = false; t.disciplineId = discId;
+        });
+      });
+      setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-ok`, role: 'nob', text: `✅ Missão **"${title}"** adicionada à sua agenda no dia ${dateStr}.` }]);
+    } catch (e: any) {
+      setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-err`, role: 'nob', text: `⚠️ Falha ao agendar: ${e.message}` }]);
+    }
+  };
+
+  const handleRescheduleTask = async (taskId: string, newDateStr: string) => {
+    try {
+      await database.write(async () => {
+        const task = await database.get('planner_tasks').find(taskId);
+        await task.update((t: any) => { t.scheduledDate = newDateStr; });
+      });
+      setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-ok`, role: 'nob', text: `🗓️ Tarefa remarcada com sucesso para **${newDateStr}**.` }]);
+    } catch (e: any) {
+      setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-err`, role: 'nob', text: `⚠️ Falha ao remarcar: ${e.message}` }]);
+    }
+  };
+
+  const handleSmartPostpone = async () => {
+    try {
+      const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      const todayStr = d.toISOString().split('T')[0];
+      
+      const pendingTasks = await database.get('planner_tasks').query(Q.where('is_completed', false)).fetch();
+      const overdue = pendingTasks.filter((t: any) => t.scheduledDate < todayStr);
+      
+      if (overdue.length === 0) {
+        setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-info`, role: 'nob', text: `✅ Você não tem tarefas atrasadas no momento! Tudo em dia.` }]);
+        return;
+      }
+
+      await database.write(async () => {
+        for (const task of overdue) {
+          await task.update((t: any) => { t.scheduledDate = todayStr; });
+        }
+      });
+      setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-ok`, role: 'nob', text: `⏩ Reorganização concluída! **${overdue.length} tarefas atrasadas** foram trazidas para a sua pauta de hoje.` }]);
+    } catch (e: any) {
+      setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-err`, role: 'nob', text: `⚠️ Erro ao auto-ajustar agenda: ${e.message}` }]);
+    }
+  };
+
+  const handleCreateTrackPlan = async (trackName: string, disciplinesList: string[], startDateStr: string, endDateStr: string) => {
+    try {
+      setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-start`, role: 'nob', text: `🏗️ Construindo a trilha **${trackName}** e distribuindo matérias pela sua agenda...` }]);
+      
+      await database.write(async () => {
+        // 1. Cria a Trilha
+        const newTrack = await database.get('tracks').create((t: any) => { t.name = trackName; });
+        
+        // 2. Cria as Disciplinas
+        const discIds: string[] = [];
+        for (const dName of disciplinesList) {
+           const newD = await database.get('disciplines').create((d: any) => { d.name = dName; d.trackId = newTrack.id; });
+           discIds.push(newD.id);
+        }
+        
+        // 3. Distribuição Linear Simplificada de Tarefas
+        const start = new Date(startDateStr); start.setMinutes(start.getMinutes() + start.getTimezoneOffset());
+        const end = new Date(endDateStr); end.setMinutes(end.getMinutes() + end.getTimezoneOffset());
+        
+        let currentDate = new Date(start);
+        let discIndex = 0;
+        
+        while (currentDate <= end && discIds.length > 0) {
+           const dateStr = currentDate.toISOString().split('T')[0];
+           const currentDiscId = discIds[discIndex % discIds.length];
+           const discName = disciplinesList[discIndex % disciplinesList.length];
+           
+           // Otimização de estudos: Ignora os domingos (0) para descanso
+           if (currentDate.getDay() !== 0) {
+             await database.get('planner_tasks').create((t: any) => {
+               t.trackId = newTrack.id; t.disciplineId = currentDiscId;
+               t.title = `Estudar Teoria: ${discName}`; t.taskType = 'theory';
+               t.scheduledDate = dateStr; t.isCompleted = false;
+             });
+             discIndex++;
+           }
+           currentDate.setDate(currentDate.getDate() + 1);
+        }
+      });
+      
+      setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-ok`, role: 'nob', text: `🚀 Plano de Estudos **${trackName}** criado com sucesso! As tarefas já estão no seu calendário.` }]);
+    } catch (e: any) {
+      setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-err`, role: 'nob', text: `⚠️ Erro ao criar plano de estudos: ${e.message}` }]);
+    }
+  };
+
+  // ============================================================================
+  // ANALISTA DE DESEMPENHO (O Mentor Estratégico 360º)
+  // ============================================================================
+  const handleAnalyzePerformance = async (scope: 'global' | 'specific', ctxOverride?: ContextData) => {
+    const ctx = ctxOverride || activeContext;
+
+    // 1. Validação de Escopo
+    if (scope === 'specific' && (ctx.type === 'livre')) {
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), role: 'nob', 
+        text: `⚠️ **Atenção:** Para a *Visão Específica*, selecione uma **Trilha, Disciplina, Assunto ou Caderno** no Foco e Contexto Alvo. Ou escolha a Visão Global.` 
+      }]);
+      setIsActionMenuOpen(false); return;
+    }
+
+    setIsActionMenuOpen(false); setInputText(''); setIsTyping(true);
+    const scopeName = scope === 'global' ? 'do seu sistema inteiro' : `da pasta/trilha **${ctx.name}**`;
+    
+    setMessages(prev => [...prev, 
+      { id: Date.now().toString(), role: 'user', text: `Faça uma análise de desempenho e planejamento ${scopeName}.` },
+      { id: (Date.now() + 1).toString(), role: 'nob', text: `🔍 **Varredura 360º Ativada:** Cruzando seus acertos com o seu cronograma e metas da agenda... Preparando diagnóstico estratégico. Aguarde...` }
+    ]);
+
+    try {
+      // Data atual formatada para bater com o banco (YYYY-MM-DD)
+      const d = new Date();
+      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      const todayStr = d.toISOString().split('T')[0];
+
+      let promptData = "";
+
+      if (scope === 'global') {
+        // ==========================================
+        // VISÃO GLOBAL (Estatísticas + Planner Completo)
+        // ==========================================
+        const statsData = await database.get('user_stats').query().fetch();
+        const userStats = statsData.length > 0 ? statsData[0] : null;
+        
+        const qData = await database.get('question_attempts').query().fetch();
+        const totalAttempts = qData.length;
+        const correctAttempts = qData.filter((a: any) => a.isCorrect).length;
+        const globalAccuracy = totalAttempts > 0 ? Math.round((correctAttempts / totalAttempts) * 100) : 0;
+
+        // Mineração do Planner Global
+        const allPendingTasks = await database.get('planner_tasks').query(Q.where('is_completed', false)).fetch();
+        const overdueTasks = allPendingTasks.filter((t: any) => t.scheduledDate < todayStr);
+        
+        promptData = `
+          ESCOPO: GLOBAL (O aluno quer uma análise sistêmica da sua preparação atual).
+          
+          DADOS DE DESEMPENHO (ACERTOS E ERROS):
+          - Nível ELO (XP): ${userStats ? (userStats as any).globalElo : 1000}
+          - Total de Questões Resolvidas Historicamente: ${totalAttempts}
+          - Taxa Global de Acertos Atual: ${globalAccuracy}%
+          
+          DADOS DE COMPORTAMENTO E CRONOGRAMA (AGENDA):
+          - Tarefas totais pendentes no Planner: ${allPendingTasks.length}
+          - TAREFAS ATRASADAS (Acumuladas no Backlog): ${overdueTasks.length} tarefas.
+        `;
+      } else {
+        // ==========================================
+        // VISÃO ESPECÍFICA (Foco na Pasta + Prazos do Edital)
+        // ==========================================
+        let itemIds: string[] = [];
+        let itemsTotal = 0;
+        let trackIdForPlanner = null;
+        let disciplineIdForPlanner = null;
+
+        if (ctx.type === 'notebook') {
+           const nItems = await database.get('notebook_items').query(Q.where('notebook_id', ctx.id)).fetch();
+           itemIds = nItems.map((ni: any) => ni.itemId);
+           itemsTotal = itemIds.length;
+        } else {
+           let queryTopic = ctx.type === 'topic' ? Q.where('topic_id', ctx.id) : Q.where('discipline_id', ctx.id);
+           const qItems = await database.get('questions').query(queryTopic).fetch();
+           itemIds = qItems.map((q: any) => q.id);
+           itemsTotal = itemIds.length;
+           
+           if (ctx.type === 'track') trackIdForPlanner = ctx.id;
+           if (ctx.type === 'discipline') disciplineIdForPlanner = ctx.id;
+        }
+
+        // Desempenho nas Questões e Flashcards
+        const attemptsData = itemIds.length > 0 ? await database.get('question_attempts').query(Q.where('item_id', Q.oneOf(itemIds))).fetch() : [];
+        const flashData = itemIds.length > 0 ? await database.get('flashcard_reviews').query(Q.where('item_id', Q.oneOf(itemIds))).fetch() : [];
+
+        const qAttempts = attemptsData.length;
+        const qCorrect = attemptsData.filter((a: any) => a.isCorrect).length;
+        const qAccuracy = qAttempts > 0 ? Math.round((qCorrect / qAttempts) * 100) : 0;
+
+        let fcLapses = 0; let fcReps = 0;
+        flashData.forEach((fc: any) => { fcLapses += (fc.lapses || 0); fcReps += (fc.reps || 1); });
+
+        // Comportamento no Planner e Prazos para este Contexto Específico
+        let overdueCount = 0;
+        let pendingTheory = 0;
+        let pendingReview = 0;
+        let daysLeft = 'Não definido ou não aplicável';
+
+        if (trackIdForPlanner || disciplineIdForPlanner) {
+          let taskQuery = [];
+          if (trackIdForPlanner) taskQuery.push(Q.where('track_id', trackIdForPlanner));
+          if (disciplineIdForPlanner) taskQuery.push(Q.where('discipline_id', disciplineIdForPlanner));
+          taskQuery.push(Q.where('is_completed', false));
+          
+          const pendingContextTasks = await database.get('planner_tasks').query(...taskQuery).fetch();
+          overdueCount = pendingContextTasks.filter((t: any) => t.scheduledDate < todayStr).length;
+          pendingTheory = pendingContextTasks.filter((t: any) => t.taskType === 'theory').length;
+          pendingReview = pendingContextTasks.filter((t: any) => t.taskType === 'review').length;
+
+          if (trackIdForPlanner) {
+            const plans = await database.get('study_plans').query(Q.where('track_id', trackIdForPlanner), Q.where('is_active', true)).fetch();
+            if (plans.length > 0) {
+               const endDateStr = (plans[0] as any).endDate;
+               if (endDateStr) {
+                 const endD = new Date(endDateStr);
+                 const todayD = new Date(todayStr);
+                 const diffTime = Math.abs(endD.getTime() - todayD.getTime());
+                 const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
+                 daysLeft = endD >= todayD ? `${diffDays} dias restantes até o fim do plano` : `ATRASADO em ${diffDays} dias do prazo estipulado`;
+               }
+            }
+          }
+        }
+
+        promptData = `
+          ESCOPO: ESPECÍFICO (Análise da pasta/trilha "${ctx.name}").
+          
+          DADOS DE DESEMPENHO (ACERTOS E ERROS):
+          - Volume de Matéria: ${itemsTotal} itens cadastrados (Questões/Flashcards/Notas).
+          - Questões Resolvidas: ${qAttempts} vezes, com taxa de acerto de ${qAccuracy}%.
+          - Flashcards: Revisados ${fcReps} vezes. O aluno esqueceu e errou (Lapses) ${fcLapses} vezes.
+          
+          DADOS DE COMPORTAMENTO E CRONOGRAMA:
+          - Tarefas Atrasadas (Backlog) nesta matéria/trilha: ${overdueCount} tarefas pendentes no passado.
+          - Perfil do Acúmulo Atual: ${pendingTheory} tarefas de Estudo Teórico pendentes vs ${pendingReview} tarefas de Revisão pendentes.
+          - Prazo Final do Plano (Deadlines): ${daysLeft}.
+        `;
+      }
+
+      // 3. Montagem do Prompt "Coach de Alta Performance"
+      const secretPrompt = `Atue como um mentor e estrategista de alta performance focado em resultados (estilo treinador de concursos).
+      Cruze os dados de desempenho (notas/acertos) com o comportamento (tarefas/atrasos) que extraí do banco de dados do sistema do aluno:
+      ---
+      ${promptData}
+      ---
+      Regras absolutas para a sua resposta:
+      1. Escreva uma análise cirúrgica, encorajadora, mas técnica e baseada exclusivamente nestes números reais.
+      2. Faça o diagnóstico revelando se o problema atual dele é de BASE DE CONHECIMENTO (baixa taxa de acerto) ou de DISCIPLINA/MÉTODO (muitas tarefas acumuladas, revisões deixadas para trás, prazos apertados).
+      3. Formate o texto visualmente bonito para um chat, usando emojis sutis, bullet points, negritos nos números importantes e parágrafos curtos.
+      4. Termine a resposta EXATAMENTE com um "Plano de Ação Tático": o que ele deve fazer amanhã para corrigir a rota?`;
+
+      const response = await fetch('/api/nob', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ role: 'user', text: secretPrompt }], contextName: ctx.name, provider: selectedProvider })
+      });
+
+      const data = await response.json();
+      if (!data.success) throw new Error(data.error);
+
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: data.text }]);
+
+    } catch (error: any) {
+      console.error(error);
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Análise Abortada:** ${error.message}` }]);
+    } finally { setIsTyping(false); }
+  };
+
+  // Componente Reutilizável: O Navegador de Pastas do Contexto
+  const ContextNavigator = () => (
+    <div className="flex flex-col h-full w-full">
+      <div className={`flex p-1 rounded-xl border mb-3 shrink-0 transition-colors ${isLight ? 'bg-fundo border-borda' : 'bg-fundo border-borda'}`}>
+         <button onClick={() => { setDestMode('tracks'); setDestPath([]); setActiveContext({id: 'livre', name: 'Modo Livre', type: 'livre'}) }} className={`flex-1 flex justify-center items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all ${destMode === 'tracks' && activeContext.type !== 'livre' ? (isLight ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-sm') : 'text-opaco hover:text-texto'}`}>
+           <Crown size={14} /> Trilhas
+         </button>
+         <button onClick={() => { setDestMode('notebooks'); setDestPath([]); setActiveContext({id: 'livre', name: 'Modo Livre', type: 'livre'}) }} className={`flex-1 flex justify-center items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-all ${destMode === 'notebooks' && activeContext.type !== 'livre' ? (isLight ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-500 text-white shadow-sm') : 'text-opaco hover:text-texto'}`}>
+           <BookOpen size={14} /> Cadernos
+         </button>
+      </div>
+
+      {/* CAMINHO DAS PASTAS: Carrossel no mobile (sem barra) e Slim Scrollbar elegante no desktop */}
+      <div className="flex gap-2 bg-fundo border border-borda p-3 rounded-xl overflow-x-auto mb-3 items-center shrink-0 scrollbar-path-responsive whitespace-nowrap transition-colors">
+         <button onClick={() => { setDestPath([]); setActiveContext({id: 'livre', name: 'Modo Livre', type: 'livre'}); }} className={`p-1 rounded transition text-opaco cursor-pointer shrink-0 ${isLight ? 'hover:bg-sky-100 hover:text-sky-600' : 'hover:bg-white/10 hover:text-[#00a8e1]'}`}>
+           {destMode === 'tracks' ? <Crown size={16}/> : <BookOpen size={16}/>}
+         </button>
+         {destPath.map((p, i) => (
+            <React.Fragment key={p.id}>
+              <ChevronRight size={16} className="text-opaco shrink-0 transition-colors" />
+              <button onClick={() => { setDestPath(destPath.slice(0, i+1)); setActiveContext(p); }} className={`whitespace-nowrap text-xs font-bold transition cursor-pointer shrink-0 ${activeContext.id === p.id ? (isLight ? 'text-sky-600' : 'text-[#00a8e1]') : 'text-texto hover:opacity-70'}`}>
+                {p.name}
+              </button>
+            </React.Fragment>
+         ))}
+      </div>
+
+      <div className="flex-1 overflow-y-auto bg-fundo rounded-xl border border-borda p-2 hide-scrollbar md:custom-scrollbar relative transition-colors shadow-inner min-h-[200px]">
+         {destLoading ? (
+           <div className="absolute inset-0 flex items-center justify-center"><Loader2 className={`animate-spin ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} size={24} /></div>
+         ) : (
+            destFolders.length === 0 ? <p className="text-center mt-8 text-opaco text-xs px-4">Sem subpastas. O contexto alvo atual é <strong>{activeContext.name}</strong>.</p> :
+            destFolders.map(f => (
+               <button key={f.id} onClick={() => handleSelectFolder(f)} className={`w-full text-left p-3 rounded-lg flex items-center justify-between group transition-colors cursor-pointer border-b border-borda last:border-0 ${activeContext.id === f.id ? (isLight ? 'bg-sky-50 text-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1]') : (isLight ? 'hover:bg-sky-50' : 'hover:bg-white/5')}`}>
+                  <div className="flex items-center gap-3 truncate">
+                    {f.type === 'track' ? <Crown size={16} className={isLight ? 'text-sky-600' : 'text-[#00a8e1] shrink-0'}/> : f.type === 'notebook' ? <BookOpen size={16} className={isLight ? 'text-purple-500' : 'text-purple-400 shrink-0'}/> : f.type === 'discipline' ? <Folder size={16} className={isLight ? 'text-sky-500' : 'text-[#00a8e1]/80 shrink-0'}/> : <FolderOpen size={16} className="text-opaco shrink-0"/>}
+                    <span className="font-bold text-xs truncate">{f.name}</span>
+                  </div>
+                  <ChevronRight size={16} className="text-opaco opacity-50 shrink-0" />
+               </button>
+            ))
+         )}
+      </div>
+
+      <button onClick={confirmContextSelection} className={`w-full mt-3 py-3 rounded-xl text-xs font-bold text-white transition-all cursor-pointer shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}>
+        Confirmar Alvo: {activeContext.name}
+      </button>
+    </div>
+  );
+
+  // =========================================================================
+  // ESTÚDIO DE PROMPTS INTEGRADO
+  // =========================================================================
+  const handleExecutePromptBuilder = () => {
+    if (!pbAssunto.trim()) {
+       setMessages(prev => [...prev, { id: Date.now().toString()+'-warn', role: 'nob', text: `⚠️ Por favor, digite o **Tema / Assunto** no Estúdio de Prompts.` }]);
+       setIsPromptBuilderOpen(false); setIsActionMenuOpen(false); return;
+    }
+
+    // Monta a ordem hiper-específica baseada nos filtros
+    let ordemAvancada = `${pbAssunto}.`;
+    
+    if (pbOrigem === 'extrair_pdf') {
+       ordemAvancada += ` Extraia as questões do material/PDF fornecido na base de dados do usuário.`;
+    } else if (pbOrigem === 'gerar_pdf') {
+       ordemAvancada += ` Baseie-se exclusivamente no material/PDF fornecido.`;
+    }
+
+    if (pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf') {
+       if (!pbIneditas) ordemAvancada += ` Quero questões EXCLUSIVAMENTE de provas anteriores, dos anos de ${pbAnos}.`;
+       else ordemAvancada += ` Quero questões 100% INÉDITAS criadas por você.`;
+    }
+
+    if (pbBanca) ordemAvancada += ` Foque no estilo, vocabulário e pegadinhas da banca ${pbBanca}.`;
+    if (pbDificuldade !== 'Qualquer' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf') ordemAvancada += ` Nível de dificuldade exigido: ${pbDificuldade}.`;
+    if (pbFoco === 'Lei Seca') ordemAvancada += ` Foque na Letra da Lei (prazos, exceções e literais).`;
+    if (pbFoco === 'Jurisprudência') ordemAvancada += ` Foque na jurisprudência predominante (Súmulas do STF/STJ).`;
+    if (pbFoco === 'Casos Práticos') ordemAvancada += ` Crie as questões utilizando Casos Práticos (Situações Hipotéticas).`;
+
+    setIsPromptBuilderOpen(false); setIsActionMenuOpen(false);
+
+    // Roteia diretamente para a fábrica correspondente!
+    switch(pbTipo) {
+      case 'certo_errado': handleGenerateTrueFalse(ordemAvancada, pbQuantidade); break;
+      case 'multipla_escolha': handleGenerateMultipleChoice(ordemAvancada, pbQuantidade); break;
+      case 'flashcard': handleGenerateFlashcards(ordemAvancada, pbQuantidade); break;
+      case 'mapa_mental': handleGenerateMindMap(ordemAvancada); break;
+      case 'nota_estudo': handleGenerateNote(ordemAvancada); break;
+    }
+  };
+
+  // MUDAMOS PARA UMA FUNÇÃO NORMAL PARA NÃO PERDER O FOCO AO DIGITAR!
+  const renderPromptBuilderContent = () => (
+    <div className="flex flex-col gap-4">
+      
+      {/* 1. Base da Inteligência */}
+      <div className="flex flex-col gap-1">
+        <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Base da Inteligência</label>
+        <select value={pbOrigem} onChange={(e) => setPbOrigem(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+          <option value="tema_livre">Modo Livre (qualquer referência)</option>
+          <option value="extrair_pdf">Extrair de PDF</option>
+          <option value="gerar_pdf">Usar PDF como Base</option>
+        </select>
+      </div>
+
+      {/* 2. Formato e Assunto */}
+      <div className="flex flex-col gap-3">
+         <div className="flex flex-col gap-1">
+           <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Formato</label>
+           <select value={pbTipo} onChange={(e) => setPbTipo(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+             <option value="certo_errado">Certo ou Errado</option>
+             <option value="multipla_escolha">Múltipla Escolha</option>
+             <option value="flashcard">Flashcards</option>
+             <option value="mapa_mental">Mapa Mental</option>
+             <option value="nota_estudo">Nota de Estudo</option>
+           </select>
+         </div>
+         <div className="flex flex-col gap-1">
+           <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Tema / Assunto</label>
+           <input type="text" value={pbAssunto} onChange={(e) => setPbAssunto(e.target.value)} placeholder="Ex: Atos Administrativos" className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+         </div>
+      </div>
+
+      {/* 3. Origem das Questões (Inéditas/Anteriores) */}
+      {(pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf') && (
+        <div className="flex flex-col gap-2 p-3 rounded-xl border border-borda bg-superficie">
+          <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Origem das Questões</label>
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 text-xs cursor-pointer text-opaco hover:text-texto transition">
+              <input type="radio" checked={pbIneditas} onChange={() => setPbIneditas(true)} className={isLight ? 'accent-purple-600' : 'accent-purple-500'} /> Inéditas
+            </label>
+            <label className="flex items-center gap-2 text-xs cursor-pointer text-opaco hover:text-texto transition">
+              <input type="radio" checked={!pbIneditas} onChange={() => setPbIneditas(false)} className={isLight ? 'accent-purple-600' : 'accent-purple-500'} /> Provas Anteriores
+            </label>
+          </div>
+          {!pbIneditas && (
+            <input type="text" value={pbAnos} onChange={(e) => setPbAnos(e.target.value)} placeholder="Ex: 2022 a 2024" className={`w-full bg-fundo border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none mt-1 ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+          )}
+        </div>
+      )}
+
+      {/* 4. Quantidade e Nível */}
+      {(pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo') && (
+         <div className="flex gap-3">
+           <div className="flex flex-col gap-1 flex-1">
+             <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Qtd</label>
+             <input type="number" min="1" max="100" value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none text-center ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+           </div>
+           {pbOrigem !== 'extrair_pdf' && (
+             <div className="flex flex-col gap-1 flex-1">
+               <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Nível</label>
+               <select value={pbDificuldade} onChange={(e) => setPbDificuldade(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                 <option value="Qualquer">Qualquer</option>
+                 <option value="Fácil">Fácil</option>
+                 <option value="Média">Média</option>
+                 <option value="Alta">Alta / Avançada</option>
+               </select>
+             </div>
+           )}
+         </div>
+      )}
+
+      {/* 5. Foco Teórico e Banca */}
+      {(pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf') && (
+         <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1">
+               <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Foco Teórico</label>
+               <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                 <option value="Geral">Misto (Lei, Dout. e Juris.)</option>
+                 <option value="Lei Seca">Lei Seca (Letra da Lei)</option>
+                 <option value="Jurisprudência">Jurisprudência (Súmulas)</option>
+                 <option value="Casos Práticos">Casos Práticos</option>
+               </select>
+            </div>
+            <div className="flex flex-col gap-1">
+               <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Banca (Opcional)</label>
+               <input type="text" value={pbBanca} onChange={(e) => setPbBanca(e.target.value)} placeholder="Ex: Cebraspe, FGV" className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+            </div>
+         </div>
+      )}
+
+      <button onClick={handleExecutePromptBuilder} className={`w-full mt-2 py-3 rounded-xl text-xs font-bold text-white transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer ${isLight ? 'bg-purple-600 hover:bg-purple-700' : 'bg-purple-500 hover:bg-purple-400'}`}>
+         <Wand2 size={16}/> Gerar com NOB
+      </button>
+    </div>
+  );
+
+  // =========================================================================
+  // ESTRUTURADOR DE EDITAL INTEGRADO (TRACK PLANNER)
+  // =========================================================================
+  const handleGenerateTrackFromBuilder = async () => {
+    if (!tbConcurso.trim()) {
+      setMessages(prev => [...prev, { id: Date.now().toString()+'-warn', role: 'nob', text: `⚠️ Digite o Concurso/Banca para iniciar.` }]);
+      return;
+    }
+
+    setIsTrackBuilderOpen(false); setIsActionMenuOpen(false); setInputText(''); setIsTyping(true);
+
+    const msgs: Message[] = [];
+    msgs.push({ id: Date.now().toString()+'-start', role: 'nob', text: `🏗️ **Construindo Edital:** Mapeando a trilha para **${tbConcurso}** ${tbCargo ? `(${tbCargo})` : ''}...` });
+    setMessages(prev => [...prev, ...msgs]);
+
+    try {
+      let secretPrompt = `Atue como Especialista em Concursos. Crie a árvore completa de disciplinas e assuntos do conteúdo programático para o concurso: ${tbConcurso}`;
+      if (tbCargo) secretPrompt += ` (Cargo: ${tbCargo}). `;
+      if (tbModo === 'anexo') secretPrompt += ` Baseie-se no edital que o usuário forneceu no chat. `;
+      else secretPrompt += ` Busque em sua base de conhecimento o edital oficial mais recente. `;
+      if (tbFoco === 'especifico') secretPrompt += ` Gere a estrutura APENAS para as disciplinas: ${tbDisciplinasEspecificas}. `;
+
+      secretPrompt += `\nRetorne EXCLUSIVAMENTE um JSON estrito neste formato:
+      \`\`\`json
+      {
+        "tipo_importacao": "edital_trilha",
+        "nome_trilha": "Nome Sugerido para a Trilha",
+        "disciplinas": [
+          {
+            "nome": "Nome da Disciplina",
+            "assuntos": ["Assunto 1", "Assunto 2", "Assunto 3"]
+          }
+        ]
+      }
+      \`\`\``;
+
+      const response = await fetch('/api/nob', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', text: secretPrompt }], contextName: activeContext.name, provider: selectedProvider }) });
+      const data = await response.json();
+      if (!data.success) throw new Error(data.error);
+
+      let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      let objetoJson = JSON.parse(jsonText);
+
+      if (objetoJson.tipo_importacao !== 'edital_trilha' || !objetoJson.disciplinas) throw new Error("Formato JSON inválido para o Edital.");
+
+      const trackName = objetoJson.nome_trilha || `${tbConcurso} - ${tbCargo}`;
+      let trackId = '';
+
+      // Injeta a Trilha inteira localmente (Com blindagem contra duplicatas)
+      await database.write(async () => {
+        const newTrack = await database.get('tracks').create((t: any) => { t.name = trackName; });
+        trackId = newTrack.id;
+
+        const seenDisciplines = new Set();
+
+        for (const disc of objetoJson.disciplinas) {
+          const discName = disc.nome?.trim();
+          // Ignora disciplinas repetidas ou vazias alucinadas pela IA
+          if (!discName || seenDisciplines.has(discName.toLowerCase())) continue;
+          seenDisciplines.add(discName.toLowerCase());
+
+          const newDisc = await database.get('disciplines').create((d: any) => { 
+            d.name = discName; 
+            d.trackId = trackId; 
+            d.metadata = JSON.stringify({ created_at: new Date().toISOString() }); 
+          });
+          
+          if (disc.assuntos && Array.isArray(disc.assuntos)) {
+            const seenTopics = new Set();
+            for (const top of disc.assuntos) {
+              const topName = top?.trim();
+              // Ignora assuntos repetidos ou vazios na mesma disciplina
+              if (!topName || seenTopics.has(topName.toLowerCase())) continue;
+              seenTopics.add(topName.toLowerCase());
+
+              await database.get('topics').create((t: any) => { 
+                t.name = topName; 
+                t.disciplineId = newDisc.id; 
+                t.parentId = null; 
+                t.metadata = JSON.stringify({ created_at: new Date().toISOString() }); 
+              });
+            }
+          }
+        }
+      });
+
+      setMessages(prev => [...prev, { id: Date.now().toString()+'-ok', role: 'nob', text: `✅ **Edital Construído!** A trilha estruturada **${trackName}** foi montada no seu sistema com ${objetoJson.disciplinas.length} disciplinas.` }]);
+    } catch (error: any) {
+      setMessages(prev => [...prev, { id: Date.now().toString()+'-err', role: 'nob', text: `⚠️ **Falha na Produção:** Erro ao estruturar o edital. Detalhe: ${error.message}` }]);
+    } finally { setIsTyping(false); }
+  };
+
+  const renderTrackBuilderContent = () => (
+    <div className="flex flex-col gap-4">
+      {/* 1. Concurso e Cargo */}
+      <div className="flex flex-col gap-3">
+         <div className="flex flex-col gap-1">
+           <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Concurso / Banca</label>
+           <input type="text" value={tbConcurso} onChange={(e) => setTbConcurso(e.target.value)} placeholder="Ex: Polícia Federal" className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+         </div>
+         <div className="flex flex-col gap-1">
+           <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Cargo Desejado</label>
+           <input type="text" value={tbCargo} onChange={(e) => setTbCargo(e.target.value)} placeholder="Ex: Agente" className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+         </div>
+      </div>
+
+      {/* 2. Origem do Edital */}
+      <div className="flex flex-col gap-1">
+        <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Base da Inteligência</label>
+        <select value={tbModo} onChange={(e) => setTbModo(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+          <option value="ia">A IA deve buscar o edital sozinha</option>
+          <option value="anexo">Vou informar o edital no chat</option>
+        </select>
+      </div>
+
+      {/* 3. Foco de Disciplinas */}
+      <div className="flex flex-col gap-2 p-3 rounded-xl border border-borda bg-superficie">
+        <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Disciplinas (Foco)</label>
+        <select value={tbFoco} onChange={(e) => setTbFoco(e.target.value)} className={`w-full bg-fundo border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+          <option value="completo">Mapear Edital Completo</option>
+          <option value="especifico">Mapear Disciplinas Específicas</option>
+        </select>
+        {tbFoco === 'especifico' && (
+          <input type="text" value={tbDisciplinasEspecificas} onChange={(e) => setTbDisciplinasEspecificas(e.target.value)} placeholder="Ex: Informática, RLM..." className={`w-full bg-fundo border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none mt-1 ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+        )}
+      </div>
+
+      <button onClick={handleGenerateTrackFromBuilder} className={`w-full mt-2 py-3 rounded-xl text-xs font-bold text-white transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}>
+         <Crown size={16}/> Montar Trilha com NOB
+      </button>
+    </div>
+  );
+
+  const ActionButtons = () => (
+    <div className="flex flex-col gap-2">
+      
+      {/* SELETOR DO MOTOR DE INTELIGÊNCIA */}
+      <span className="text-[10px] font-bold text-opaco uppercase tracking-widest px-2 mb-1 block">Motor Lógico (IA)</span>
+      <div className={`flex p-1 rounded-xl border mb-3 transition-colors ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+         <select 
+           value={selectedProvider} 
+           onChange={(e) => setSelectedProvider(e.target.value as any)}
+           className={`w-full bg-transparent text-xs font-bold p-2 focus:outline-none cursor-pointer text-texto`}
+         >
+           <option value="gemini" className="bg-superficie text-texto">Gemini Flash (Google)</option>
+           <option value="openai" className="bg-superficie text-texto">ChatGPT (OpenAI)</option>
+           <option value="groq" className="bg-superficie text-texto">DeepSeek / Llama (Groq)</option>
+         </select>
+      </div>
+      <div className="h-px bg-borda my-1 mx-2" />
+
+      <span className="text-[10px] font-bold text-opaco uppercase tracking-widest px-2 mb-1 mt-2 block">Fábrica de Conteúdo</span>
+      <button onClick={() => setIsPromptBuilderOpen(true)} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+        <Wand2 className={isLight ? 'text-purple-600' : 'text-purple-500'} size={18} /> Estúdio de Prompts (Avançado)
+      </button>
+      <button onClick={() => setIsTrackBuilderOpen(true)} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+        <Crown className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={18} /> Edital Premium (Trilhas)
+      </button>
+      <button onClick={handleGenerateMultipleChoice} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+        <Target className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={18} /> Gerar Múltipla Escolha
+      </button>
+      <button onClick={handleGenerateTrueFalse} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+        <CheckSquare className={isLight ? 'text-purple-600' : 'text-purple-400'} size={18} /> Gerar Certo ou Errado
+      </button>
+      <button onClick={handleGenerateFlashcards} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+        <Zap className={isLight ? 'text-orange-600' : 'text-orange-500'} size={18} /> Criar Flashcards
+      </button>
+      <button onClick={handleGenerateMindMap} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+        <Network className={isLight ? 'text-amber-600' : 'text-yellow-500'} size={18} /> Estruturar Mapa Mental
+      </button>
+      <button onClick={handleGenerateNote} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+        <BookOpen className={isLight ? 'text-emerald-600' : 'text-emerald-500'} size={18} /> Resumir em Nota
+      </button>
+      
+      <div className="h-px bg-borda my-2 mx-2" />
+      
+      <span className="text-[10px] font-bold text-opaco uppercase tracking-widest px-2 mb-1 block">Analista de Desempenho</span>
+      <button onClick={() => handleAnalyzePerformance('specific')} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+        <BarChart2 className={isLight ? 'text-purple-600' : 'text-purple-500'} size={18} /> Visão Específica (Contexto)
+      </button>
+      <button onClick={() => handleAnalyzePerformance('global')} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
+        <BrainCircuit className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={18} /> Visão Global (Todo o Sistema)
+      </button>
+    </div>
+  );
+
+  return (
+    <div className={`flex fixed inset-0 min-h-[100dvh] w-screen overflow-hidden font-sans transition-colors duration-300 ${isLight ? 'bg-fundo text-texto' : 'bg-fundo text-texto'}`}>
+      
+      {/* SIDEBAR - DESKTOP ONLY */}
+      <aside className={`hidden md:flex flex-col w-[320px] border-r transition-colors z-20 ${isLight ? 'bg-superficie border-borda' : 'bg-superficie border-borda'}`}>
+        <div className="p-6 border-b border-borda flex items-center gap-4">
+          <button onClick={handleSafeClose} className="p-2 rounded-xl bg-hover text-opaco hover:text-texto transition-colors cursor-pointer">
+            <ArrowLeft size={20} />
+          </button>
+          <div>
+            <h2 className="text-xl font-black text-texto leading-tight">Nob</h2>
+            <p className="text-[10px] uppercase tracking-widest text-opaco font-bold">Pesquisa Mestre</p>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5 custom-scrollbar flex flex-col gap-6">
+          <div className="relative shrink-0">
+            <span className="text-[10px] font-bold text-opaco uppercase tracking-widest block mb-2 px-1">Foco e Contexto Alvo</span>
+            <button onClick={() => setIsDesktopContextOpen(!isDesktopContextOpen)} className={`w-full flex items-center justify-between p-3.5 rounded-xl border text-sm font-bold transition-colors cursor-pointer shadow-sm ${isDesktopContextOpen ? (isLight ? 'bg-sky-50 border-sky-500 text-sky-700' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-texto') : 'bg-fundo border-borda text-texto hover:border-opaco'}`}>
+              <span className="flex items-center gap-2 truncate">
+                {activeContext.type === 'livre' ? <BrainCircuit size={16} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'}/> : <FolderOpen size={16} className="text-purple-500"/>}
+                <span className="truncate">{activeContext.name}</span>
+              </span>
+              <ChevronDown size={16} className={`text-opaco transition-transform ${isDesktopContextOpen ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
+          
+          {/* MÁGICA: O acordeão que substitui os botões de ação pelo navegador de pastas */}
+          {isDesktopContextOpen ? (
+            <div className="flex flex-col h-[320px] shrink-0 animate-in fade-in slide-in-from-top-2">
+              <ContextNavigator />
+            </div>
+          ) : isPromptBuilderOpen ? (
+             <div className="flex flex-col animate-in fade-in slide-in-from-right-2">
+                <div className="flex items-center gap-2 mb-4 border-b border-borda pb-3">
+                  <button onClick={() => setIsPromptBuilderOpen(false)} className="text-opaco hover:text-texto transition-colors cursor-pointer"><ArrowLeft size={16}/></button>
+                  <span className="text-xs font-bold text-texto uppercase tracking-widest">Conteúdo IA</span>
+                </div>
+                {renderPromptBuilderContent()}
+             </div>
+          ) : isTrackBuilderOpen ? (
+             <div className="flex flex-col animate-in fade-in slide-in-from-right-2">
+                <div className="flex items-center gap-2 mb-4 border-b border-borda pb-3">
+                  <button onClick={() => setIsTrackBuilderOpen(false)} className="text-opaco hover:text-texto transition-colors cursor-pointer"><ArrowLeft size={16}/></button>
+                  <span className="text-xs font-bold text-texto uppercase tracking-widest">Estruturador de Edital</span>
+                </div>
+                {renderTrackBuilderContent()}
+             </div>
+          ) : (
+            <div className="animate-in fade-in">
+               <ActionButtons />
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* MAIN ÁREA - CHAT */}
+      <main className="flex-1 flex flex-col h-[100dvh] relative bg-fundo">
+        
+        {/* HEADER MOBILE */}
+        <header className="md:hidden flex items-center justify-between p-4 border-b border-borda bg-superficie/90 backdrop-blur-xl absolute top-0 left-0 right-0 z-10 shrink-0">
+          <button onClick={handleSafeClose} className="p-2 -ml-2 rounded-full text-opaco hover:text-texto bg-hover transition-colors cursor-pointer">
+            <ArrowLeft size={20} />
+          </button>
+          <button 
+            onClick={() => setIsMobileContextOpen(true)}
+            className={`flex items-center gap-2 px-4 py-1.5 rounded-full border shadow-sm text-xs font-bold transition-colors cursor-pointer max-w-[200px] ${isLight ? 'bg-white border-borda text-texto' : 'bg-fundo border-borda text-texto'}`}
+          >
+            {activeContext.type === 'livre' ? <BrainCircuit size={14} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'}/> : <FolderOpen size={14} className="text-purple-500"/>}
+            <span className="truncate">{activeContext.name}</span>
+            <ChevronDown size={14} className="text-opaco shrink-0" />
+          </button>
+          
+          {/* BOTÃO CLIPE NO MOBILE (LATERAL DIREITA) */}
+          <button 
+            onClick={() => fileInputRef.current?.click()}
+            className="p-2 -mr-2 rounded-full text-opaco hover:text-texto bg-hover transition-colors cursor-pointer"
+            title="Anexar Material de Estudo"
+          >
+            <Paperclip size={20} />
+          </button>
+        </header>
+
+        {/* HISTÓRICO DE MENSAGENS */}
+        <div className="flex-1 overflow-y-auto pt-20 md:pt-6 pb-32 px-4 md:px-10 custom-scrollbar scroll-smooth flex flex-col gap-6">
+          <div className="w-full max-w-[800px] mx-auto flex flex-col gap-6">
+            {messages.map((msg) => (
+              <div key={msg.id} className={`flex w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                {msg.role === 'nob' && (
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mr-3 mt-1 shadow-md ${isLight ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white shadow-[0_0_10px_rgba(0,168,225,0.3)]'}`}>
+                    <BrainCircuit size={16} />
+                  </div>
+                )}
+                
+                <div className={`px-5 py-3.5 rounded-2xl max-w-[85%] md:max-w-[75%] text-sm md:text-base leading-relaxed shadow-sm ${
+                  msg.role === 'user' 
+                    ? (isLight ? 'bg-texto text-white rounded-br-sm' : 'bg-texto text-fundo rounded-br-sm font-medium') 
+                    : (isLight ? 'bg-white border border-borda text-texto rounded-bl-sm' : 'bg-superficie border border-borda text-texto rounded-bl-sm')
+                }`}>
+                  {msg.role === 'nob' ? (
+                    <span dangerouslySetInnerHTML={{ 
+                      __html: msg.text
+                        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                        .replace(/\n/g, '<br/>') 
+                    }} />
+                  ) : (
+                    msg.text
+                  )}
+                </div>
+              </div>
+            ))}
+            
+            {/* INDICADOR DE PROCESSAMENTO DO NOB */}
+            {isTyping && (
+              <div className="flex w-full justify-start animate-in fade-in slide-in-from-bottom-2">
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mr-3 mt-1 shadow-md ${isLight ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white shadow-[0_0_10px_rgba(0,168,225,0.3)]'}`}>
+                  <Loader2 size={16} className="animate-spin" />
+                </div>
+                <div className={`px-5 py-3.5 rounded-2xl max-w-[85%] text-sm font-medium shadow-sm flex items-center gap-2 ${isLight ? 'bg-white border border-borda text-opaco rounded-bl-sm' : 'bg-superficie border border-borda text-opaco rounded-bl-sm'}`}>
+                  Processando dados...
+                </div>
+              </div>
+            )}
+
+            <div ref={messagesEndRef} />
+          </div>
+        </div>
+
+        {/* INPUT AREA */}
+        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-fundo via-fundo to-transparent pt-10 pb-4 px-4 md:px-10 z-10">
+          <div className="w-full max-w-[800px] mx-auto relative">
+            
+            {isActionMenuOpen && (
+              <div className="hidden md:block absolute bottom-full left-0 mb-4 w-72 bg-superficie border border-borda rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,0.15)] p-3 animate-in fade-in slide-in-from-bottom-2 z-50">
+                <ActionButtons />
+              </div>
+            )}
+
+            {/* ÁREA DE EXIBIÇÃO DOS ARQUIVOS ANEXADOS */}
+            {attachments.length > 0 && (
+              <div className="flex gap-2 mb-3 overflow-x-auto hide-scrollbar">
+                {attachments.map((file, idx) => (
+                  <div key={idx} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border shadow-sm animate-in zoom-in-95 ${isLight ? 'bg-white border-borda text-sky-700' : 'bg-superficie border-white/10 text-[#00a8e1]'}`}>
+                    <FileIcon size={14} className="shrink-0"/>
+                    <span className="truncate max-w-[120px] md:max-w-[200px]">{file.name}</span>
+                    <button onClick={() => removeAttachment(idx)} className="text-opaco hover:text-red-500 transition-colors shrink-0 cursor-pointer"><X size={14}/></button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className={`flex items-end gap-2 p-2 rounded-3xl border shadow-lg transition-colors duration-300 ${isLight ? 'bg-white border-borda focus-within:border-sky-500' : 'bg-superficie border-borda focus-within:border-[#00a8e1]'}`}>
+              
+              {/* BOTÃO FERRAMENTAS MÁGICAS (APENAS MOBILE) */}
+              <button 
+                onClick={() => setIsActionMenuOpen(!isActionMenuOpen)}
+                className={`md:hidden p-3 rounded-full shrink-0 transition-colors cursor-pointer ${isActionMenuOpen ? (isLight ? 'bg-sky-100 text-sky-600' : 'bg-[#00a8e1]/20 text-[#00a8e1]') : (isLight ? 'bg-fundo text-opaco hover:text-sky-600 hover:bg-sky-50' : 'bg-fundo text-opaco hover:text-[#00a8e1] hover:bg-[#00a8e1]/10')}`}
+              >
+                <Sparkles size={20} />
+              </button>
+              
+              {/* INPUT DE ARQUIVO INVISÍVEL (Funciona para ambos) */}
+              <input type="file" multiple ref={fileInputRef} className="hidden" onChange={handleFileSelect} accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" />
+              
+              {/* BOTÃO CLIPE DE PAPEL (APENAS DESKTOP) */}
+              <button 
+                onClick={() => fileInputRef.current?.click()}
+                className={`hidden md:flex p-3 rounded-full shrink-0 transition-colors cursor-pointer ${isLight ? 'bg-fundo text-opaco hover:text-sky-600 hover:bg-sky-50' : 'bg-fundo text-opaco hover:text-[#00a8e1] hover:bg-[#00a8e1]/10'}`}
+                title="Anexar Material de Estudo"
+              >
+                <Paperclip size={20} />
+              </button>
+
+              <textarea 
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                  }
+                }}
+                placeholder="Pergunte, anexe PDFs, ou peça para gerar material..."
+                className="flex-1 max-h-[150px] min-h-[44px] bg-transparent border-none text-sm md:text-base text-texto focus:outline-none resize-none py-3 custom-scrollbar"
+                rows={1}
+              />
+              <button 
+                onClick={handleSendMessage}
+                disabled={!inputText.trim() && attachments.length === 0}
+                className={`p-3 rounded-full shrink-0 transition-all cursor-pointer ${(inputText.trim() || attachments.length > 0) ? (isLight ? 'bg-texto text-white shadow-md' : 'bg-texto text-fundo shadow-[0_0_15px_rgba(255,255,255,0.2)]') : 'bg-transparent text-opaco opacity-50 cursor-not-allowed'}`}
+              >
+                <Send size={18} className={(inputText.trim() || attachments.length > 0) ? "translate-x-0.5 translate-y-0.5" : ""} />
+              </button>
+            </div>
+            
+            <p className="text-center text-[10px] md:text-xs text-opaco mt-3 pb-safe">
+              O Nob pode cometer erros. Verifique informações importantes no seu banco de dados.
+            </p>
+          </div>
+        </div>
+
+        {/* GAVETAS MOBILE */}
+        {isMobileContextOpen && (
+          <div className="md:hidden fixed inset-0 z-[99999] flex justify-end flex-col max-md:items-end">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in" onClick={() => setIsMobileContextOpen(false)} />
+            <div className="w-full bg-superficie border-t border-borda shadow-2xl relative z-10 flex flex-col animate-in slide-in-from-bottom duration-300 transition-colors rounded-t-[2rem] h-[80vh]">
+              <div className="w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
+              <div className="p-4 border-b border-borda flex justify-between items-center shrink-0">
+                <h3 className="text-base font-black flex items-center gap-2 text-texto">Foco e Contexto Alvo</h3>
+                <button onClick={() => setIsMobileContextOpen(false)} className="text-opaco bg-hover rounded-full p-2"><X size={18}/></button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-4 custom-scrollbar pb-10 flex flex-col">
+                <button onClick={() => { setActiveContext({id: 'livre', name: 'Modo Livre', type: 'livre'}); setIsMobileContextOpen(false); setDestPath([]); }} className={`mb-4 w-full p-4 rounded-xl border flex items-center gap-3 font-bold text-sm transition-colors ${activeContext.type === 'livre' ? (isLight ? 'bg-sky-50 border-sky-600 text-sky-700' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-texto') : 'bg-fundo border-borda text-opaco'}`}>
+                  <BrainCircuit size={18} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'}/> Modo Livre (Geral)
+                </button>
+                <div className="flex-1 flex flex-col min-h-0">
+                  <ContextNavigator />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {isActionMenuOpen && (
+          <div className="md:hidden fixed inset-0 z-[99999] flex justify-end flex-col max-md:items-end">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in" onClick={() => { setIsActionMenuOpen(false); setIsPromptBuilderOpen(false); setIsTrackBuilderOpen(false); }} />
+            <div className="w-full bg-superficie border-t border-borda shadow-2xl relative z-10 flex flex-col animate-in slide-in-from-bottom duration-300 transition-colors rounded-t-[2rem] max-h-[85vh]">
+              <div className="w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
+              <div className="p-4 border-b border-borda flex justify-between items-center shrink-0">
+                <h3 className="text-base font-black flex items-center gap-2 text-texto">
+                  {isPromptBuilderOpen ? (
+                     <><button onClick={() => setIsPromptBuilderOpen(false)} className="mr-2 text-opaco"><ArrowLeft size={18}/></button> <Wand2 className={isLight ? 'text-purple-600' : 'text-purple-500'} size={20}/> Conteúdo IA</>
+                  ) : isTrackBuilderOpen ? (
+                     <><button onClick={() => setIsTrackBuilderOpen(false)} className="mr-2 text-opaco"><ArrowLeft size={18}/></button> <Crown className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={20}/> Edital Premium</>
+                  ) : (
+                     <><Sparkles className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={20}/> Ferramentas Mágicas</>
+                  )}
+                </h3>
+                <button onClick={() => { setIsActionMenuOpen(false); setIsPromptBuilderOpen(false); setIsTrackBuilderOpen(false); }} className="text-opaco bg-hover rounded-full p-2"><X size={18}/></button>
+              </div>
+              <div className="overflow-y-auto p-4 custom-scrollbar pb-10">
+                {isPromptBuilderOpen ? renderPromptBuilderContent() : isTrackBuilderOpen ? renderTrackBuilderContent() : <ActionButtons/>}
+              </div>
+            </div>
+          </div>
+        )}
+
+      </main>
+    </div>
+  );
+}

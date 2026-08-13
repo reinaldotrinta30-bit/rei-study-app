@@ -1,0 +1,17 @@
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  output: 'export',
+  images: { 
+    unoptimized: true 
+  },
+  trailingSlash: true,
+  allowedDevOrigins: [
+    'subarctic-sudoku-cattail.ngrok-free.dev',
+    '192.168.100.8',
+    '10.0.2.2',
+    '10.0.2.2:3000'
+  ], 
+};
+
+export default nextConfig;

@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/* =======================================================
+   1. PACOTES DE CORES (VARIÁVEIS)
+======================================================= */
+/* TEMA DARK (Seu design original) */
+:root, [data-theme="dark"] {
+  --color-fundo: #0f171e;
+  --color-superficie: #19222c;
+  --color-texto: #ffffff;
+  --color-opaco: #8197a4;
+  --color-borda: rgba(255, 255, 255, 0.05);
+  --color-borda-forte: rgba(255, 255, 255, 0.1);
+  --color-hover: rgba(255, 255, 255, 0.05);
+}
+
+/* TEMA CLARO PREMIUM (Estilo Titanium/Zinco - Mais fechado e elegante) */
+[data-theme="light"] {
+  --color-fundo: #e4e4e7;       /* Fundo principal: Cinza Prata/Titânio fosco */
+  --color-superficie: #f4f4f5;  /* Cartões: Cinza Gelo (matamos o branco puro aqui) */
+  --color-texto: #27272a;       /* Grafite profundo, quase preto, muito confortável para leitura */
+  --color-opaco: #52525b;       /* Chumbo médio para subtítulos e ícones inativos */
+  --color-borda: rgba(39, 39, 42, 0.12); /* Bordas elegantes puxadas para o tom grafite */
+  --color-borda-forte: rgba(39, 39, 42, 0.25);
+  --color-hover: rgba(39, 39, 42, 0.05); /* Efeito de clique sutil */
+}
+
+/* =======================================================
+   2. REGISTRANDO NO TAILWIND V4
+======================================================= */
+@theme inline {
+  --color-fundo: var(--color-fundo);
+  --color-superficie: var(--color-superficie);
+  --color-texto: var(--color-texto);
+  --color-opaco: var(--color-opaco);
+  --color-borda: var(--color-borda);
+  --color-borda-forte: var(--color-borda-forte);
+  --color-hover: var(--color-hover);
+}
+
+/* =======================================================
+   3. ESTILOS BASE DO SISTEMA
+======================================================= */
+body {
+  background-color: var(--color-fundo);
+  color: var(--color-texto);
+  font-family: Arial, Helvetica, sans-serif;
+  transition: background-color 0.4s ease, color 0.4s ease; /* Transição global suave ao trocar de tema */
+}
+
+/* =======================================================
+   4. ESTILOS DE SCROLLBAR GLOBAL
+======================================================= */
+.custom-scrollbar::-webkit-scrollbar { width: 8px; height: 8px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: var(--color-superficie); border-radius: 4px; }
+.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #00a8e1; }
+
+/* 
+   Nova Classe Responsiva: 
+   Oculta no Mobile, exibe barra slim no Desktop (>= 768px) 
+*/
+.scrollbar-path-responsive {
+  scrollbar-width: none; /* Firefox (Mobile) */
+  -ms-overflow-style: none; /* IE/Edge (Mobile) */
+}
+.scrollbar-path-responsive::-webkit-scrollbar { 
+  display: none; /* Chrome/Safari (Mobile) */
+}
+
+@media (min-width: 768px) {
+  .scrollbar-path-responsive {
+    scrollbar-width: thin; /* Firefox (Desktop) */
+    scrollbar-color: var(--color-opaco) transparent; 
+  }
+  .scrollbar-path-responsive::-webkit-scrollbar { 
+    height: 6px; 
+    display: block !important; /* Força renderização no Chrome/Safari */
+  }
+  .scrollbar-path-responsive::-webkit-scrollbar-track { 
+    background: rgba(0, 0, 0, 0.05); 
+    border-radius: 3px;
+  }
+  .scrollbar-path-responsive::-webkit-scrollbar-thumb { 
+    background: var(--color-opaco); 
+    border-radius: 3px; 
+  }
+  .scrollbar-path-responsive::-webkit-scrollbar-thumb:hover { 
+    background: #00a8e1; 
+  }
+}
+
+/* ========================================================= */
+/* VAPORIZA A MARCA D'ÁGUA DO REACT FLOW EM TODO O SISTEMA   */
+/* ========================================================= */
+.react-flow__attribution {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

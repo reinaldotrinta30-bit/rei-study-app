@@ -1,0 +1,488 @@
+'use client';
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { X, Target, Zap, Settings2, Play, CheckSquare, ChevronRight, Loader2, Shuffle, FolderTree, Search, BookOpen, Network } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { Q } from '@nozbe/watermelondb';
+import { database } from '../database';
+
+interface FilterPanelProps {
+  isOpen: boolean;
+  onClose: () => void;
+  module: 'questions' | 'flashcards' | 'mindmap' | 'notes';
+  activeTrack: string | null;
+  onStart: (module: string, folderType: string, folderId: string, itemIds?: string[]) => void;
+}
+
+export default function FilterPanel({ isOpen, onClose, module, activeTrack, onStart }: FilterPanelProps) {
+  // LEITURA DO TEMA
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+
+  const [isLoading, setIsLoading] = useState(false);
+  
+  // Estrutura de Árvore e Mapeamento de Arquivos
+  const [tree, setTree] = useState<any[]>([]);
+  const [poolMap, setPoolMap] = useState<Record<string, string[]>>({});
+  
+  // Estados de Interface e Seleção
+  const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({});
+  const [checkedNodes, setCheckedNodes] = useState<Record<string, boolean>>({});
+  const [searchQuery, setSearchQuery] = useState(''); 
+  
+  // Modos de Distribuição
+  const [distMode, setDistMode] = useState<'auto' | 'manual'>('auto');
+  const [totalLimit, setTotalLimit] = useState<string>(''); 
+  const [manualQuantities, setManualQuantities] = useState<Record<string, string>>({}); 
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+      if (savedTheme) setTheme(savedTheme);
+    }
+  }, [isOpen]);
+
+  // MÁGICA: INTERCEPTA O BOTÃO VOLTAR E PROTEGE O DASHBOARD
+  useEffect(() => {
+    if (!isOpen) return;
+
+    // 1. Aciona a Trava Global: O Dashboard não vai fechar o app!
+    document.body.classList.add('global-modal-open');
+
+    // 2. Interceptador exclusivo do Capacitor para fechar o Modal
+    let nativeListener: any = null;
+    const setupNativeBack = async () => {
+      try {
+        const { App } = await import('@capacitor/app');
+        nativeListener = await App.addListener('backButton', () => {
+          onClose(); // Fecha via estado limpo!
+        });
+      } catch (err) { }
+    };
+    setupNativeBack();
+
+    // 3. Suporte ao teclado (ESC) para quando testar no PC
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      // Limpa a trava quando o modal fechar
+      document.body.classList.remove('global-modal-open');
+      window.removeEventListener('keydown', handleKeyDown);
+      if (nativeListener) nativeListener.remove();
+    };
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    // === CIRURGIA 1: Varredura de Pastas e Contagem (Offline) ===
+    async function loadFilterData() {
+      setIsLoading(true);
+      try {
+        let qConditions: any[] = [];
+        if (module === 'flashcards') qConditions.push(Q.where('type', 'flashcard'));
+        else if (module === 'questions') qConditions.push(Q.where('type', Q.oneOf(['multiple_choice', 'true_false'])));
+        else if (module === 'mindmap') qConditions.push(Q.where('type', 'mindmap'));
+        else if (module === 'notes') qConditions.push(Q.where('type', 'note'));
+
+        const [itemsData, tracksData, discData, topData] = await Promise.all([
+          database.get('questions').query(...qConditions).fetch(),
+          database.get('tracks').query(Q.sortBy('name', Q.asc)).fetch(),
+          database.get('disciplines').query(Q.sortBy('name', Q.asc)).fetch(),
+          database.get('topics').query(Q.sortBy('name', Q.asc)).fetch()
+        ]);
+
+        // Molda os dados locais para o mesmo formato que a Árvore já conhece
+        const itemsRes = { data: itemsData.map((q: any) => ({ id: q.id, discipline_id: q.disciplineId, topic_id: q.topicId })) };
+        const tracksRes = { data: tracksData.map((t: any) => ({ id: t.id, name: t.name })) };
+        const discRes = { data: discData.map((d: any) => ({ id: d.id, name: d.name, track_id: d.trackId })) };
+        const topRes = { data: topData.map((t: any) => ({ id: t.id, name: t.name, discipline_id: t.disciplineId })) };
+
+        const tMap = new Map();
+        const dMap = new Map();
+        const topMap = new Map();
+
+        // 1. Inicializa Mapas
+        tMap.set('geral', { id: 'geral', name: 'Sem Trilha Específica', type: 'track', children: [], totalItems: 0 });
+        tracksRes.data?.forEach(t => tMap.set(t.id, { ...t, type: 'track', children: [], totalItems: 0 }));
+        discRes.data?.forEach(d => dMap.set(d.id, { ...d, type: 'discipline', items: [], children: [], totalItems: 0 }));
+        topRes.data?.forEach(t => topMap.set(t.id, { ...t, type: 'topic', items: [], children: [], totalItems: 0 }));
+
+        // 2. Atribui itens (Questões/Flashcards)
+        itemsRes.data?.forEach(item => {
+          if (item.topic_id && topMap.has(item.topic_id)) {
+            topMap.get(item.topic_id).items.push(item.id);
+          } else if (item.discipline_id && dMap.has(item.discipline_id)) {
+            dMap.get(item.discipline_id).items.push(item.id);
+          }
+        });
+
+        const tempPoolMap: Record<string, string[]> = {};
+
+        // 3. Monta Assuntos (Tópicos) nas Disciplinas
+        topMap.forEach(top => {
+          if (top.items.length > 0) {
+            top.totalItems = top.items.length;
+            tempPoolMap[top.id] = [...top.items];
+            const d = dMap.get(top.discipline_id);
+            if (d) d.children.push(top);
+          }
+        });
+
+        // 4. Monta Disciplinas nas Trilhas
+        dMap.forEach(d => {
+          if (d.items.length > 0) {
+            const vId = `v_${d.id}`;
+            d.children.unshift({ id: vId, name: 'Na Raiz da Pasta', type: 'topic', items: d.items, children: [], totalItems: d.items.length });
+            tempPoolMap[vId] = [...d.items];
+          }
+
+          let allDiscItems: string[] = [];
+          d.children.forEach((c: any) => { allDiscItems = allDiscItems.concat(tempPoolMap[c.id]); });
+          d.totalItems = allDiscItems.length;
+
+          if (d.totalItems > 0) {
+            tempPoolMap[d.id] = allDiscItems;
+            const t = tMap.get(d.track_id) || tMap.get('geral');
+            t.children.push(d);
+          }
+        });
+
+        // 5. Calcula totais das Trilhas
+        tMap.forEach(t => {
+          let allTrackItems: string[] = [];
+          t.children.forEach((c: any) => { allTrackItems = allTrackItems.concat(tempPoolMap[c.id]); });
+          t.totalItems = allTrackItems.length;
+          if (t.totalItems > 0) tempPoolMap[t.id] = allTrackItems;
+        });
+
+        const finalTree = Array.from(tMap.values()).filter(t => t.totalItems > 0);
+
+        setTree(finalTree);
+        setPoolMap(tempPoolMap);
+        setCheckedNodes({});
+        setExpandedNodes({});
+        setManualQuantities({});
+        setTotalLimit('');
+        setSearchQuery('');
+
+      } catch (err) { console.error("Erro na leitura offline do filtro:", err); }
+      setIsLoading(false);
+    }
+    loadFilterData();
+  }, [isOpen, module]);
+
+  const filteredTree = useMemo(() => {
+    if (!searchQuery.trim()) return tree;
+    const lowerQuery = searchQuery.toLowerCase();
+
+    return tree.map(track => {
+      // Filtra as disciplinas dentro da trilha
+      const filteredDisciplines = track.children.map((disc: any) => {
+        // Filtra os tópicos dentro da disciplina
+        const filteredTopics = disc.children.filter((topic: any) =>
+          topic.name.toLowerCase().includes(lowerQuery)
+        );
+        const discMatches = disc.name.toLowerCase().includes(lowerQuery);
+
+        if (discMatches) return disc; // Se o nome da disciplina bater, retorna ela inteira
+        if (filteredTopics.length > 0) return { ...disc, children: filteredTopics }; // Retorna a disciplina só com os tópicos que bateram
+        return null;
+      }).filter(Boolean);
+
+      const trackMatches = track.name.toLowerCase().includes(lowerQuery);
+
+      if (trackMatches) return track; // Se o nome da trilha bater, retorna ela inteira
+      if (filteredDisciplines.length > 0) return { ...track, children: filteredDisciplines }; // Retorna a trilha só com as disciplinas que bateram
+      return null;
+    }).filter(Boolean);
+  }, [tree, searchQuery]);
+
+  if (!isOpen) return null;
+
+  const toggleExpand = (id: string) => {
+    setExpandedNodes(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleCheck = (id: string) => {
+    setCheckedNodes(prev => {
+      const isChecked = !prev[id];
+      const newChecked = { ...prev, [id]: isChecked };
+      // Se desmarcou, limpa a quantidade
+      if (!isChecked) {
+        setManualQuantities(mq => {
+          const newMq = { ...mq };
+          delete newMq[id];
+          return newMq;
+        });
+      }
+      return newChecked;
+    });
+  };
+
+  const shuffleArray = (array: any[]) => {
+    const arr = [...array];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  };
+
+  const calculateFinalItems = () => {
+    let finalIds: string[] = [];
+    const selectedKeys = Object.keys(checkedNodes).filter(k => checkedNodes[k]);
+
+    if (distMode === 'manual') {
+      selectedKeys.forEach(k => {
+        const pool = poolMap[k];
+        if (!pool) return;
+        const strQ = manualQuantities[k];
+        const q = strQ && parseInt(strQ) > 0 ? Math.min(parseInt(strQ), pool.length) : pool.length;
+        finalIds = finalIds.concat(shuffleArray(pool).slice(0, q));
+      });
+    } else {
+      let masterPool = new Set<string>();
+      selectedKeys.forEach(k => {
+        if (poolMap[k]) poolMap[k].forEach(id => masterPool.add(id));
+      });
+      let poolArr = shuffleArray(Array.from(masterPool));
+      const limit = parseInt(totalLimit);
+      if (!isNaN(limit) && limit > 0) finalIds = poolArr.slice(0, limit);
+      else finalIds = poolArr;
+    }
+    return finalIds;
+  };
+
+  const handleStart = () => {
+    const finalIds = calculateFinalItems();
+    if (finalIds.length === 0) return alert("Nenhuma pasta ou arquivo selecionado! Navegue e marque o que deseja resolver.");
+    
+    // 1. NÃO renomeamos o módulo. O Roteador Pai espera exatamente 'notes' ou 'mindmap'.
+    const targetModule = module;
+    
+    // Fecha direto no React, sem mexer no histórico de navegação!
+    onClose();
+    
+    // 3. Aguarda 300ms para limpar o cache da transição e abre o Player
+    setTimeout(() => {
+      onStart(targetModule, 'custom_list', finalIds.join(','));
+    }, 300);
+  };
+
+  const finalCount = calculateFinalItems().length;
+  const isSearching = searchQuery.trim().length > 0;
+
+  // ==========================================
+  // VARIÁVEIS INTELIGENTES DE TEMA E GRADIENTES
+  // ==========================================
+  const isLight = theme === 'light';
+  
+  const brandText = module === 'flashcards' ? (isLight ? 'text-orange-600' : 'text-orange-500') :
+                    module === 'mindmap' ? (isLight ? 'text-amber-600' : 'text-yellow-500') :
+                    module === 'notes' ? (isLight ? 'text-emerald-600' : 'text-emerald-500') :
+                    (isLight ? 'text-sky-600' : 'text-[#00a8e1]');
+                    
+  const brandBg = module === 'flashcards' ? (isLight ? 'bg-orange-600' : 'bg-orange-500') :
+                  module === 'mindmap' ? (isLight ? 'bg-amber-500' : 'bg-yellow-500') :
+                  module === 'notes' ? (isLight ? 'bg-emerald-600' : 'bg-emerald-500') :
+                  (isLight ? 'bg-sky-600' : 'bg-[#00a8e1]');
+
+  const brandBgHover = module === 'flashcards' ? (isLight ? 'hover:bg-orange-700' : 'hover:bg-orange-400') :
+                       module === 'mindmap' ? (isLight ? 'hover:bg-amber-600' : 'hover:bg-yellow-400') :
+                       module === 'notes' ? (isLight ? 'hover:bg-emerald-700' : 'hover:bg-emerald-400') :
+                       (isLight ? 'hover:bg-sky-700' : 'hover:bg-sky-400');
+
+  const brandLightBg = module === 'flashcards' ? (isLight ? 'bg-orange-50 text-orange-700' : 'bg-orange-500/10 text-orange-500') :
+                       module === 'mindmap' ? (isLight ? 'bg-amber-50 text-amber-700' : 'bg-yellow-500/10 text-yellow-500') :
+                       module === 'notes' ? (isLight ? 'bg-emerald-50 text-emerald-700' : 'bg-emerald-500/10 text-emerald-500') :
+                       (isLight ? 'bg-sky-50 text-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1]');
+                       
+  const brandBorder = module === 'flashcards' ? (isLight ? 'border-orange-600' : 'border-orange-500') :
+                      module === 'mindmap' ? (isLight ? 'border-amber-500' : 'border-yellow-500') :
+                      module === 'notes' ? (isLight ? 'border-emerald-600' : 'border-emerald-500') :
+                      (isLight ? 'border-sky-600' : 'border-[#00a8e1]');
+
+  const brandBorderLight = module === 'flashcards' ? (isLight ? 'border-orange-200' : 'border-orange-500/30') :
+                           module === 'mindmap' ? (isLight ? 'border-amber-200' : 'border-yellow-500/30') :
+                           module === 'notes' ? (isLight ? 'border-emerald-200' : 'border-emerald-500/30') :
+                           (isLight ? 'border-sky-200' : 'border-[#00a8e1]/30');
+
+  const brandBorderFocus = module === 'flashcards' ? (isLight ? 'focus:border-orange-500' : 'focus:border-orange-500') :
+                           module === 'mindmap' ? (isLight ? 'focus:border-amber-500' : 'focus:border-yellow-500') :
+                           module === 'notes' ? (isLight ? 'focus:border-emerald-500' : 'focus:border-emerald-500') :
+                           (isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]');
+
+  // => NOVAS VARIÁVEIS PARA O HEADER CONTEXTUAL
+  const brandHeaderBg = module === 'flashcards' ? (isLight ? 'bg-gradient-to-r from-orange-100/80 to-transparent' : 'bg-gradient-to-r from-orange-500/10 to-transparent') :
+                        module === 'mindmap' ? (isLight ? 'bg-gradient-to-r from-amber-100/80 to-transparent' : 'bg-gradient-to-r from-yellow-500/10 to-transparent') :
+                        module === 'notes' ? (isLight ? 'bg-gradient-to-r from-emerald-100/80 to-transparent' : 'bg-gradient-to-r from-emerald-500/10 to-transparent') :
+                        (isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent');
+
+  const brandHeaderBorder = module === 'flashcards' ? (isLight ? 'border-orange-200/60' : 'border-borda') :
+                            module === 'mindmap' ? (isLight ? 'border-amber-200/60' : 'border-borda') :
+                            module === 'notes' ? (isLight ? 'border-emerald-200/60' : 'border-borda') :
+                            (isLight ? 'border-sky-200/60' : 'border-borda');
+
+  const brandIconContainer = isLight ? `bg-white border border-borda/50 shadow-sm ${brandText}` : brandLightBg;
+
+  return (
+    <div className="fixed inset-0 z-[99999] flex justify-start">
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in" onClick={onClose} />
+      
+      <div className="w-full max-w-md bg-superficie h-full shadow-[10px_0_50px_rgba(0,0,0,0.5)] flex flex-col relative z-10 animate-in slide-in-from-left duration-300 transition-colors">
+        
+        {/* CABEÇALHO COM DEGRADÊ CONTEXTUAL */}
+        <div className={`p-6 border-b flex justify-between items-center transition-colors ${brandHeaderBg} ${brandHeaderBorder}`}>
+          <div className="flex items-center gap-3">
+             <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${brandIconContainer}`}>
+                {module === 'flashcards' ? <Zap size={20} /> : module === 'mindmap' ? <Network size={20} /> : module === 'notes' ? <BookOpen size={20} /> : <Target size={20} />}
+             </div>
+             <div>
+               <h2 className="text-lg font-bold text-texto leading-tight transition-colors">Filtro Inteligente</h2>
+               <span className="text-xs text-opaco font-medium uppercase tracking-wider transition-colors">{module === 'flashcards' ? 'Flashcards' : module === 'mindmap' ? 'Mapas Mentais' : module === 'notes' ? 'Notas de Estudo' : 'Questões'}</span>
+             </div>
+          </div>
+          <button onClick={onClose} className="p-2 text-opaco hover:text-texto bg-hover hover:bg-borda rounded-full transition-colors cursor-pointer"><X size={20}/></button>
+        </div>
+
+        {/* CORPO DO FILTRO */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-6">
+           {isLoading ? (
+             <div className={`flex flex-col items-center justify-center h-40 gap-3 transition-colors ${brandText}`}><Loader2 className="animate-spin" size={32} /> Escaneando arquivos...</div>
+           ) : tree.length === 0 ? (
+             <div className="text-center text-opaco py-10 transition-colors">Nenhum conteúdo encontrado para este módulo.</div>
+           ) : (
+             <div className="flex flex-col gap-8">
+                
+                {/* MODO DE DISTRIBUIÇÃO */}
+                <div>
+                   <h3 className="text-sm font-bold text-texto mb-3 flex items-center gap-2 transition-colors"><Settings2 size={16} className={brandText}/> Quantidade e Distribuição</h3>
+                   <div className={`flex p-1.5 rounded-xl border transition-colors shadow-sm ${isLight ? 'bg-black/5 border-borda' : 'bg-fundo border-borda'}`}>
+                      <button onClick={() => setDistMode('auto')} className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${distMode === 'auto' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-white hover:shadow-sm' : ''}`}`}>Misto / Total Único</button>
+                      <button onClick={() => setDistMode('manual')} className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${distMode === 'manual' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-white hover:shadow-sm' : ''}`}`}>Manual por Pasta</button>
+                   </div>
+                </div>
+
+                {distMode === 'auto' && (
+                  <div className={`p-4 rounded-xl border animate-in fade-in transition-colors shadow-sm ${isLight ? 'bg-black/5 border-borda' : 'bg-fundo border-borda'}`}>
+                    <label className="text-xs font-bold text-opaco uppercase tracking-wider mb-2 block transition-colors">Limite Total da Sessão</label>
+                    <input type="number" placeholder="Ex: 20 (Deixe vazio para fazer tudo)" value={totalLimit} onChange={e => setTotalLimit(e.target.value)} className={`w-full border rounded-lg p-3 text-texto focus:outline-none transition-colors text-sm shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-transparent border-borda'} ${brandBorderFocus}`} />
+                    <p className="text-[11px] text-opaco mt-2 flex items-center gap-1 transition-colors"><Shuffle size={12}/> Sortearemos os itens dentro das pastas marcadas abaixo.</p>
+                  </div>
+                )}
+
+                {/* ÁRVORE DE NAVEGAÇÃO DE PASTAS */}
+                <div>
+                   <h3 className="text-sm font-bold text-texto mb-4 flex items-center gap-2 transition-colors"><FolderTree size={16} className={brandText}/> Navegue e Marque as Pastas</h3>
+                   
+                   {/* BARRA DE PESQUISA */}
+                   <div className="relative mb-4">
+                     <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-opaco transition-colors" />
+                     <input
+                       type="text"
+                       placeholder="Pesquisar pasta ou assunto..."
+                       value={searchQuery}
+                       onChange={e => setSearchQuery(e.target.value)}
+                       className={`w-full border rounded-lg py-2.5 pl-9 pr-3 text-texto text-sm focus:outline-none transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-fundo border-borda'} ${brandBorderFocus}`}
+                     />
+                   </div>
+
+                   {filteredTree.length === 0 && (
+                     <div className="text-center text-opaco py-6 text-sm transition-colors">Nenhuma pasta encontrada com esse nome.</div>
+                   )}
+
+                   <div className="flex flex-col gap-3">
+                     {filteredTree.map(track => {
+                        const isTrackExpanded = expandedNodes[track.id] || isSearching;
+
+                        return (
+                          <div key={track.id} className="flex flex-col gap-2">
+                             
+                             {/* TRILHA */}
+                             <button onClick={() => toggleExpand(track.id)} className={`flex items-center gap-2 font-black text-sm uppercase tracking-wider transition-colors cursor-pointer text-texto ${isLight ? 'hover:text-sky-600' : 'hover:text-[#00a8e1]'}`}>
+                                <ChevronRight size={16} className={`transition-transform ${isTrackExpanded ? brandText : 'text-opaco'}`} />
+                                {track.name} <span className="text-opaco text-xs font-bold bg-hover px-2 py-0.5 rounded transition-colors">({track.totalItems})</span>
+                             </button>
+  
+                             {/* DISCIPLINAS */}
+                             {isTrackExpanded && (
+                                <div className="pl-6 flex flex-col gap-3 mt-1 mb-4 animate-in fade-in slide-in-from-top-2">
+                                   {track.children.map((disc: any) => {
+                                     const isDiscChecked = checkedNodes[disc.id];
+                                     const isDiscExpanded = expandedNodes[disc.id] || isSearching;
+  
+                                     return (
+                                       <div key={disc.id} className={`border rounded-xl overflow-hidden transition-all shadow-sm ${isLight ? 'bg-white' : 'bg-fundo'} ${isDiscChecked ? brandBorderLight : 'border-borda hover:border-borda-forte'}`}>
+                                          
+                                          <div className={`flex justify-between items-center p-3 pr-4 transition-colors ${isDiscChecked ? brandLightBg : 'hover:bg-hover'}`}>
+                                             <button onClick={() => toggleExpand(disc.id)} className="flex items-center gap-2 flex-1 text-sm font-bold text-texto text-left cursor-pointer transition-colors">
+                                                {disc.children.length > 0 && <ChevronRight size={14} className={`transition-transform ${isDiscExpanded ? 'rotate-90' : 'text-opaco'}`} />}
+                                                {disc.name} <span className={`text-xs ${brandText}`}>({disc.totalItems})</span>
+                                             </button>
+                                             <button onClick={() => toggleCheck(disc.id)} className={`w-5 h-5 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${isDiscChecked ? `${brandBg} ${brandBorder} text-white shadow-sm` : 'border-borda-forte bg-black/5 text-transparent'}`}>
+                                                <CheckSquare size={14} className="fill-current" />
+                                             </button>
+                                          </div>
+  
+                                          {/* Qtd Manual para a Disciplina */}
+                                          {isDiscChecked && distMode === 'manual' && (
+                                             <div className={`px-4 py-3 border-t flex items-center gap-3 transition-colors ${isLight ? 'bg-black/5 border-borda' : 'bg-black/10 border-borda'}`}>
+                                                <span className={`text-xs font-bold ${brandText}`}>Quantos usar desta pasta?</span>
+                                                <input type="number" placeholder={`Máx: ${disc.totalItems}`} value={manualQuantities[disc.id] || ''} onChange={e => setManualQuantities(prev => ({...prev, [disc.id]: e.target.value}))} className={`w-full border rounded-lg p-2 text-texto text-xs focus:outline-none transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'} ${brandBorderFocus}`} />
+                                             </div>
+                                          )}
+  
+                                          {/* TÓPICOS (Assuntos) */}
+                                          {isDiscExpanded && !isDiscChecked && (
+                                             <div className={`p-3 border-t flex flex-col gap-2 transition-colors ${isLight ? 'bg-fundo/50 border-borda' : 'bg-black/20 border-borda'}`}>
+                                                {disc.children.map((topic: any) => (
+                                                   <div key={topic.id} className="flex flex-col border-l-2 border-borda pl-3 py-1">
+                                                      <div className="flex justify-between items-center">
+                                                         <span className="text-sm text-texto transition-colors">{topic.name} <span className="text-opaco text-[10px] ml-1 transition-colors">({topic.totalItems} unid.)</span></span>
+                                                         <button onClick={() => toggleCheck(topic.id)} className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${checkedNodes[topic.id] ? `${brandBg} ${brandBorder} text-white` : 'border-borda-forte bg-transparent text-transparent'}`}>
+                                                            <CheckSquare size={12} className="fill-current" />
+                                                         </button>
+                                                      </div>
+                                                      
+                                                      {/* Qtd Manual para o Tópico específico */}
+                                                      {checkedNodes[topic.id] && distMode === 'manual' && (
+                                                         <div className="mt-2 flex items-center gap-2 animate-in fade-in slide-in-from-top-1">
+                                                            <span className="text-[10px] text-opaco uppercase font-bold transition-colors">Qtd:</span>
+                                                            <input type="number" placeholder={`Tudo (${topic.totalItems})`} value={manualQuantities[topic.id] || ''} onChange={e => setManualQuantities(prev => ({...prev, [topic.id]: e.target.value}))} className={`w-24 border rounded p-1 text-texto text-xs focus:outline-none transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'} ${brandBorderFocus}`} />
+                                                         </div>
+                                                      )}
+                                                   </div>
+                                                ))}
+                                             </div>
+                                          )}
+  
+                                       </div>
+                                     );
+                                   })}
+                                </div>
+                             )}
+                          </div>
+                        );
+                     })}
+                   </div>
+                </div>
+
+             </div>
+           )}
+        </div>
+
+        {/* RODAPÉ E BOTÃO DE START */}
+        <div className="p-6 border-t border-borda bg-fundo shrink-0 transition-colors">
+           <button onClick={handleStart} disabled={isLoading} className={`w-full py-4 rounded-xl text-sm font-black flex justify-center items-center gap-2 transition-all shadow-md text-white disabled:opacity-50 cursor-pointer ${brandBg} ${brandBgHover}`}>
+              <Play size={18} className="fill-current"/> 
+              {module === 'notes' || module === 'mindmap' ? 'ABRIR SELEÇÃO' : 'INICIAR RESOLUÇÃO'} <span className="bg-white/20 px-2 py-0.5 rounded text-xs ml-1">{finalCount} selecionados</span>
+           </button>
+        </div>
+
+      </div>
+    </div>
+  );
+}

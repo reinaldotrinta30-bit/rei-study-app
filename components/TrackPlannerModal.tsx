@@ -1,0 +1,1101 @@
+'use client';
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { X, Calendar, BookOpen, Play, ChevronRight, CheckCircle2, Loader2, CalendarDays, Settings, ListTodo, Trash2, Plus, RefreshCw, Filter, ChevronDown, List, FolderTree, Wand2, Copy, Code2, ArrowRightLeft } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { Q } from '@nozbe/watermelondb';
+import { database } from '../database';
+
+interface TrackPlannerModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  trackId: string | null;
+}
+
+const WEEK_DAYS = [
+  { id: '1', name: 'Segunda' }, { id: '2', name: 'Terça' }, { id: '3', name: 'Quarta' },
+  { id: '4', name: 'Quinta' }, { id: '5', name: 'Sexta' }, { id: '6', name: 'Sábado' }, { id: '0', name: 'Domingo' }
+];
+
+const isLeafLocal = (topicId: string, allTopics: any[]) => !allTopics.some(t => t.parent_id === topicId);
+
+const getRootTopicLocal = (topicId: string, allTopics: any[]) => {
+  let current = allTopics.find(t => t.id === topicId);
+  while(current && current.parent_id) current = allTopics.find(t => t.id === current.parent_id);
+  return current ? current.id : '';
+};
+
+const isDescendantOrSelfLocal = (childId: string, ancestorId: string, allTopics: any[]) => {
+  if (!ancestorId) return false;
+  let current = childId;
+  while (current) {
+      if (current === ancestorId) return true;
+      const node = allTopics.find(t => t.id === current);
+      current = node ? node.parent_id : null;
+  }
+  return false;
+};
+
+const normalizeString = (str: string) => {
+  if (!str) return '';
+  return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, ' ').toLowerCase();
+};
+
+export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPlannerModalProps) {
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const isLight = theme === 'light';
+  
+  const [activeTab, setActiveTab] = useState<'config' | 'grid'>('config');
+  const [step, setStep] = useState(1);
+  
+  const [planId, setPlanId] = useState<string | null>(null);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [rawStructure, setRawStructure] = useState('');
+  const [extractedDisciplines, setExtractedDisciplines] = useState<string[]>([]);
+  const [weeklyPlan, setWeeklyPlan] = useState<Record<string, string[]>>({ '1': [], '2': [], '3': [], '4': [], '5': [], '6': [], '0': [] });
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isLoadingPlan, setIsLoadingPlan] = useState(true);
+  const [progressMsg, setProgressMsg] = useState('');
+
+  const [gridTasks, setGridTasks] = useState<any[]>([]);
+  const [allDisciplines, setAllDisciplines] = useState<any[]>([]);
+  const [allTopics, setAllTopics] = useState<any[]>([]);
+  const [isLoadingGrid, setIsLoadingGrid] = useState(false);
+  const [hideCompleted, setHideCompleted] = useState(true);
+  const [sortConfig, setSortConfig] = useState<Record<string, { field: string, direction: 'asc' | 'desc' }>>({});
+  const [activeFilterColumn, setActiveFilterColumn] = useState<string | null>(null);
+  const [columnFilters, setColumnFilters] = useState<Record<string, Record<string, string>>>({});
+  const [viewMode, setViewMode] = useState<'date' | 'discipline'>('date');
+  const [expandedGridDisciplines, setExpandedGridDisciplines] = useState<Record<string, boolean>>({});
+
+  const [isPromptBuilderOpen, setIsPromptBuilderOpen] = useState(false);
+  const [pbConcurso, setPbConcurso] = useState('');
+  const [pbCargo, setPbCargo] = useState('');
+  const [pbModo, setPbModo] = useState('anexo');
+  const [pbFoco, setPbFoco] = useState('completo');
+  const [pbDisciplinasEspecificas, setPbDisciplinasEspecificas] = useState('');
+  const [isCopied, setIsCopied] = useState(false);
+
+  const promptRef = useRef(isPromptBuilderOpen);
+  useEffect(() => { promptRef.current = isPromptBuilderOpen; }, [isPromptBuilderOpen]);
+
+  const handleSafeClose = useCallback(() => {
+    document.body.classList.remove('global-modal-open');
+    onClose();
+  }, [onClose]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+      if (savedTheme) setTheme(savedTheme);
+    }
+  }, [isOpen]);
+
+  const filterRef = useRef(activeFilterColumn);
+  useEffect(() => { filterRef.current = activeFilterColumn; }, [activeFilterColumn]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    document.body.classList.add('global-modal-open');
+
+    const handleBackAction = () => {
+      if (promptRef.current) {
+        setIsPromptBuilderOpen(false);
+      } else if (filterRef.current) {
+        setActiveFilterColumn(null);
+      } else {
+        handleSafeClose();
+      }
+    };
+
+    const handlePopState = () => handleBackAction();
+    window.addEventListener('popstate', handlePopState);
+
+    let nativeListener: any = null;
+    const setupNativeBack = async () => {
+      try {
+        const { App } = await import('@capacitor/app');
+        nativeListener = await App.addListener('backButton', () => {
+          handleBackAction();
+        });
+      } catch (err) { }
+    };
+    setupNativeBack();
+
+    return () => {
+      document.body.classList.remove('global-modal-open');
+      window.removeEventListener('popstate', handlePopState);
+      if (nativeListener) nativeListener.remove();
+    };
+  }, [isOpen, handleSafeClose]);
+
+  const generateSyllabusPrompt = () => {
+    let p = `Atue como um Especialista Sênior em Concursos Públicos e Analista de Editais.\n\n`;
+    p += `Sua tarefa é extrair e organizar de forma estritamente lógica e hierárquica o CONTEÚDO PROGRAMÁTICO do concurso: ${pbConcurso || '[NOME DO CONCURSO]'}`;
+    if (pbCargo) p += ` para o cargo de ${pbCargo}`;
+    p += `.\n\n`;
+
+    if (pbModo === 'anexo') {
+      p += `📌 IMPORTANTE: O conteúdo do edital será fornecido na PRÓXIMA mensagem (ou em anexo). Analise-o profundamente e extraia toda a estrutura de disciplinas e assuntos.\n\n`;
+    } else {
+      p += `📌 IMPORTANTE: Busque em sua base de dados o edital mais recente e consolidado para este certame e extraia os assuntos cobrados.\n\n`;
+    }
+
+    if (pbFoco === 'especifico') {
+      p += `🎯 FOCO RESTRITO: Gere a estrutura APENAS para a(s) seguinte(s) disciplina(s): ${pbDisciplinasEspecificas || '[INSERIR DISCIPLINAS]'}.\n\n`;
+    }
+
+    p += `⚠️ REGRAS RIGOROSAS DE FORMATAÇÃO DA SAÍDA:\n`;
+    p += `1. Retorne ABSOLUTAMENTE APENAS o texto estruturado. NENHUMA palavra a mais. Sem saudações, sem explicações, sem avisos finais.\n`;
+    p += `2. É PROIBIDO usar Markdown para blocos de código (não use \`\`\`). NÃO USE negrito, itálico ou bullets (-, *, •). NÃO numere as linhas.\n`;
+    p += `3. A hierarquia DEVE ser definida EXCLUSIVAMENTE pelo recuo (espaços em branco literais no início da linha).\n`;
+    p += `4. Padrão Exato de Recuo que deve ser respeitado:\n`;
+    p += `[Nenhum espaço] Nome da Disciplina\n`;
+    p += `[Exatamente 2 espaços] Tópico Principal\n`;
+    p += `[Exatamente 4 espaços] Subtópico (apenas se necessário desdobrar)\n\n`;
+
+    p += `💡 EXEMPLO ESPERADO (Siga esta formatação visual rigidamente):\n`;
+    p += `Língua Portuguesa\n  Compreensão de textos\n    Tipologia textual\n  Ortografia\nDireito Constitucional\n  Direitos fundamentais\n    Direitos individuais\n\n`;
+    
+    p += `Estou aguardando a estrutura no formato exato solicitado.`;
+    return p;
+  };
+
+  const handleCopyPrompt = () => {
+    navigator.clipboard.writeText(generateSyllabusPrompt());
+    setIsCopied(true);
+    setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  useEffect(() => {
+    const closeFilter = () => setActiveFilterColumn(null);
+    if (activeFilterColumn) document.addEventListener('click', closeFilter);
+    return () => document.removeEventListener('click', closeFilter);
+  }, [activeFilterColumn]);
+  
+  // === CIRURGIA 1: Construir Árvore a partir do Banco Local ===
+  const buildStructureFromDatabase = async () => {
+    try {
+      const discsData = await database.get('disciplines').query(Q.where('track_id', trackId), Q.sortBy('created_at', Q.asc)).fetch();
+      const discs = discsData.map((d: any) => ({ id: d.id, name: d.name }));
+      if (!discs || discs.length === 0) return '';
+      
+      const topsData = await database.get('topics').query(Q.where('discipline_id', Q.oneOf(discs.map(d => d.id))), Q.sortBy('created_at', Q.asc)).fetch();
+      const tops = topsData.map((t: any) => ({ id: t.id, name: t.name, discipline_id: t.disciplineId, parent_id: t.parentId }));
+      
+      let builtStructure = '';
+      for (const disc of discs) {
+         builtStructure += `${disc.name}\n`;
+         const allTops = tops || [];
+         const rootTopics = allTops.filter(t => t.discipline_id === disc.id && !t.parent_id);
+         
+         const appendTopics = (topicsList: any[], indentLevel: number) => {
+            for (const t of topicsList) {
+               builtStructure += `${'  '.repeat(indentLevel)}${t.name}\n`;
+               const children = allTops.filter(child => child.parent_id === t.id);
+               if (children.length > 0) appendTopics(children, indentLevel + 1);
+            }
+         };
+         appendTopics(rootTopics, 1);
+      }
+      return builtStructure;
+    } catch (err) {
+      console.error("Erro ao puxar árvore do banco", err);
+      return '';
+    }
+  };
+
+  const handleManualSync = async () => {
+    setIsGenerating(true);
+    setProgressMsg('Buscando pastas no banco...');
+    const newStructure = await buildStructureFromDatabase();
+    if (newStructure) {
+      setRawStructure(newStructure);
+      alert("Estrutura sincronizada com sucesso!");
+    } else {
+      alert("Nenhuma pasta encontrada no banco para sincronizar.");
+    }
+    setIsGenerating(false);
+  };
+
+  // === CIRURGIA 2: Puxar o Plano Base (Offline) ===
+  useEffect(() => {
+    if (!isOpen || !trackId) return;
+    async function fetchExistingPlan() {
+      setIsLoadingPlan(true);
+      try {
+        const plans = await database.get('study_plans').query(Q.where('track_id', trackId), Q.take(1)).fetch();
+        const data = plans.length > 0 ? plans[0] : null;
+        let currentRawStructure = '';
+
+        if (data) {
+          setPlanId(data.id); setStartDate((data as any).startDate || ''); setEndDate((data as any).endDate || '');
+          currentRawStructure = (data as any).rawStructure || '';
+          
+          let parsedWeeklyPlan = null;
+          try { parsedWeeklyPlan = typeof (data as any).weeklyPlan === 'string' ? JSON.parse((data as any).weeklyPlan) : (data as any).weeklyPlan; } catch(e) {}
+          if (parsedWeeklyPlan) setWeeklyPlan(parsedWeeklyPlan);
+        }
+
+        if (!currentRawStructure.trim()) {
+           const autoBuilt = await buildStructureFromDatabase();
+           if (autoBuilt) currentRawStructure = autoBuilt;
+        }
+
+        setRawStructure(currentRawStructure);
+        if (currentRawStructure) {
+          setExtractedDisciplines(currentRawStructure.split('\n').filter((l: string) => l.trim().length > 0 && l.search(/\S/) === 0).map((l: string) => l.trim()));
+        }
+      } catch (err) { console.error("Erro ao puxar plano offline:", err); }
+      setIsLoadingPlan(false);
+    }
+    fetchExistingPlan();
+  }, [isOpen, trackId]);
+
+  useEffect(() => {
+    if (activeTab === 'grid' && trackId) fetchGridData();
+  }, [activeTab, trackId]);
+
+  // === CIRURGIA 3: Buscar Tarefas para a Grade Livre (Offline) ===
+  const fetchGridData = async () => {
+    setIsLoadingGrid(true);
+    try {
+      const [tasksData, discsData, topsData] = await Promise.all([
+        database.get('planner_tasks').query(Q.where('track_id', trackId), Q.sortBy('scheduled_date', Q.asc)).fetch(),
+        database.get('disciplines').query(Q.where('track_id', trackId)).fetch(),
+        database.get('topics').query().fetch()
+      ]);
+
+      const discs = discsData.map((d: any) => ({ id: d.id, name: d.name }));
+      const tops = topsData.map((t: any) => ({ id: t.id, name: t.name, discipline_id: t.disciplineId, parent_id: t.parentId }));
+      const tasks = tasksData.map((t: any) => {
+        const discName = discs.find(d => d.id === t.disciplineId)?.name;
+        return {
+          id: t.id, track_id: t.trackId, discipline_id: t.disciplineId, topic_id: t.topicId,
+          title: t.title, task_type: t.taskType, scheduled_date: t.scheduledDate, is_completed: t.isCompleted,
+          discipline: { name: discName }
+        };
+      });
+
+      const enrichedTasks = tasks.map((t: any) => ({ ...t, ui_parent_topic_id: t.topic_id ? getRootTopicLocal(t.topic_id, tops) : '' }));
+
+      setGridTasks(enrichedTasks);
+      setAllDisciplines(discs);
+      setAllTopics(tops);
+    } catch (err) { console.error("Erro ao puxar tarefas offline:", err); }
+    setIsLoadingGrid(false);
+  };
+
+  const handlePrepareStep3 = () => {
+    if (!rawStructure.trim()) return alert("Cole a estrutura do edital!");
+    const lines = rawStructure.split('\n').filter(l => l.trim().length > 0);
+    const disciplines = lines.filter(l => l.search(/\S/) === 0).map(l => l.trim());
+    if (disciplines.length === 0) return alert("Não consegui identificar nenhuma disciplina.");
+    setExtractedDisciplines(disciplines);
+    setStep(3);
+  };
+
+  const toggleDisciplineDay = (day: string, discName: string) => {
+    setWeeklyPlan(prev => ({ ...prev, [day]: prev[day].includes(discName) ? prev[day].filter(d => d !== discName) : [...prev[day], discName] }));
+  };
+
+  const handleGeneratePlan = async () => {
+    if (!startDate || !endDate) return alert("Faltam as datas!");
+    setIsGenerating(true);
+    try {
+      // === CIRURGIA 4.1: Salvar e Mesclar Pastas (Offline) ===
+      setProgressMsg('Salvando Configurações...');
+      
+      await database.write(async () => {
+        if (planId) {
+          const pToUpdate = await database.get('study_plans').find(planId);
+          await pToUpdate.update((p: any) => { p.startDate = startDate; p.endDate = endDate; p.rawStructure = rawStructure; p.weeklyPlan = JSON.stringify(weeklyPlan); });
+        } else {
+          const newP = await database.get('study_plans').create((p: any) => { p.trackId = trackId; p.startDate = startDate; p.endDate = endDate; p.rawStructure = rawStructure; p.weeklyPlan = JSON.stringify(weeklyPlan); });
+          setPlanId(newP.id);
+        }
+      });
+
+      setProgressMsg('Analisando Pastas via Merge...');
+      const lines = rawStructure.split('\n').filter(l => l.trim().length > 0);
+      let currentDiscipline: any = null;
+      let topicStack: { id: string, indent: number, name: string }[] = [];
+      const topicsByDiscipline: Record<string, any[]> = {}; 
+      const disciplineMap: Record<string, string> = {};
+
+      const existingDiscsData = await database.get('disciplines').query(Q.where('track_id', trackId)).fetch();
+      let discList = existingDiscsData.map((d: any) => ({ id: d.id, name: d.name }));
+      const existingTopsData = discList.length > 0 ? await database.get('topics').query(Q.where('discipline_id', Q.oneOf(discList.map(d => d.id)))).fetch() : [];
+      let topList = existingTopsData.map((t: any) => ({ id: t.id, name: t.name, discipline_id: t.disciplineId, parent_id: t.parentId }));
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const indent = line.search(/\S/);
+        const name = line.trim();
+        const normalizedName = normalizeString(name);
+
+        if (indent === 0) {
+          let dData = discList.find(d => normalizeString(d.name) === normalizedName);
+          if (!dData) {
+            await database.write(async () => {
+               const newD = await database.get('disciplines').create((d: any) => { d.name = name; d.trackId = trackId; d.metadata = JSON.stringify({ created_at: new Date().toISOString() }); });
+               dData = { id: newD.id, name: (newD as any).name };
+               discList.push(dData);
+            });
+          }
+          currentDiscipline = dData;
+            topicStack = [];
+            if (!topicsByDiscipline[currentDiscipline.name]) topicsByDiscipline[currentDiscipline.name] = [];
+            disciplineMap[currentDiscipline.name] = currentDiscipline.id;
+          } else {
+          if (!currentDiscipline) continue;
+          while (topicStack.length > 0 && topicStack[topicStack.length - 1].indent >= indent) topicStack.pop();
+          const parentId = topicStack.length > 0 ? topicStack[topicStack.length - 1].id : null;
+          
+          let tData = topList.find(t => 
+            t.discipline_id === currentDiscipline.id && 
+            t.parent_id === parentId && 
+            normalizeString(t.name) === normalizedName
+          );
+
+          if (!tData) {
+            await database.write(async () => {
+               const newT = await database.get('topics').create((t: any) => { t.name = name; t.disciplineId = currentDiscipline.id; t.parentId = parentId; t.metadata = JSON.stringify({ created_at: new Date().toISOString() }); });
+               tData = { id: newT.id, name: (newT as any).name, discipline_id: (newT as any).disciplineId, parent_id: (newT as any).parentId };
+               topList.push(tData);
+            });
+          }
+
+          if (parentId) {
+            const parentNode = topicsByDiscipline[currentDiscipline.name].find(t => t.id === parentId);
+            if (parentNode) parentNode.isLeaf = false;
+          }
+
+          const contextualName = topicStack.map(t => t.name).concat(name).join(' ❯ ');
+          topicsByDiscipline[currentDiscipline.name].push({ id: tData!.id, name: name, contextualName, isLeaf: true });
+          topicStack.push({ id: tData!.id, indent, name });
+        }
+      }
+
+      // === CIRURGIA 4.2: Lançar Tarefas na Agenda (Offline) ===
+      setProgressMsg('Sincronizando Cronograma Inédito...');
+      const start = new Date(startDate); start.setMinutes(start.getMinutes() + start.getTimezoneOffset());
+      const end = new Date(endDate); end.setMinutes(end.getMinutes() + end.getTimezoneOffset());
+      
+      const pendingTasksData = await database.get('planner_tasks').query(Q.where('track_id', trackId), Q.where('is_completed', false)).fetch();
+      const allExistingTasks = pendingTasksData.map((t: any) => ({ topic_id: t.topicId, discipline_id: t.disciplineId, scheduled_date: t.scheduledDate }));
+      const existingTopicTaskIds = new Set(allExistingTasks.filter(t => t.topic_id).map(t => t.topic_id));
+
+      const tasksToInsert: any[] = [];
+      const topicProgress: Record<string, number> = {};
+      extractedDisciplines.forEach(d => topicProgress[d] = 0);
+
+      let currentDate = new Date(start);
+      while (currentDate <= end) {
+        const dayOfWeek = currentDate.getDay().toString();
+        const discsToStudyToday = weeklyPlan[dayOfWeek] || [];
+        const dateStr = currentDate.toISOString().split('T')[0];
+
+        for (const discName of discsToStudyToday) {
+           const discId = disciplineMap[discName];
+           if (!discId) continue;
+           
+           const topicsArray = (topicsByDiscipline[discName] || []).filter(t => t.isLeaf);
+           
+           // Avança no array pulando os assuntos que JÁ POSSUEM tarefa pendente
+           while (
+             topicProgress[discName] < topicsArray.length && 
+             existingTopicTaskIds.has(topicsArray[topicProgress[discName]].id)
+           ) {
+             topicProgress[discName]++;
+           }
+
+           const currentIndex = topicProgress[discName];
+           
+           // Verifica se o usuário não organizou manualmente uma tarefa dessa mesma disciplina nesta data exata (evita encavalar)
+           const hasTaskToday = allExistingTasks.some(t => t.discipline_id === discId && t.scheduled_date === dateStr);
+
+           if (!hasTaskToday) {
+             if (currentIndex < topicsArray.length) {
+                const currentTopic = topicsArray[currentIndex];
+                tasksToInsert.push({ track_id: trackId, discipline_id: discId, topic_id: currentTopic.id, title: currentTopic.contextualName, task_type: 'theory', scheduled_date: dateStr });
+                topicProgress[discName]++;
+             } else {
+                tasksToInsert.push({ track_id: trackId, discipline_id: discId, topic_id: null, title: `Revisão Geral de ${discName}`, task_type: 'review', scheduled_date: dateStr });
+             }
+           }
+        }
+        currentDate.setDate(currentDate.getDate() + 1);
+      }
+
+      setProgressMsg('Alocando Novas Metas...');
+      if (tasksToInsert.length > 0) {
+         await database.write(async () => {
+           for (const t of tasksToInsert) {
+             await database.get('planner_tasks').create((task: any) => {
+               task.trackId = t.track_id; task.disciplineId = t.discipline_id; task.topicId = t.topic_id;
+               task.title = t.title; task.taskType = t.task_type; task.scheduledDate = t.scheduled_date; task.isCompleted = false;
+             });
+           }
+         });
+      }
+      
+      setProgressMsg('Integração de Edital 100% Concluída!');
+      setTimeout(() => { setIsGenerating(false); onClose(); window.location.reload(); }, 1500);
+    } catch (error: any) { alert(`Erro: ${error.message}`); setIsGenerating(false); }
+  };
+
+  // === CIRURGIA 5: Edições Manuais na Grade Livre (Offline) ===
+  const handleUpdateTaskField = async (taskId: string, field: string, value: any) => {
+    setGridTasks(prev => prev.map(t => {
+      if (t.id === taskId) {
+        const updated = { ...t, [field]: value };
+        if (field === 'discipline_id') {
+           updated.ui_parent_topic_id = ''; updated.topic_id = null;
+           updated.discipline = { name: allDisciplines.find(d => d.id === value)?.name };
+           updated.title = `Estudar: ${updated.discipline?.name || 'Nova Matéria'}`;
+        }
+        if (field === 'ui_parent_topic_id') {
+           updated.topic_id = null; updated.title = `Estudar: Selecione o Assunto Final`;
+        }
+        if (field === 'topic_id') {
+           const rootName = allTopics.find(tp => tp.id === updated.ui_parent_topic_id)?.name;
+           const topicName = allTopics.find(tp => tp.id === value)?.name;
+           if (topicName) updated.title = rootName ? `${rootName} ❯ ${topicName}` : topicName;
+        }
+        return updated;
+      }
+      return t;
+    }));
+
+    try {
+      await database.write(async () => {
+        const taskToUpdate = await database.get('planner_tasks').find(taskId);
+        if (field === 'ui_parent_topic_id') {
+            await taskToUpdate.update((t: any) => { t.topicId = null; t.title = 'Estudar: Selecione o Assunto Final'; });
+            return;
+        }
+        await taskToUpdate.update((t: any) => {
+          if (field === 'scheduled_date') t.scheduledDate = value;
+          else if (field === 'discipline_id') {
+            t.disciplineId = value; t.topicId = null; t.title = `Estudar: ${allDisciplines.find(d => d.id === value)?.name || 'Nova Matéria'}`;
+          } else if (field === 'topic_id') {
+            t.topicId = value;
+            const rootTopicId = getRootTopicLocal(value, allTopics);
+            const rootName = allTopics.find(tp => tp.id === rootTopicId)?.name;
+            const topicName = allTopics.find(tp => tp.id === value)?.name || 'Assunto';
+            t.title = rootName ? `${rootName} ❯ ${topicName}` : topicName;
+          }
+        });
+      });
+    } catch (err) { console.error(err); }
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    if (!window.confirm("Remover esta tarefa?")) return;
+    setGridTasks(prev => prev.filter(t => t.id !== taskId));
+    await database.write(async () => { const t = await database.get('planner_tasks').find(taskId); await t.destroyPermanently(); });
+  };
+
+  const handleDuplicateTask = async (task: any) => {
+    try {
+      const nextDay = new Date(task.scheduled_date);
+      nextDay.setMinutes(nextDay.getMinutes() + nextDay.getTimezoneOffset());
+      nextDay.setDate(nextDay.getDate() + 1);
+      
+      let newRecordId = '';
+      await database.write(async () => {
+        const newRecord = await database.get('planner_tasks').create((t: any) => {
+          t.trackId = task.track_id; t.disciplineId = task.discipline_id; t.topicId = task.topic_id;
+          t.title = task.title; t.taskType = task.task_type; t.scheduledDate = nextDay.toISOString().split('T')[0]; t.isCompleted = false;
+        });
+        newRecordId = newRecord.id;
+      });
+      
+      const newGridTask = {
+          id: newRecordId, track_id: task.track_id, discipline_id: task.discipline_id, topic_id: task.topic_id,
+          title: task.title, task_type: task.task_type, scheduled_date: nextDay.toISOString().split('T')[0], is_completed: false,
+          ui_parent_topic_id: task.topic_id ? getRootTopicLocal(task.topic_id, allTopics) : '',
+          discipline: { name: allDisciplines.find(d => d.id === task.discipline_id)?.name }
+      };
+      setGridTasks(prev => [...prev, newGridTask].sort((a, b) => new Date(a.scheduled_date).getTime() - new Date(b.scheduled_date).getTime()));
+    } catch (err: any) { alert(`Erro ao duplicar: ${err.message}`); }
+  };
+
+  const handleAddManualTask = async (prefilledDiscId: string | null = null) => {
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const discName = prefilledDiscId ? allDisciplines.find(d => d.id === prefilledDiscId)?.name : null;
+      const tTitle = discName ? `Nova Tarefa de ${discName}` : 'Nova Tarefa Manual';
+      
+      let newRecordId = '';
+      await database.write(async () => {
+        const newRecord = await database.get('planner_tasks').create((t: any) => {
+          t.trackId = trackId; t.disciplineId = prefilledDiscId; t.topicId = null;
+          t.title = tTitle; t.taskType = 'theory'; t.scheduledDate = todayStr; t.isCompleted = false;
+        });
+        newRecordId = newRecord.id;
+      });
+      
+      const newGridTask = {
+          id: newRecordId, track_id: trackId, discipline_id: prefilledDiscId, topic_id: null,
+          title: tTitle, task_type: 'theory', scheduled_date: todayStr, is_completed: false, ui_parent_topic_id: '',
+          discipline: { name: discName }
+      };
+      setGridTasks(prev => [newGridTask, ...prev].sort((a, b) => new Date(a.scheduled_date).getTime() - new Date(b.scheduled_date).getTime()));
+      if (prefilledDiscId) setExpandedGridDisciplines(prev => ({ ...prev, [prefilledDiscId]: true }));
+    } catch (err: any) { alert(`Erro ao criar tarefa: ${err.message}`); }
+  };
+
+  // === CIRURGIA 6: Auto-Ajustar Calendário Inteligente (Postpone Offline) ===
+  const handleSmartPostpone = async () => {
+    if (!window.confirm("O algoritmo vai empurrar as tarefas pendentes para as próximas datas da sua grade semanal. Prosseguir?")) return;
+    setIsGenerating(true); setProgressMsg("Calculando cascata...");
+    try {
+      const today = new Date(); today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+      const pendingTasks = gridTasks.filter(t => !t.is_completed).sort((a, b) => new Date(a.scheduled_date).getTime() - new Date(b.scheduled_date).getTime());
+      const tasksToUpdate: any[] = [];
+      const disciplinePointers: Record<string, Date> = {};
+
+      const getNextValidDate = (discName: string, startDate: Date) => {
+        let currentDate = new Date(startDate);
+        const isDiscInPlan = Object.values(weeklyPlan).some(days => days.includes(discName));
+        while (true) {
+          const dayOfWeek = currentDate.getDay().toString();
+          if (!isDiscInPlan || (weeklyPlan[dayOfWeek] && weeklyPlan[dayOfWeek].includes(discName))) return new Date(currentDate);
+          currentDate.setDate(currentDate.getDate() + 1);
+        }
+      };
+
+      for (const task of pendingTasks) {
+        const discName = task.discipline?.name || 'Geral';
+        let searchStartDate = new Date(Math.max(today.getTime(), new Date(task.scheduled_date).getTime()));
+        if (disciplinePointers[discName] && disciplinePointers[discName] > searchStartDate) searchStartDate = disciplinePointers[discName];
+        const idealDate = getNextValidDate(discName, searchStartDate);
+        const idealDateStr = idealDate.toISOString().split('T')[0];
+
+        if (idealDateStr !== task.scheduled_date) {
+           tasksToUpdate.push({ id: task.id, scheduled_date: idealDateStr });
+           task.scheduled_date = idealDateStr; 
+        }
+        idealDate.setDate(idealDate.getDate() + 1);
+        disciplinePointers[discName] = idealDate;
+      }
+      setProgressMsg("Sincronizando...");
+      await database.write(async () => {
+        for (const update of tasksToUpdate) {
+           const tRec = await database.get('planner_tasks').find(update.id);
+           await tRec.update((r: any) => { r.scheduledDate = update.scheduled_date; });
+        }
+      });
+      setGridTasks([...gridTasks].sort((a, b) => new Date(a.scheduled_date).getTime() - new Date(b.scheduled_date).getTime()));
+    } catch (err) { alert("Erro ao reorganizar."); }
+    setIsGenerating(false);
+  };
+
+  const toggleGridDiscipline = (discId: string) => {
+    setExpandedGridDisciplines(prev => ({ ...prev, [discId]: !prev[discId] }));
+  };
+
+  if (!isOpen) return null;
+
+  const baseVisibleTasks = hideCompleted ? gridTasks.filter(t => !t.is_completed) : gridTasks;
+
+  const tasksByDiscipline = baseVisibleTasks.reduce((acc, task) => {
+     const discId = task.discipline_id || 'unassigned';
+     if (!acc[discId]) acc[discId] = [];
+     acc[discId].push(task);
+     return acc;
+  }, {} as Record<string, any[]>);
+
+  const getProcessedTasks = (tasksToProcess: any[], tableKey: string) => {
+    let result = [...tasksToProcess];
+    const filters = columnFilters[tableKey] || {};
+    const sort = sortConfig[tableKey];
+
+    Object.entries(filters).forEach(([field, value]) => {
+      if (!value) return;
+      const lowerValue = value.toLowerCase();
+      result = result.filter(t => {
+        if (field === 'scheduled_date') return t.scheduled_date?.includes(lowerValue);
+        if (field === 'discipline_id') {
+          const dName = allDisciplines.find(d => d.id === t.discipline_id)?.name || '';
+          return dName.toLowerCase().includes(lowerValue);
+        }
+        if (field === 'ui_parent_topic_id') {
+          const tpName = allTopics.find(tp => tp.id === t.ui_parent_topic_id)?.name || '';
+          return tpName.toLowerCase().includes(lowerValue);
+        }
+        if (field === 'topic_id') {
+          const tName = allTopics.find(tp => tp.id === t.topic_id)?.name || '';
+          return tName.toLowerCase().includes(lowerValue);
+        }
+        return true;
+      });
+    });
+
+    if (sort) {
+      result.sort((a, b) => {
+         let valA = ''; let valB = '';
+         if (sort.field === 'scheduled_date') {
+           valA = a.scheduled_date || ''; valB = b.scheduled_date || '';
+         } else if (sort.field === 'discipline_id') {
+           valA = allDisciplines.find(d => d.id === a.discipline_id)?.name || '';
+           valB = allDisciplines.find(d => d.id === b.discipline_id)?.name || '';
+         } else if (sort.field === 'ui_parent_topic_id') {
+           valA = allTopics.find(tp => tp.id === a.ui_parent_topic_id)?.name || '';
+           valB = allTopics.find(tp => tp.id === b.ui_parent_topic_id)?.name || '';
+         } else if (sort.field === 'topic_id') {
+           valA = allTopics.find(tp => tp.id === a.topic_id)?.name || '';
+           valB = allTopics.find(tp => tp.id === b.topic_id)?.name || '';
+         }
+         if (valA < valB) return sort.direction === 'asc' ? -1 : 1;
+         if (valA > valB) return sort.direction === 'asc' ? 1 : -1;
+         return 0;
+      });
+    } else {
+      result.sort((a,b) => new Date(a.scheduled_date).getTime() - new Date(b.scheduled_date).getTime());
+    }
+
+    return result;
+  };
+
+  const handleSort = (tableKey: string, field: string) => {
+    setSortConfig(prev => {
+       const current = prev[tableKey];
+       if (current?.field === field) return { ...prev, [tableKey]: { field, direction: current.direction === 'asc' ? 'desc' : 'asc' } };
+       return { ...prev, [tableKey]: { field, direction: 'asc' } };
+    });
+  };
+
+  const renderHeaderCell = (tableKey: string, label: string, field: string, colSpan: string) => {
+    const isSorted = sortConfig[tableKey]?.field === field;
+    const isFiltered = !!columnFilters[tableKey]?.[field];
+    const filterId = `${tableKey}-${field}`;
+    const isFilterOpen = activeFilterColumn === filterId;
+    const brandColor = isLight ? 'text-purple-700 bg-purple-200' : 'text-purple-300 bg-purple-500/20';
+
+    return (
+      <div className={`col-span-${colSpan} flex items-center gap-1.5 relative`}>
+        <span className={`${isLight ? 'text-purple-700' : 'text-white'}`}>{label}</span>
+        <div className="flex items-center gap-0.5">
+          <button 
+            onClick={(e) => { e.stopPropagation(); handleSort(tableKey, field); }} 
+            className={`p-1 rounded transition-colors cursor-pointer ${isSorted ? brandColor : `hover:bg-hover hover:text-texto ${isLight ? 'text-purple-400' : 'text-white/60'}`}`}
+            title="Ordenar Coluna"
+          >
+             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transform ${isSorted && sortConfig[tableKey].direction === 'desc' ? '-rotate-90' : 'rotate-90'}`}><path d="m16 3-4 4-4-4"/><path d="M12 3v14"/><path d="m8 21 4-4 4 4"/><path d="M12 21V7"/></svg>
+          </button>
+          <button 
+            onClick={(e) => { e.stopPropagation(); setActiveFilterColumn(isFilterOpen ? null : filterId); }}
+            className={`p-1 rounded transition-colors cursor-pointer ${isFiltered || isFilterOpen ? (isLight ? 'bg-purple-200 text-purple-700' : 'bg-purple-500/30 text-purple-300') : `hover:bg-hover hover:text-texto ${isLight ? 'text-purple-400' : 'text-white/60'}`}`}
+            title="Filtrar Coluna"
+          >
+            <Filter size={12} />
+          </button>
+        </div>
+
+        {isFilterOpen && (
+          <div className={`absolute top-full left-0 mt-2 w-56 border rounded-xl shadow-[0_10px_50px_rgba(0,0,0,0.2)] z-50 p-3 font-normal normal-case tracking-normal text-sm transition-colors ${isLight ? 'bg-white border-borda text-texto' : 'bg-superficie border-borda text-texto'}`} onClick={e => e.stopPropagation()}>
+             <div className="flex justify-between items-center mb-3">
+               <span className="text-xs font-bold text-texto">Filtrar {label}</span>
+               <button onClick={() => setActiveFilterColumn(null)} className="text-opaco hover:text-texto transition-colors cursor-pointer"><X size={14}/></button>
+             </div>
+             <input 
+               type="text" 
+               placeholder="Digite aqui..." 
+               value={columnFilters[tableKey]?.[field] || ''}
+               onChange={(e) => setColumnFilters(prev => ({...prev, [tableKey]: { ...(prev[tableKey] || {}), [field]: e.target.value }}))}
+               className={`w-full border rounded-lg p-2 text-texto text-xs focus:outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 shadow-sm' : 'bg-fundo border-borda focus:border-purple-400'}`}
+               autoFocus
+             />
+             <div className="flex justify-end mt-3">
+               <button onClick={() => { setColumnFilters(prev => ({...prev, [tableKey]: { ...(prev[tableKey] || {}), [field]: '' }})); setActiveFilterColumn(null); }} className="text-[10px] uppercase font-bold tracking-widest text-opaco hover:text-texto transition-colors cursor-pointer">Limpar</button>
+             </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const GridHeader = ({ tableKey }: { tableKey: string }) => (
+    <div className={`grid grid-cols-12 min-w-[800px] md:min-w-0 gap-2 p-3 font-bold text-[10px] md:text-[11px] uppercase tracking-wider border-b shrink-0 items-center relative z-20 transition-colors ${isLight ? 'bg-purple-50 border-purple-200/60' : 'bg-purple-500/10 border-purple-500/20 text-white'}`}>
+      {renderHeaderCell(tableKey, 'Data', 'scheduled_date', '2')}
+      {renderHeaderCell(tableKey, 'Disciplina', 'discipline_id', '2')}
+      {renderHeaderCell(tableKey, 'Tópico Principal', 'ui_parent_topic_id', '3')}
+      {renderHeaderCell(tableKey, 'Assunto Final', 'topic_id', '4')}
+      <div className={`col-span-1 text-center ${isLight ? 'text-purple-700' : 'text-white'}`}>Ações</div>
+    </div>
+  );
+
+  const renderTaskRow = (task: any) => {
+    const inputClass = `w-full border rounded-lg px-2 py-1.5 text-texto text-[11px] md:text-xs focus:outline-none cursor-pointer truncate transition-all ${isLight ? 'bg-white border-borda hover:border-borda-forte focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-purple-400'}`;
+
+    return (
+      <div key={task.id} className={`grid grid-cols-12 min-w-[800px] md:min-w-0 gap-2 p-3 items-center border-b border-borda transition-colors text-sm ${task.is_completed ? (isLight ? 'bg-fundo/60 opacity-60' : 'bg-hover opacity-60') : (isLight ? 'hover:bg-sky-50/50' : 'hover:bg-hover')}`}>
+        <div className="col-span-2">
+          <input type="date" value={task.scheduled_date} onChange={(e) => handleUpdateTaskField(task.id, 'scheduled_date', e.target.value)} disabled={task.is_completed} className={inputClass} />
+        </div>
+        <div className="col-span-2">
+          <select value={task.discipline_id || ''} onChange={(e) => handleUpdateTaskField(task.id, 'discipline_id', e.target.value)} disabled={task.is_completed} className={inputClass}>
+            <option value="">Selecione...</option>
+            {allDisciplines.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        </div>
+        <div className="col-span-3">
+          <select value={task.ui_parent_topic_id || ''} onChange={(e) => handleUpdateTaskField(task.id, 'ui_parent_topic_id', e.target.value)} disabled={task.is_completed || !task.discipline_id} className={inputClass}>
+            <option value="">{task.discipline_id ? 'Selecione o Tópico...' : '---'}</option>
+            {allTopics.filter(tp => tp.discipline_id === task.discipline_id && tp.parent_id === null).map(tp => <option key={tp.id} value={tp.id} title={tp.name}>{tp.name}</option>)}
+          </select>
+        </div>
+        <div className="col-span-4">
+          <select value={task.topic_id || ''} onChange={(e) => handleUpdateTaskField(task.id, 'topic_id', e.target.value)} disabled={task.is_completed || !task.ui_parent_topic_id} className={inputClass}>
+            <option value="">{task.ui_parent_topic_id ? 'Selecione o Assunto...' : '---'}</option>
+            {allTopics.filter(tp => tp.discipline_id === task.discipline_id && isLeafLocal(tp.id, allTopics) && isDescendantOrSelfLocal(tp.id, task.ui_parent_topic_id, allTopics)).map(tp => <option key={tp.id} value={tp.id} title={tp.name}>{tp.name}</option>)}
+          </select>
+        </div>
+        
+        <div className="col-span-1 flex justify-center gap-1.5">
+          <button onClick={() => handleDuplicateTask(task)} disabled={task.is_completed} className={`p-1.5 rounded transition-colors cursor-pointer disabled:opacity-50 text-opaco ${isLight ? 'hover:text-sky-600 hover:bg-sky-100 bg-sky-50 md:bg-transparent' : 'hover:text-[#00a8e1] hover:bg-[#00a8e1]/10 bg-[#00a8e1]/10 md:bg-transparent'}`} title="Duplicar">
+             <BookOpen size={14} />
+          </button>
+          <button onClick={() => handleDeleteTask(task.id)} className={`p-1.5 text-opaco rounded transition-colors cursor-pointer ${isLight ? 'hover:text-red-600 hover:bg-red-100 bg-red-50 md:bg-transparent' : 'hover:text-red-500 hover:bg-red-500/10 bg-red-500/10 md:bg-transparent'}`} title="Remover">
+             <Trash2 size={14} />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[9999] flex justify-center items-end md:items-center">
+      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300" onClick={handleSafeClose} />
+      
+      <div className="relative w-full h-[100dvh] md:h-[90vh] md:max-w-[1100px] bg-superficie shadow-[0_20px_60px_rgba(0,0,0,0.4)] md:border border-borda rounded-none md:rounded-3xl flex flex-col animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 overflow-hidden transition-colors">
+        
+        {/* HEADER COM ABAS */}
+        <div className={`shrink-0 transition-colors border-b ${isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent border-sky-200/60' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'}`}>
+          <div className="p-6 md:px-8 pb-4 flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-colors ${isLight ? 'bg-white text-sky-600 border border-borda shadow-sm' : 'bg-[#00a8e1]/10 text-[#00a8e1] border border-[#00a8e1]/20'}`}>
+                <CalendarDays size={24} />
+              </div>
+              <div>
+                <h2 className="text-2xl font-black text-texto transition-colors">Central do Cronograma</h2>
+                <p className="text-opaco text-sm font-medium transition-colors hidden md:block">Planejamento e estruturação da sua trilha</p>
+              </div>
+            </div>
+            <button onClick={handleSafeClose} className="p-2 bg-hover hover:bg-borda rounded-full text-opaco hover:text-texto transition cursor-pointer"><X size={20} /></button>
+          </div>
+          
+          {/* ABAS */}
+          <div className="flex px-6 md:px-8 gap-6">
+             <button onClick={() => setActiveTab('config')} className={`pb-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'config' ? (isLight ? 'border-sky-600 text-sky-600' : 'border-[#00a8e1] text-[#00a8e1]') : 'border-transparent text-opaco hover:text-texto'}`}>
+                <Settings size={16} /> Parâmetros da Trilha
+             </button>
+             <button onClick={() => setActiveTab('grid')} className={`pb-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'grid' ? (isLight ? 'border-purple-600 text-purple-600' : 'border-purple-500 text-purple-400') : 'border-transparent text-opaco hover:text-texto'}`}>
+                <ListTodo size={16} /> Grade de Tarefas (Modo Livre)
+             </button>
+          </div>
+        </div>
+
+        {/* BODY */}
+        <div className="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar bg-superficie transition-colors">
+          
+          {isLoadingPlan ? (
+            <div className={`flex flex-col items-center justify-center h-full transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+              <Loader2 size={32} className="animate-spin mb-4" />
+              <span className="font-bold text-texto">Sincronizando...</span>
+            </div>
+          ) : activeTab === 'config' ? (
+            /* CONTEÚDO DA ABA 1 */
+            <>
+              {step === 1 && (
+                <div className="flex flex-col gap-6 animate-in fade-in max-w-2xl mx-auto">
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white shadow-md transition-colors ${isLight ? 'bg-sky-600' : 'bg-[#00a8e1]'}`}>1</div>
+                    <h3 className="text-xl font-bold text-texto transition-colors">Prazo do Projeto</h3>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 mt-2">
+                    <div className={`p-4 rounded-2xl border transition-colors ${isLight ? 'bg-fundo shadow-inner border-borda' : 'bg-fundo border-borda'}`}>
+                      <label className="block text-sm font-bold text-opaco mb-2 uppercase tracking-wider transition-colors">Início</label>
+                      <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`w-full text-texto border rounded-xl px-4 py-3 outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-[#00a8e1]'}`} />
+                    </div>
+                    <div className={`p-4 rounded-2xl border transition-colors ${isLight ? 'bg-fundo shadow-inner border-borda' : 'bg-fundo border-borda'}`}>
+                      <label className="block text-sm font-bold text-opaco mb-2 uppercase tracking-wider transition-colors">Término</label>
+                      <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`w-full text-texto border rounded-xl px-4 py-3 outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-[#00a8e1]'}`} />
+                    </div>
+                  </div>
+                </div>
+              )}
+              {step === 2 && (
+                <div className="flex flex-col gap-6 animate-in fade-in h-full">
+                  <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-2 md:mb-2 shrink-0 gap-3">
+                    
+                    <div className="flex items-center gap-3 flex-wrap">
+                       <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white shadow-md shrink-0 transition-colors ${isLight ? 'bg-purple-600' : 'bg-purple-500'}`}>2</div>
+                       <h3 className="text-xl font-bold text-texto transition-colors">Estrutura do Edital</h3>
+                    </div>
+
+                    <div className="flex items-center gap-2 w-full md:w-auto mt-2 md:mt-0 justify-start md:justify-end">
+                      {/* BOTÃO ESTÚDIO DE PROMPTS (SUTIL E ELEGANTE) */}
+                      <button onClick={() => setIsPromptBuilderOpen(true)} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg md:rounded-full text-[10px] md:text-xs font-bold uppercase tracking-widest transition-all cursor-pointer shadow-sm ${isLight ? 'bg-purple-100 text-purple-700 hover:bg-purple-200 border border-purple-200' : 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30 border border-purple-500/30'}`}>
+                        <Wand2 size={14}/> <span className="hidden md:inline">Estúdio de Prompts</span><span className="md:hidden">IA Edital</span>
+                      </button>
+                      <button onClick={handleManualSync} disabled={isGenerating} className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-[10px] md:text-xs font-bold uppercase tracking-widest transition-colors cursor-pointer disabled:opacity-50 shadow-sm ${isLight ? 'bg-white border-borda hover:bg-black/5 text-opaco hover:text-texto' : 'bg-hover border-borda text-opaco hover:text-texto'}`}>
+                        {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14}/>} <span className="hidden md:inline">Sincronizar Banco</span><span className="md:hidden">Sincronizar</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className={`flex-1 p-4 rounded-2xl border flex flex-col gap-3 transition-colors overflow-hidden ${isLight ? 'bg-fundo shadow-inner border-borda' : 'bg-fundo border-borda'}`}>
+                    <textarea value={rawStructure} onChange={(e) => setRawStructure(e.target.value)} placeholder="Cole seu edital aqui com recuos precisos..." className={`w-full h-full flex-1 text-texto border rounded-xl p-4 outline-none custom-scrollbar font-mono text-sm resize-none transition-all ${isLight ? 'bg-white border-borda focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-purple-400 shadow-sm'}`} />
+                  </div>
+                </div>
+              )}
+              {step === 3 && (
+                <div className="flex flex-col gap-6 animate-in fade-in h-full">
+                  <div className="flex items-center gap-3 mb-2 shrink-0">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white shadow-md transition-colors ${isLight ? 'bg-emerald-600' : 'bg-emerald-500'}`}>3</div>
+                    <h3 className="text-xl font-bold text-texto transition-colors">O Ciclo de Estudos</h3>
+                  </div>
+                  <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 pb-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {WEEK_DAYS.map(day => (
+                        <div key={day.id} className={`rounded-2xl border overflow-hidden flex flex-col transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-fundo border-borda'}`}>
+                          {/* Cabeçalho de Dia Verde Esmeralda (Premium) */}
+                          <div className="p-3 border-b font-bold text-center tracking-wider uppercase text-xs md:text-sm transition-colors bg-[#009966] text-white border-[#009966]">{day.name}</div>
+                          <div className="p-3 flex flex-col gap-2 flex-1 max-h-[250px] overflow-y-auto custom-scrollbar">
+                            {extractedDisciplines.map(disc => {
+                              const isSelected = weeklyPlan[day.id].includes(disc);
+                              return (
+                                <button key={`${day.id}-${disc}`} onClick={() => toggleDisciplineDay(day.id, disc)} className={`text-left p-2.5 rounded-xl text-xs font-bold transition-all border flex items-center justify-between group shadow-sm ${isSelected ? (isLight ? 'bg-[#009966]/10 border-[#009966]/40 text-[#007a52] shadow-sm' : 'bg-[#009966]/20 border-[#009966]/50 text-white') : (isLight ? 'bg-fundo border-borda text-opaco hover:border-borda-forte' : 'bg-superficie border-borda text-opaco hover:border-borda-forte')}`}>
+                                  <span className="truncate pr-2">{disc}</span>
+                                  <div className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${isSelected ? 'bg-[#009966] border-[#009966] text-white' : 'border-borda-forte'}`}>{isSelected && <CheckCircle2 size={12}/>}</div>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+             <div className="flex flex-col h-full animate-in fade-in">
+               <div className={`flex flex-col md:flex-row items-center justify-between gap-4 mb-4 p-4 rounded-2xl border transition-colors ${isLight ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
+                 <div className="flex items-center gap-4 w-full md:w-auto">
+                    <button onClick={() => handleAddManualTask(null)} className={`flex-1 md:flex-none justify-center flex items-center gap-2 px-4 py-2 border rounded-lg text-sm font-bold transition-all cursor-pointer shadow-sm ${isLight ? 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100' : 'bg-purple-600/20 text-purple-400 border-purple-500/30 hover:bg-purple-600/30'}`}>
+                      <Plus size={16}/> Adicionar
+                    </button>
+                    <button onClick={handleSmartPostpone} disabled={isGenerating} className={`flex-1 md:flex-none justify-center flex items-center gap-2 px-4 py-2 border rounded-lg text-sm font-bold transition-all cursor-pointer shadow-sm disabled:opacity-50 ${isLight ? 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100' : 'bg-[#00a8e1]/10 text-[#00a8e1] border-[#00a8e1]/30 hover:bg-[#00a8e1]/20'}`}>
+                      {isGenerating ? <Loader2 size={16} className="animate-spin"/> : <RefreshCw size={16}/>} Auto-Ajustar
+                    </button>
+                 </div>
+                 
+                 <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+                   <div className="flex bg-superficie border border-borda p-1 rounded-lg shadow-sm transition-colors">
+                      <button onClick={() => setViewMode('date')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${viewMode === 'date' ? (isLight ? 'bg-sky-600 text-white shadow-md' : 'bg-[#00a8e1] text-white shadow-md') : 'text-opaco hover:text-texto'}`}>
+                        <List size={14} /> Data
+                      </button>
+                      <button onClick={() => setViewMode('discipline')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${viewMode === 'discipline' ? (isLight ? 'bg-purple-600 text-white shadow-md' : 'bg-purple-500 text-white shadow-md') : 'text-opaco hover:text-texto'}`}>
+                        <FolderTree size={14} /> Pastas
+                      </button>
+                   </div>
+                   <button onClick={() => setHideCompleted(!hideCompleted)} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer border ${hideCompleted ? 'bg-hover text-texto border-borda-forte shadow-sm' : 'bg-transparent text-opaco border-transparent hover:bg-hover'}`}>
+                      <Filter size={14}/> {hideCompleted ? 'Pendentes' : 'Todas'}
+                   </button>
+                 </div>
+               </div>
+
+               {isLoadingGrid ? (
+                 <div className={`flex flex-col items-center justify-center flex-1 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}>
+                   <Loader2 size={32} className="animate-spin mb-4" />
+                   <span className="font-bold text-texto">Sincronizando tarefas...</span>
+                 </div>
+               ) : (
+                 <div className="flex-1 overflow-y-auto custom-scrollbar relative">
+                   {/* DICA DE NAVEGAÇÃO MOBILE: DESLIZE PARA O LADO */}
+                   <div className="flex md:hidden items-center justify-center gap-2 mb-3 text-opaco text-[10px] uppercase font-bold tracking-widest bg-hover p-2 rounded-xl border border-borda w-max mx-auto shadow-sm">
+                      <ArrowRightLeft size={12}/> Deslize a tabela para os lados
+                   </div>
+
+                   {viewMode === 'date' && (
+                     // RESOLVIDO: O overflow-hidden aqui em cima esconde o fundo quadrado vazando nas pontas arredondadas (pontinhas cinzas).
+                     <div className={`rounded-2xl border flex flex-col pb-0 md:pb-4 transition-colors overflow-hidden ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-fundo border-borda'}`}>
+                       <div className="w-full overflow-x-auto hide-scrollbar md:custom-scrollbar">
+                         <div className="min-w-[800px] md:min-w-0 flex flex-col">
+                           <GridHeader tableKey="all" />
+                           <div className="flex flex-col bg-superficie transition-colors">
+                             {getProcessedTasks(baseVisibleTasks, 'all').length > 0 ? (
+                               getProcessedTasks(baseVisibleTasks, 'all').map(renderTaskRow)
+                             ) : (
+                               <div className="p-8 text-center text-opaco font-medium text-sm transition-colors">Nenhuma tarefa encontrada neste filtro.</div>
+                             )}
+                           </div>
+                         </div>
+                       </div>
+                     </div>
+                   )}
+
+                   {viewMode === 'discipline' && (
+                     <div className="flex flex-col gap-4 pb-20">
+                       {Object.entries(tasksByDiscipline).map(([discId, tasks]) => {
+                          const discName = discId === 'unassigned' ? 'Sem Disciplina' : allDisciplines.find(d => d.id === discId)?.name || 'Desconhecida';
+                          const isExpanded = expandedGridDisciplines[discId];
+                          const processedDiscTasks = getProcessedTasks(tasks as any[], discId);
+                          
+                          return (
+                            <div key={discId} className={`rounded-2xl border overflow-hidden transition-all shadow-md hover:shadow-lg ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
+                              <button onClick={() => toggleGridDiscipline(discId)} className={`w-full flex items-center justify-between p-4 transition-all cursor-pointer ${isLight ? 'bg-gradient-to-r from-purple-100/50 to-transparent hover:from-purple-100' : 'bg-gradient-to-r from-purple-500/10 to-transparent hover:from-purple-500/20'}`}>
+                                 <div className="flex items-center gap-3">
+                                   {isExpanded ? <ChevronDown size={18} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} /> : <ChevronRight size={18} className="text-opaco" />}
+                                   <span className={`font-bold uppercase tracking-wider text-sm transition-colors ${isExpanded ? (isLight ? 'text-sky-700' : 'text-[#00a8e1]') : 'text-texto'}`}>{discName}</span>
+                                 </div>
+                                 <span className="text-xs font-bold text-opaco bg-hover px-3 py-1 rounded-lg border border-borda transition-colors">{(tasks as any)?.length || 0} Tarefas</span>
+                              </button>
+                              
+                              {isExpanded && (
+                                <div className="border-t border-borda bg-fundo/50 transition-colors">
+                                   <div className="w-full overflow-x-auto hide-scrollbar md:custom-scrollbar">
+                                     <div className="min-w-[800px] md:min-w-0 flex flex-col">
+                                       <GridHeader tableKey={discId} />
+                                       <div className="flex flex-col bg-superficie transition-colors">
+                                         {processedDiscTasks.length > 0 ? (
+                                           processedDiscTasks.map(renderTaskRow)
+                                         ) : (
+                                           <div className="p-8 text-center text-opaco font-medium text-sm transition-colors">Nenhuma tarefa encontrada neste filtro.</div>
+                                         )}
+                                       </div>
+                                     </div>
+                                   </div>
+                                   {discId !== 'unassigned' && (
+                                     <div className={`p-3 border-t border-borda flex justify-center transition-colors ${isLight ? 'bg-black/5' : 'bg-hover'}`}>
+                                        <button onClick={() => handleAddManualTask(discId)} className={`flex items-center gap-2 px-4 py-2 border rounded-lg text-xs font-bold transition-all cursor-pointer shadow-sm ${isLight ? 'bg-purple-50 text-purple-700 hover:bg-purple-100 border-purple-200' : 'bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 border-purple-500/30'}`}>
+                                           <Plus size={14} /> Adicionar Nova Linha em {discName}
+                                        </button>
+                                     </div>
+                                   )}
+                                </div>
+                              )}
+                            </div>
+                          )
+                       })}
+                     </div>
+                   )}
+                 </div>
+               )}
+             </div>
+          )}
+        </div>
+
+        {/* FOOTER CONTROLS (SÓ APARECE NA ABA CONFIG) */}
+        {activeTab === 'config' && !isLoadingPlan && (
+          <div className="p-4 md:p-6 bg-fundo border-t border-borda flex justify-between items-center shrink-0 transition-colors gap-4">
+            <div className="flex gap-1.5 md:gap-2 shrink-0">
+              {[1, 2, 3].map(s => (
+                <div key={s} className={`w-6 h-1 md:w-12 md:h-1.5 rounded-full transition-colors ${step >= s ? (isLight ? 'bg-sky-500' : 'bg-[#00a8e1]') : 'bg-borda-forte'}`} />
+              ))}
+            </div>
+            <div className="flex gap-2 md:gap-3 shrink-0">
+              {step > 1 && <button onClick={() => setStep(s => s - 1)} disabled={isGenerating} className="px-4 py-2 md:px-6 md:py-3 rounded-xl font-bold text-xs md:text-sm text-opaco hover:text-texto hover:bg-hover transition-all cursor-pointer disabled:opacity-50 border border-transparent hover:border-borda shadow-sm">Voltar</button>}
+              {step === 1 && <button onClick={() => setStep(2)} className={`px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}>Próximo <ChevronRight size={16} /></button>}
+              {step === 2 && <button onClick={handlePrepareStep3} className={`px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md ${isLight ? 'bg-purple-600 hover:bg-purple-700' : 'bg-purple-500 hover:bg-purple-400'}`}>Ajustar Grade <CalendarDays size={14} /></button>}
+              {step === 3 && <button onClick={handleGeneratePlan} disabled={isGenerating} className={`px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md disabled:opacity-50 ${isLight ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-500 hover:bg-emerald-400'}`}>{isGenerating ? <><Loader2 size={14} className="animate-spin"/> {progressMsg}</> : <><Play size={14} className="fill-current"/> <span className="hidden md:inline">Salvar e Atualizar Calendário</span><span className="md:hidden">Salvar Grade</span></>}</button>}
+            </div>
+          </div>
+        )}
+
+      {/* ============================================================== */}
+      {/* DRAWER DO ESTÚDIO DE PROMPTS PARA O EDITAL                     */}
+      {/* (Mobile: Bottom Sheet | Desktop: Center Full Modal Premium)    */}
+      {/* ============================================================== */}
+      {isPromptBuilderOpen && (
+        <div className="absolute inset-0 z-[10000] flex justify-center items-end md:items-center overflow-hidden">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in" onClick={() => setIsPromptBuilderOpen(false)} />
+          
+          <div className={`w-full md:max-w-[1100px] h-[95vh] md:h-[90vh] bg-superficie md:rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.5)] relative z-10 flex flex-col animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-300 transition-colors max-md:rounded-t-[2rem] border-t md:border border-borda ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
+            
+            <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
+            
+            <div className="p-4 md:p-6 border-b border-borda flex justify-between items-center transition-colors max-md:pt-2 max-md:border-none shrink-0">
+              <h3 className="text-base md:text-xl font-black flex items-center gap-2 text-texto"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={24}/> Estruturador de Edital Premium</h3>
+              <button onClick={() => setIsPromptBuilderOpen(false)} className="text-opaco hover:text-texto bg-hover rounded-full transition-colors cursor-pointer p-2"><X size={20}/></button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
+              {/* O GRID MAGNÍFICO DO DESKTOP: Divisão em 2 Colunas */}
+              <div className="flex flex-col md:grid md:grid-cols-2 gap-6 md:gap-10 h-full">
+                
+                {/* COLUNA ESQUERDA: PARÂMETROS */}
+                <div className="flex flex-col gap-6">
+                  {/* O Concurso e o Cargo */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-2">
+                      <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Concurso / Banca</label>
+                      <input type="text" value={pbConcurso} onChange={(e) => setPbConcurso(e.target.value)} placeholder="Ex: Polícia Federal" className={`w-full ${isLight ? 'bg-fundo shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Cargo Desejado</label>
+                      <input type="text" value={pbCargo} onChange={(e) => setPbCargo(e.target.value)} placeholder="Ex: Agente" className={`w-full ${isLight ? 'bg-fundo shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                    </div>
+                  </div>
+
+                  {/* Origem e Foco */}
+                  <div className={`p-4 md:p-5 rounded-2xl border flex flex-col gap-4 transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-fundo border-borda'}`}>
+                    <div>
+                      <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 mb-3 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Origem do Edital</label>
+                      <select value={pbModo} onChange={(e) => setPbModo(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                        <option value="anexo">Vou colar o edital para ela</option>
+                        <option value="ia">A IA deve buscar o edital sozinha</option>
+                      </select>
+                    </div>
+                    <div className="w-full h-px bg-borda"></div>
+                    <div>
+                      <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 mb-3 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-500'}`}><BookOpen size={16}/> 2. Disciplinas (Foco)</label>
+                      <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm mb-3 ${isLight ? 'focus:border-purple-500' : 'focus:border-purple-400'}`}>
+                        <option value="completo">Mapear o Edital Completo</option>
+                        <option value="especifico">Mapear Disciplinas Específicas</option>
+                      </select>
+                      {pbFoco === 'especifico' && (
+                        <input type="text" value={pbDisciplinasEspecificas} onChange={(e) => setPbDisciplinasEspecificas(e.target.value)} placeholder="Ex: Informática, RLM e Português" className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors shadow-sm ${isLight ? 'focus:border-purple-500' : 'focus:border-purple-400'}`} />
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* COLUNA DIREITA: RESULTADO E AÇÃO */}
+                <div className="mt-2 md:mt-0 flex flex-col flex-1 min-h-[220px] md:min-h-full">
+                  <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider mb-2 flex justify-between items-center transition-colors pl-1 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                    <span>Seu Prompt de Extração</span>
+                  </label>
+                  <div className={`w-full flex-1 border border-borda rounded-2xl p-4 md:p-6 text-[11px] md:text-xs font-mono whitespace-pre-wrap overflow-y-auto custom-scrollbar transition-colors shadow-inner ${isLight ? 'bg-fundo text-texto/80' : 'bg-black/40 text-[#8197a4]'}`}>
+                    {generateSyllabusPrompt()}
+                  </div>
+
+                  <div className="mt-4 md:mt-6 shrink-0">
+                    <button 
+                      onClick={handleCopyPrompt}
+                      className={`w-full py-3.5 md:py-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-600 text-white shadow-emerald-600/30' : 'bg-green-500 text-white shadow-green-500/20') : (isLight ? 'bg-sky-600 text-white hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20')}`}
+                    >
+                      {isCopied ? <><CheckCircle2 size={18}/> Pronto para usar na sua IA!</> : <><Copy size={18}/> Copiar Prompt Completo</>}
+                    </button>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      </div>
+    </div>
+  );
+}
