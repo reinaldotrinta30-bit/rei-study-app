@@ -382,7 +382,8 @@ REGRAS VITAIS:
          apiMessages[apiMessages.length - 1].text += `\n\n[O usuário anexou os seguintes arquivos para análise: ${fileNames}. Analise-os para responder ou gerar o conteúdo solicitado.]`;
       }
 
-      const response = await fetch('/api/nob', { 
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
+      const response = await fetch(`${apiUrl}/api/nob`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
         body: JSON.stringify({ 
@@ -509,7 +510,8 @@ REGRAS VITAIS:
       \`\`\``;
 
       // 5. Aciona o LLM via API
-      const response = await fetch('/api/nob', {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
+      const response = await fetch(`${apiUrl}/api/nob`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -651,7 +653,8 @@ REGRAS VITAIS:
       }
       \`\`\``;
 
-      const response = await fetch('/api/nob', {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
+      const response = await fetch(`${apiUrl}/api/nob`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -798,7 +801,8 @@ REGRAS VITAIS:
       }
       \`\`\``;
 
-      const response = await fetch('/api/nob', {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
+      const response = await fetch(`${apiUrl}/api/nob`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -930,7 +934,8 @@ REGRAS VITAIS:
       }
       \`\`\``;
 
-      const response = await fetch('/api/nob', {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
+      const response = await fetch(`${apiUrl}/api/nob`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1026,7 +1031,8 @@ REGRAS VITAIS:
       }
       \`\`\``;
 
-      const response = await fetch('/api/nob', {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
+      const response = await fetch(`${apiUrl}/api/nob`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1432,7 +1438,8 @@ REGRAS VITAIS:
       3. Formate o texto visualmente bonito para um chat, usando emojis sutis, bullet points, negritos nos números importantes e parágrafos curtos.
       4. Termine a resposta EXATAMENTE com um "Plano de Ação Tático": o que ele deve fazer amanhã para corrigir a rota?`;
 
-      const response = await fetch('/api/nob', {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
+      const response = await fetch(`${apiUrl}/api/nob`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: [{ role: 'user', text: secretPrompt }], contextName: ctx.name, provider: selectedProvider })
       });
@@ -1671,7 +1678,8 @@ REGRAS VITAIS:
       }
       \`\`\``;
 
-      const response = await fetch('/api/nob', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', text: secretPrompt }], contextName: activeContext.name, provider: selectedProvider }) });
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || '';
+      const response = await fetch(`${apiUrl}/api/nob`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', text: secretPrompt }], contextName: activeContext.name, provider: selectedProvider }) });
       const data = await response.json();
       if (!data.success) throw new Error(data.error);
 
