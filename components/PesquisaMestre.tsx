@@ -324,7 +324,7 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
          
          if (pendingTasks.length > 0) {
             agendaList = pendingTasks.slice(0, 20).map((t:any) => {
-               const dName = dcs.find((d:any) => d.id === t.disciplineId)?.name || 'Geral';
+               const dName = (dcs as any[]).find((d:any) => d.id === t.disciplineId)?.name || 'Geral';
                const status = t.scheduledDate < todayStr ? '(ATRASADA)' : t.scheduledDate === todayStr ? '(HOJE)' : '(FUTURA)';
                return `[TaskID: ${t.id}] Data: ${t.scheduledDate} ${status} | Alvo: ${dName} | Missão: ${t.title}`;
             }).join('\n');
