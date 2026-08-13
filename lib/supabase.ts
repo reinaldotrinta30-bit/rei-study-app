@@ -1,12 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 
-// Puxa as variáveis e aplica um filtro (fallback para garantir a compilação)
-const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
-const rawKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder_key';
+// Inserção direta para ignorar o bug de variáveis de ambiente do Next.js
+const supabaseUrl = 'https://qsjihvmeqwrdanxkbbih.supabase.co';
 
-// O segredo militar: .trim() arranca espaços em branco e o .replace arranca aspas acidentais
-const supabaseUrl = rawUrl.trim().replace(/^["']|["']$/g, '');
-const supabaseAnonKey = rawKey.trim().replace(/^["']|["']$/g, '');
+const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFzamlodm1lcXdyZGFueGtiYmloIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ5OTU1NzEsImV4cCI6MjEwMDU3MTU3MX0.T-4ToAnkgkWBISLAjyHCT5fVW1klJbpM96YJfAGOY9Y';
 
-// Cria e exporta o cliente oficial de conexão com a URL 100% limpa
+// Cria o cliente com a rota blindada
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
