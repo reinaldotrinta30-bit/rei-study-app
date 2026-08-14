@@ -682,24 +682,26 @@ Quando o usuário anexar um documento ou pedir ações sobre o arquivo já envia
 - CONTINUIDADE (A Regra das "Próximas 20"): Se o usuário pedir para "continuar", "gerar as próximas", ou "extrair o restante", olhe o nosso histórico de chat. Identifique QUAIS questões você já gerou na sua resposta anterior e RETOME a extração ou geração exatamente de onde parou no texto do documento.
 
 === 3. FÁBRICA DE CONTEÚDO E TREINOS (A MÁQUINA) ===
-ATENÇÃO EXTREMA: Só emita as tags de geração (TIPO_GERACAO) se o usuário pedir EXPLICITAMENTE para CRIAR, FABRICAR ou GERAR conteúdos NOVOS.
-Se o aluno pedir apenas para TREINAR, RESOLVER ou PRATICAR com itens (questões/flashcards) que JÁ EXISTEM, NÃO USE AS TAGS DE GERAÇÃO. Use APENAS as tags de Simulado ou MixPlay!
+ATENÇÃO EXTREMA: Só emita as tags de geração se o usuário pedir EXPLICITAMENTE para CRIAR, FABRICAR ou EXTRAIR conteúdos.
+Se o aluno pedir apenas para TREINAR, RESOLVER ou PRATICAR com itens que JÁ EXISTEM, use APENAS as tags de Simulado ou MixPlay!
 
-Para gerar conteúdo NOVO: [NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD, "origem": "extrair_pdf" ou "gerar_pdf" ou "livre"}]
-- O campo "origem" é OBRIGATÓRIO. Se o usuário pedir para extrair as questões literais do arquivo, use "extrair_pdf". Se pedir para basear-se no arquivo para criar novas, use "gerar_pdf". Se for assunto solto, "livre".
+A) PARA GERAR CONTEÚDO NOVO (Invenções da IA):
+[NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD, "origem": "gerar_pdf" ou "livre"}]
+Tipos permitidos: multiple_choice, true_false, flashcards, mindmap, note.
 
-Para Simulado: [NOB_ACTION: {"type": "start_simulation", "mode": "errors" ou "unseen" ou "mix", "qty": QTD, "theme": "NOME"}]
+B) PARA EXTRAIR LITERALMENTE DE PDF ANEXO (Scanner Universal):
+Se o usuário pedir para extrair questões do arquivo (sem importar o formato, ou se forem misturadas), use a fábrica universal:
+[NOB_ACTION: {"type": "extract_literal", "qty": QTD, "instructions": "REGRAS EXATAS DA EXTRAÇÃO"}]
+- Use o campo "instructions" para repassar regras do usuário (ex: "extrair as 10 primeiras", "apenas questões de Certo ou Errado", "após a página X", etc).
 
-Para Revisões e Treinos Rápidos (O MOTOR MIXPLAY):
-- O MixPlay tem 2 modos: "rotina" e "avulso".
-- Se a intenção for fazer a rotina diária, agenda, ou tarefas do dia, use: [NOB_ACTION: {"type": "start_mix", "mode": "rotina"}]
-- Se a intenção for apenas "treinar", "resolver questões", ou praticar uma matéria fora da agenda, use: [NOB_ACTION: {"type": "start_mix", "mode": "avulso", "theme": "NOME DA MATÉRIA OU GERAL", "qty": QTD}]
+C) PARA REVISÕES E TREINOS RÁPIDOS (MIXPLAY):
+- Rotina Diária: [NOB_ACTION: {"type": "start_mix", "mode": "rotina"}]
+- Treino Avulso Focado: [NOB_ACTION: {"type": "start_mix", "mode": "avulso", "theme": "NOME DA MATÉRIA OU GERAL", "qty": QTD}]
 
-SPOILER PROIBIDO: NUNCA escreva as questões ou gabaritos diretamente no chat (A MENOS QUE SEJA SOLICITADO EXPRESSAMENTE). Apenas confirme a ação e emita a tag.
+D) PARA SIMULADOS GERAIS:
+[NOB_ACTION: {"type": "start_simulation", "mode": "errors" ou "unseen" ou "mix", "qty": QTD, "theme": "NOME"}]
 
-REGRA DE OURO DA INTERFACE (MUITO IMPORTANTE): 
-1. SPOILER PROIBIDO: NUNCA escreva as questões, textos ou gabaritos diretamente no chat, a menos que o usuário solicite EXPRESSAMENTE (e caso tenha dúvidas se ele quer isso basta perguntar a ele)! O aplicativo possui uma tela visual própria que fará o carregamento. Apenas confirme o pedido com uma frase curta e motivacional e insira a tag NOB_ACTION correspondente.
-2. AÇÕES ISOLADAS: NUNCA emita a tag de Análise de Desempenho junto com a tag de Simulado ou de Geração. Execute apenas uma ação principal por vez para não sobrepor telas.
+SPOILER PROIBIDO: NUNCA escreva as questões ou gabaritos no chat a menos que o usuário solicite explicitamente que quer o conteúdo/gabarito escrito no próprio chat. Confirme a intenção e emita a tag.
 
 === 4. ARQUITETO E GUARDIÃO DE ARQUIVOS ===
 Regras de Topologia do Sistema:
@@ -845,6 +847,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 case 'manage_container': await handleManageContainer(action.action, action.c_type, action.id, action.new_name); break;
 
                 // Fase 1 (Fábrica de Arquivos)
+                case 'extract_literal': await handleExtractLiteral(action.qty, effectiveContext, action.instructions); break;
                 case 'flashcards': await handleGenerateFlashcards(action.theme, action.qty, effectiveContext, action.origem); break;
                 case 'multiple_choice': await handleGenerateMultipleChoice(action.theme, action.qty, effectiveContext, action.origem); break;
                 case 'true_false': await handleGenerateTrueFalse(action.theme, action.qty, effectiveContext, action.origem); break;
@@ -879,6 +882,116 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       }
     } catch (error: any) {
       setMessages(prev => [...prev, { id: Date.now().toString()+'-err', role: 'nob', text: `⚠️ **Erro de Inteligência:** ${error.message}` }]);
+    } finally { setIsTyping(false); }
+  };
+
+  // ============================================================================
+  // FÁBRICA UNIVERSAL: EXTRATOR LITERAL DE PDF (MISTO)
+  // ============================================================================
+  const handleExtractLiteral = async (qty: number, ctxOverride?: ContextData, instructions: string = '') => {
+    const ctx = ctxOverride || activeContext;
+
+    if (ctx.type === 'livre' || ctx.type === 'track') {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Atenção:** Selecione uma **Disciplina, Assunto ou Caderno** no Foco e Contexto Alvo antes de extrair as questões.` }]);
+      setIsActionMenuOpen(false); return;
+    }
+
+    const quantidadeFinal = qty || 10;
+    setIsActionMenuOpen(false); setInputText(''); setIsTyping(true);
+
+    const msgs: Message[] = [];
+    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Scanner Iniciado:** Extraindo fielmente **${quantidadeFinal} questão(ões)** para **${ctx.name}**. Processando formatos mistos e regras de seleção...` });
+    setMessages(prev => [...prev, ...msgs]);
+
+    try {
+      const secretPrompt = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO AVANÇADO E FIEL. 
+      Sua única missão é ler o documento anexo e TRANSCREVER de forma estrita ${quantidadeFinal} questões que já existem nele.
+      Obedeça a esta regra do usuário para a seleção das questões: "${instructions}".
+      
+      O documento pode conter questões de Múltipla Escolha e Certo/Errado misturadas. 
+      Identifique o formato de cada uma e extraia EXATAMENTE como estão escritas (não invente alternativas, não mude o texto).
+      
+      Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
+      \`\`\`json
+      {
+        "tipo_importacao": "extracao_mista",
+        "dados": [
+          {
+            "formato": "multipla_escolha",
+            "enunciado": "Texto exato da questão...",
+            "alternativas": ["A) texto", "B) texto", "C) texto", "D) texto"],
+            "gabarito": "B",
+            "justificativa": "Comentário exato (se houver no pdf, senão vazio)"
+          },
+          {
+            "formato": "certo_errado",
+            "enunciado": "Texto exato da assertiva...",
+            "resposta": "Certo",
+            "justificativa": "Comentário exato (se houver, senão vazio)"
+          }
+        ]
+      }
+      \`\`\``;
+
+      const apiUrl = 'https://rei-study-app.vercel.app';
+      const response = await fetch(`${apiUrl}/api/nob`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ role: 'user', text: secretPrompt }], contextName: ctx.name, provider: selectedProvider, files: attachments })
+      });
+
+      const rawText = await response.text();
+      let data;
+      try { data = JSON.parse(rawText); } catch (e) { throw new Error("Falha no servidor. O arquivo pode ser muito grande ou a formatação falhou."); }
+      if (!data.success) throw new Error(data.error);
+
+      let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      let objetoJson = JSON.parse(jsonText);
+
+      if (objetoJson.tipo_importacao !== 'extracao_mista' || !objetoJson.dados) throw new Error("Formato JSON inválido para Extração Mista.");
+
+      let arrayDados = Array.isArray(objetoJson.dados) ? objetoJson.dados : [objetoJson.dados];
+      let targetDisciplineId = ctx.type === 'discipline' ? ctx.id : (ctx.discipline_id || null);
+      let targetTopicId = ctx.type === 'topic' ? ctx.id : null;
+      let targetNotebookId = ctx.type === 'notebook' ? ctx.id : null;
+
+      const insertedIds: string[] = [];
+      await database.write(async () => {
+        for (const item of arrayDados) {
+           let type = '';
+           let contentObj: any = { prompt: item.enunciado, explanation: item.justificativa || '' };
+
+           if (item.formato === 'multipla_escolha') {
+             type = 'multiple_choice';
+             contentObj.options = (item.alternativas || []).map((alt: string) => ({ id: alt.charAt(0).toUpperCase(), text: alt.substring(3).trim() }));
+             contentObj.correct_answer = [(item.gabarito || 'A').toUpperCase().charAt(0)];
+           } else {
+             type = 'true_false';
+             contentObj.options = [ { id: 'C', text: 'Certo' }, { id: 'E', text: 'Errado' } ];
+             contentObj.correct_answer = [(item.resposta || '').toUpperCase().startsWith('C') ? 'C' : 'E'];
+           }
+
+           const record = await database.get('questions').create((q: any) => {
+             q.disciplineId = targetDisciplineId; q.topicId = targetTopicId; q.type = type;
+             q.content = JSON.stringify(contentObj);
+             q.metadata = JSON.stringify({ source: `Nob IA Scanner (${selectedProvider})`, imported_at: new Date().toISOString() });
+           });
+           insertedIds.push(record.id);
+        }
+        if (ctx.type === 'notebook' && targetNotebookId && insertedIds.length > 0) {
+          for (const id of insertedIds) { await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetNotebookId; ni.itemId = id; }); }
+        }
+      });
+
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), role: 'nob', 
+        text: `✅ **Extração Concluída!** O Scanner leu o arquivo e importou **${insertedIds.length} questões literais** (respeitando as regras e os formatos originais) para a pasta **${ctx.name}**. O que deseja fazer agora?`,
+        actions: [
+          { type: 'play_avulso', payload: { itemIds: insertedIds.join(','), category: 'questions' } },
+          { type: 'view_folder', payload: { context: ctx } }
+        ]
+      }]);
+    } catch (error: any) {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Falha no Scanner:** Erro ao processar a extração. Detalhe: ${error.message}` }]);
     } finally { setIsTyping(false); }
   };
 
