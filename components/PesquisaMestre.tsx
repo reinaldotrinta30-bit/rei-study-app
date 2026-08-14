@@ -376,10 +376,10 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
       // Mapeamento espacial da disciplina
       if (term !== 'geral' && term !== 'tudo') {
         const discs = await database.get('disciplines').query().fetch();
-        const foundDisc = discs.find((d: any) => d.name.toLowerCase().includes(term));
+        const foundDisc = discs.find((d: any) => (d as any).name?.toLowerCase().includes(term));
         if (foundDisc) { 
           targetId = foundDisc.id; 
-          targetName = foundDisc.name; 
+          targetName = (foundDisc as any).name; 
         }
       }
 
@@ -413,13 +413,13 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
       let effectiveTargetName = targetName || 'Geral';
       const term = targetName?.toLowerCase().trim() || '';
 
-      // Tenta mapear a disciplina pelo nome
+     // Tenta mapear a disciplina pelo nome
       if (term) {
         const discs = await database.get('disciplines').query().fetch();
-        const foundDisc = discs.find((d: any) => d.name.toLowerCase().includes(term));
+        const foundDisc = discs.find((d: any) => (d as any).name?.toLowerCase().includes(term));
         if (foundDisc) {
           targetId = foundDisc.id;
-          effectiveTargetName = foundDisc.name;
+          effectiveTargetName = (foundDisc as any).name;
         }
       }
 
