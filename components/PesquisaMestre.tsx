@@ -483,6 +483,47 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
     }
   };
 
+  // ============================================================================
+  // O ARQUITETO (Criação e Gestão de Pastas, Trilhas e Cadernos)
+  // ============================================================================
+  const handleCreateContainer = async (containerType: 'notebook' | 'track' | 'discipline' | 'topic', name: string, parentId?: string) => {
+    try {
+      await database.write(async () => {
+        if (containerType === 'notebook') {
+          await database.get('notebooks').create((n: any) => { n.name = name; n.parentId = parentId || null; });
+        } else if (containerType === 'track') {
+          await database.get('tracks').create((t: any) => { t.name = name; });
+        } else if (containerType === 'discipline') {
+          await database.get('disciplines').create((d: any) => { d.name = name; d.trackId = parentId; });
+        } else if (containerType === 'topic') {
+          await database.get('topics').create((t: any) => { t.name = name; t.disciplineId = parentId; t.parentId = null; });
+        }
+      });
+      const typeName = containerType === 'notebook' ? 'Caderno' : containerType === 'track' ? 'Trilha' : containerType === 'discipline' ? 'Disciplina' : 'Assunto';
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `✅ **Estrutura Montada!** ${typeName} "**${name}**" criad${containerType==='track' || containerType==='discipline' ? 'a' : 'o'} com sucesso no seu sistema.` }]);
+    } catch (e: any) {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Erro na arquitetura:** ${e.message}` }]);
+    }
+  };
+
+  const handleManageContainer = async (actionType: 'delete' | 'rename', containerType: 'notebook'|'track'|'discipline'|'topic', id: string, newName?: string) => {
+    try {
+      await database.write(async () => {
+        const table = containerType === 'notebook' ? 'notebooks' : containerType === 'track' ? 'tracks' : containerType === 'discipline' ? 'disciplines' : 'topics';
+        const record = await database.get(table).find(id);
+        if (actionType === 'delete') {
+          await record.destroyPermanently();
+        } else if (actionType === 'rename' && newName) {
+          await record.update((r: any) => { r.name = newName; });
+        }
+      });
+      const actName = actionType === 'delete' ? 'foi excluída permanentemente' : `foi renomeada para **${newName}**`;
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `✅ Operação confirmada: A pasta/trilha ${actName}.` }]);
+    } catch (e: any) {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Falha estrutural:** Não foi possível ${actionType === 'delete' ? 'excluir' : 'renomear'} o item. O ID pode estar incorreto.` }]);
+    }
+  };
+
   // =========================================================================
   // MOTOR DE CHAT E INTENT ROUTER (O Cérebro Autônomo Multi-Ações do NOB)
   // =========================================================================
@@ -606,12 +647,22 @@ REGRA DE OURO DA INTERFACE (MUITO IMPORTANTE):
 1. SPOILER PROIBIDO: NUNCA escreva as questões, textos ou gabaritos diretamente no chat, a menos que o usuário solicite EXPRESSAMENTE (e caso tenha dúvidas se ele quer isso basta perguntar a ele)! O aplicativo possui uma tela visual própria que fará o carregamento. Apenas confirme o pedido com uma frase curta e motivacional e insira a tag NOB_ACTION correspondente.
 2. AÇÕES ISOLADAS: NUNCA emita a tag de Análise de Desempenho junto com a tag de Simulado ou de Geração. Execute apenas uma ação principal por vez para não sobrepor telas.
 
-=== 4. GUARDIÃO DE ARQUIVOS E AGENDA ===
+=== 4. ARQUITETO E GUARDIÃO DE ARQUIVOS ===
+Se o usuário pedir para CRIAR PASTAS, CADERNOS, TRILHAS ou DISCIPLINAS:
+- Criar Caderno: [NOB_ACTION: {"type": "create_container", "c_type": "notebook", "name": "NOME"}]
+- Criar Trilha: [NOB_ACTION: {"type": "create_container", "c_type": "track", "name": "NOME"}]
+- Criar Disciplina (Requer ID da Trilha): [NOB_ACTION: {"type": "create_container", "c_type": "discipline", "name": "NOME", "parent_id": "ID_DA_TRILHA_MAE"}]
+- Criar Assunto (Requer ID da Disc.): [NOB_ACTION: {"type": "create_container", "c_type": "topic", "name": "NOME", "parent_id": "ID_DA_DISC_MAE"}]
+
+Se o usuário pedir para RENOMEAR ou EXCLUIR PASTAS:
+- Renomear: [NOB_ACTION: {"type": "manage_container", "action": "rename", "c_type": "TIPO (notebook/track/discipline/topic)", "id": "ID_EXATO_DO_MAPA", "new_name": "NOVO NOME"}]
+- Excluir Pasta/Trilha INTEIRA: [NOB_ACTION: {"type": "manage_container", "action": "delete", "c_type": "TIPO", "id": "ID_EXATO_DO_MAPA"}]
+
 Itens na pasta atual:\n${contextItemsList}
-- Excluir item: [NOB_ACTION: {"type": "delete_item", "item_id": "COLOQUE_O_ID_AQUI"}]
-- Limpar pasta: [NOB_ACTION: {"type": "clear_folder"}]
-- Mover/Copiar: [NOB_ACTION: {"type": "move_item" ou "copy_item", "item_id": "COLOQUE_O_ID_AQUI", "target_name": "DESTINO"}]
-REGRA VITAL DE SEGURANÇA: NUNCA invente IDs. Para excluir/mover, o ID DEVE estar listado acima. Se o arquivo estiver em outra pasta, navegue até ela primeiro usando change_context e peça confirmação antes de apagar/mover.
+Se o usuário quiser manipular ARQUIVOS DENTRO DA PASTA ATUAL:
+- Excluir arquivo: [NOB_ACTION: {"type": "delete_item", "item_id": "ID"}]
+- Mover/Copiar arquivo: [NOB_ACTION: {"type": "move_item" ou "copy_item", "item_id": "ID", "target_name": "DESTINO"}]
+REGRA VITAL: Nunca invente IDs de pastas ou arquivos. Busque o ID correto no "MAPA DE PASTAS" acima ou pergunte ao usuário.
 
 === 5. TUTOR PERSONALIZADO E IDENTIFICADOR DE LACUNAS ===
 PERFIL DE APRENDIZAGEM DO ALUNO: ${learningProfile ? learningProfile : "Não definido."}
@@ -714,7 +765,11 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
               setTimeout(() => { setMessages(prev => [...prev, { id: Date.now().toString()+'-warn', role: 'nob', text: `⚠️ Me diga em qual **Disciplina, Assunto ou Caderno** deseja aplicar isso.` }]); }, 1000);
            } else {
               switch(action.type) {
-                // Fase 1
+                // O Arquiteto (Pastas e Cadernos)
+                case 'create_container': await handleCreateContainer(action.c_type, action.name, action.parent_id); break;
+                case 'manage_container': await handleManageContainer(action.action, action.c_type, action.id, action.new_name); break;
+
+                // Fase 1 (Fábrica de Arquivos)
                 case 'flashcards': await handleGenerateFlashcards(action.theme, action.qty, effectiveContext, action.origem); break;
                 case 'multiple_choice': await handleGenerateMultipleChoice(action.theme, action.qty, effectiveContext, action.origem); break;
                 case 'true_false': await handleGenerateTrueFalse(action.theme, action.qty, effectiveContext, action.origem); break;
