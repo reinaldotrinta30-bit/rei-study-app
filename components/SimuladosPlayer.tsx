@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { calculateElo, calculateNextReview } from '../utils/algorithms';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
+import { useTelemetry } from '../hooks/useTelemetry';
 
 interface SimuladosPlayerProps {
   onExit: () => void;
@@ -52,6 +53,8 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
   const fFileId = config?.fileId;
   const fTopicId = config?.topicId;
   const fDiscId = config?.disciplineId;
+  
+  const { trackResponse, resetTimer } = useTelemetry('simulation');
 
   // MÁGICA: FUNÇÃO DE SAÍDA SEGURA E DO ESCUDO PROTETOR
   const handleSafeClose = useCallback(() => {
@@ -307,6 +310,12 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
   const handleSelectOption = (optId: string) => {
     if (crossedOut[optId]) return; // Impede seleção se a opção estiver "cortada" pela tesourinha
     const isAnsCorrect = optId === currentItem.content.correct_answer[0];
+    
+    // No simulado, ao clicar na opção, disparamos o tempo gasto até ali
+    if (!responses[currentIndex]) {
+      trackResponse('geral', 'geral', isAnsCorrect);
+    }
+    
     setResponses(prev => ({ ...prev, [currentIndex]: { itemType: 'question', option: optId, isCorrect: isAnsCorrect } }));
   };
 
@@ -385,6 +394,11 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
 
   const handleReviewFlashcard = (status: 'acertou' | 'errou' | 'duvida') => {
     setResponses(prev => ({ ...prev, [currentIndex]: { itemType: 'flashcard', status: status } }));
+    
+    // Dispara a telemetria silenciosa
+    const isCorrect = status === 'acertou';
+    trackResponse('geral', 'geral', isCorrect);
+    
     handleNext();
   };
 
@@ -478,7 +492,10 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
   const handleNext = () => {
     setCrossedOut({});
     setDragOffset({ x: 0, y: 0 });
-    if (currentIndex < items.length - 1) setCurrentIndex(prev => prev + 1);
+    if (currentIndex < items.length - 1) {
+      setCurrentIndex(prev => prev + 1);
+      resetTimer(); // Prepara cronômetro para a nova questão
+    }
     else finishSession();
   };
 
@@ -487,6 +504,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
       setCrossedOut({});
       setDragOffset({ x: 0, y: 0 });
       setCurrentIndex(prev => prev - 1); 
+      resetTimer(); // Prepara cronômetro para a questão anterior
     }
   };
 

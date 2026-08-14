@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { calculateNextReview } from '../utils/algorithms';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
+import { useTelemetry } from '../hooks/useTelemetry';
 
 interface FlashcardPlayerProps {
   onExit: () => void;
@@ -39,6 +40,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
   const [availableNotebooks, setAvailableNotebooks] = useState<any[]>([]);
   const [activeItemNotebooks, setActiveItemNotebooks] = useState<string[]>([]);
   const [isLinkingNotebook, setIsLinkingNotebook] = useState(false);
+  const { trackResponse, resetTimer } = useTelemetry('flashcard');
 
   const fType = config?.folderType;
   const fId = config?.folderId;
@@ -286,6 +288,11 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
   const handleReview = (status: 'acertou' | 'errou' | 'duvida') => {
     setStats(prev => ({ ...prev, [status]: prev[status] + 1 }));
     saveFlashcardReview(currentItem.id, status);
+    
+    // Dispara a telemetria silenciosa
+    const isCorrect = status === 'acertou';
+    trackResponse('geral', 'geral', isCorrect);
+    
     handleNext();
   };
 
@@ -323,6 +330,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
       setCurrentIndex(prev => prev + 1);
       setIsFlipped(false);
       setDragOffset({ x: 0, y: 0 }); // Restaura o card para o centro
+      resetTimer(); // Prepara cronômetro para o próximo flashcard
     } else {
       finishSession(); 
     }
@@ -333,6 +341,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
       setCurrentIndex(prev => prev - 1); 
       setIsFlipped(false);
       setDragOffset({ x: 0, y: 0 });
+      resetTimer(); // Prepara cronômetro para o flashcard anterior
     }
   };
 

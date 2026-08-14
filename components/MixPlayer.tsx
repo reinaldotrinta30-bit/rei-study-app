@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { calculateElo, calculateNextReview } from '../utils/algorithms';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
+import { useTelemetry } from '../hooks/useTelemetry';
 
 interface MixPlayerProps {
   onExit: () => void;
@@ -55,6 +56,8 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   const [analysisPage, setAnalysisPage] = useState(1);
   const ITEMS_PER_PAGE = 10;
   const isAnalyzingRef = useRef(isAnalyzing);
+
+  const { trackResponse, resetTimer } = useTelemetry('mix');
   
   useEffect(() => { isAnalyzingRef.current = isAnalyzing; }, [isAnalyzing]);
 
@@ -247,6 +250,9 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     
     setResponses(prev => ({ ...prev, [currentIndex]: { type: 'question', option: selectedOption, isCorrect } }));
     setIsAnswered(true);
+    
+    // Dispara a telemetria silenciosa
+    trackResponse('geral', 'geral', isCorrect);
 
     try {
       await database.write(async () => {
@@ -378,6 +384,11 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     setResponses(prev => ({ ...prev, [currentIndex]: { type: 'flashcard', status } }));
     setIsAnswered(true);
     saveFlashcardReview(currentItem.id, status);
+    
+    // Dispara a telemetria silenciosa
+    const isCorrect = status === 'acertou';
+    trackResponse('geral', 'geral', isCorrect);
+    
     handleNext();
   };
 
@@ -388,6 +399,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     if (currentIndex < items.length - 1) {
       setCurrentIndex(prev => prev + 1);
       setQuestionStartTime(Date.now()); 
+      resetTimer(); // Prepara cronômetro para a nova questão
     } else {
       finishPhase();
     }
@@ -399,6 +411,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
       setSelectedOption(null); setIsAnswered(!!responses[currentIndex - 1]);
       setCurrentIndex(prev => prev - 1);
       setQuestionStartTime(Date.now());
+      resetTimer(); // Prepara cronômetro para a questão anterior
     }
   };
 

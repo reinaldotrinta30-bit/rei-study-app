@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { calculateElo } from '../utils/algorithms';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
+import { useTelemetry } from '../hooks/useTelemetry';
 
 interface StudyPlayerProps {
   onExit: () => void;
@@ -42,6 +43,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
   const [availableNotebooks, setAvailableNotebooks] = useState<any[]>([]);
   const [activeItemNotebooks, setActiveItemNotebooks] = useState<string[]>([]);
   const [isLinkingNotebook, setIsLinkingNotebook] = useState(false);
+  const { trackResponse, resetTimer } = useTelemetry('study');
 
   const fType = config?.folderType;
   const fId = config?.folderId;
@@ -368,6 +370,9 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
     
     setResponses(prev => ({ ...prev, [currentIndex]: { option: selectedOption, isCorrect: isAnsCorrect } }));
     saveAttemptStats(currentItem.id, isAnsCorrect, timeSpent);
+    
+    // Dispara a telemetria silenciosa
+    trackResponse('geral', 'geral', isAnsCorrect);
   };
 
   const handleSkip = () => {
@@ -412,6 +417,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
       setCurrentIndex(prev => prev + 1);
       setSelectedOption(null); 
       setQuestionStartTime(Date.now()); 
+      resetTimer(); // Prepara cronômetro para a nova questão
     } else {
       finishSession();
     }
@@ -424,6 +430,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
       setCurrentIndex(prev => prev - 1);
       setSelectedOption(null); 
       setQuestionStartTime(Date.now()); 
+      resetTimer(); // Prepara cronômetro para a questão anterior
     }
   };
 
