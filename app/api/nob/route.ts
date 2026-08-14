@@ -331,6 +331,30 @@ export async function POST(req: Request) {
     }
     // =======================================================================
 
+    // =======================================================================
+    // TELEMETRIA COGNITIVA (Leitura Dinâmica do Perfil do Aluno)
+    // =======================================================================
+    try {
+      const { data: statsData } = await supabase
+        .from('user_stats')
+        .select('cognitive_profile')
+        .eq('id', 'bc881719-36c0-461a-ba94-111ae3a8b43a')
+        .single();
+
+      if (statsData && statsData.cognitive_profile && statsData.cognitive_profile.trim() !== '') {
+        console.log(`🤖 [NOB] Injetando Perfil Cognitivo Ativo...`);
+        
+        // Injeta a instrução invisível na última mensagem do usuário
+        const lastMsgIndex = processedMessages.length - 1;
+        if (lastMsgIndex >= 0) {
+          processedMessages[lastMsgIndex].text += `\n\n[DIRETRIZ DE TELEMETRIA COGNITIVA - PRIORIDADE MÁXIMA]\nO sistema do aplicativo detectou o seguinte estado atual de aprendizado do aluno: "${statsData.cognitive_profile}". Adapte o tamanho das questões, a complexidade dos textos e a sua didática IMEDIATAMENTE para se adequar a este estado.`;
+        }
+      }
+    } catch (cogErr) {
+      console.warn('⚠️ [NOB] Erro ao ler o perfil cognitivo:', cogErr);
+    }
+    // =======================================================================
+
     let responseText = "";
     let providerUsed = provider;
 
