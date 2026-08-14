@@ -367,9 +367,14 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   // ============================================================================
   // ORQUESTRADOR DO MIX PLAYER (Revisão Espaçada e Erros)
   // ============================================================================
-  const handleStartMixSession = async (theme: string) => {
+  const handleStartMixSession = async (theme: string, mode?: string) => {
     try {
-      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `🧠 **Iniciando Treino Inteligente:** Vasculhando seu Caderno de Erros e Flashcards atrasados de **${theme}**...` }]);
+      const isAvulso = mode === 'avulso';
+      const msgTexto = isAvulso 
+        ? `🧠 **Preparando Treino Focado:** Separando o conteúdo de **${theme}** sem misturar com sua agenda...`
+        : `🧠 **Iniciando Treino Inteligente:** Vasculhando seu Caderno de Erros e Flashcards atrasados de **${theme}**...`;
+        
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: msgTexto }]);
 
       let targetId = null;
       let targetName = 'Mix Geral';
@@ -385,6 +390,23 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
         }
       }
 
+      let itemIdsParaAvulso = '';
+
+      // Se for avulso, precisamos pegar os IDs dessa disciplina para mandar pro MixPlayer não carregar a agenda
+      if (isAvulso) {
+          let query = [Q.where('type', Q.oneOf(['multiple_choice', 'true_false', 'flashcard']))];
+          if (targetId) query.push(Q.where('discipline_id', targetId));
+          
+          const rawItems = await database.get('questions').query(...query).fetch();
+          // Pega até 20 questões/flashcards aleatórios para o treino avulso
+          itemIdsParaAvulso = rawItems.sort(() => Math.random() - 0.5).slice(0, 20).map((i: any) => i.id).join(',');
+          
+          if (!itemIdsParaAvulso) {
+              setMessages(prev => [...prev, { id: Date.now().toString()+'-err', role: 'nob', text: `⚠️ Não encontrei questões ou flashcards para o tema **${theme}**.` }]);
+              return;
+          }
+      }
+
       // Monta o payload exato que o MixPlayer espera no config.folderId
       const mixPayload = {
         currentIndex: 0,
@@ -393,13 +415,15 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
           discId: targetId,
           topicIds: [],
           taskIds: [],
-          discName: targetName
+          discName: targetName,
+          isAvulso: isAvulso,
+          itemIds: isAvulso ? itemIdsParaAvulso : undefined
         }]
       };
 
       // Dispara o modal passando o payload como string
       setActiveMix({ folderId: JSON.stringify(mixPayload) });
-      setMessages(prev => [...prev, { id: Date.now().toString()+'-ok', role: 'nob', text: `✅ **Treino Liberado!** Interface de revisão inteligente ativada. Bom estudo!` }]);
+      setMessages(prev => [...prev, { id: Date.now().toString()+'-ok', role: 'nob', text: `✅ **Treino Liberado!** Interface de revisão ativada. Bom estudo!` }]);
 
     } catch (e: any) {
       setMessages(prev => [...prev, { id: Date.now().toString()+'-err', role: 'nob', text: `⚠️ Erro ao iniciar treino: ${e.message}` }]);
