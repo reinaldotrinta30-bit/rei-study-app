@@ -367,18 +367,20 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   // ============================================================================
   // ORQUESTRADOR DO MIX PLAYER (Revisão Espaçada e Erros)
   // ============================================================================
-  const handleStartMixSession = async (theme: string, mode?: string) => {
+  const handleStartMixSession = async (theme: string, mode?: string, qty?: number) => {
     try {
       const isAvulso = mode === 'avulso';
+      const maxItems = qty || 20; // O Segredo: Limite dinâmico!
+      
       const msgTexto = isAvulso 
-        ? `🧠 **Preparando Treino Focado:** Separando o conteúdo de **${theme}** sem misturar com sua agenda...`
-        : `🧠 **Iniciando Treino Inteligente:** Vasculhando seu Caderno de Erros e Flashcards atrasados de **${theme}**...`;
+        ? `🧠 **Preparando Treino Focado:** Separando o conteúdo de **${theme || 'Geral'}** sem misturar com sua agenda...`
+        : `🧠 **Iniciando Treino Inteligente:** Vasculhando seu Caderno de Erros e Flashcards atrasados de **${theme || 'Geral'}**...`;
         
       setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: msgTexto }]);
 
       let targetId = null;
       let targetName = 'Mix Geral';
-      const term = theme.toLowerCase().trim();
+      const term = theme?.toLowerCase().trim() || 'geral';
 
       // Mapeamento espacial da disciplina
       if (term !== 'geral' && term !== 'tudo') {
@@ -398,11 +400,12 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
           if (targetId) query.push(Q.where('discipline_id', targetId));
           
           const rawItems = await database.get('questions').query(...query).fetch();
-          // Pega até 20 questões/flashcards aleatórios para o treino avulso
-          itemIdsParaAvulso = rawItems.sort(() => Math.random() - 0.5).slice(0, 20).map((i: any) => i.id).join(',');
+          
+          // Separa EXATAMENTE a quantidade solicitada pelo usuário no chat!
+          itemIdsParaAvulso = rawItems.sort(() => Math.random() - 0.5).slice(0, maxItems).map((i: any) => i.id).join(',');
           
           if (!itemIdsParaAvulso) {
-              setMessages(prev => [...prev, { id: Date.now().toString()+'-err', role: 'nob', text: `⚠️ Não encontrei questões ou flashcards para o tema **${theme}**.` }]);
+              setMessages(prev => [...prev, { id: Date.now().toString()+'-err', role: 'nob', text: `⚠️ Não encontrei questões ou flashcards para o tema **${theme || 'solicitado'}**.` }]);
               return;
           }
       }
@@ -630,16 +633,18 @@ Quando o usuário anexar um documento ou pedir ações sobre o arquivo já envia
 - CONTINUIDADE (A Regra das "Próximas 20"): Se o usuário pedir para "continuar", "gerar as próximas", ou "extrair o restante", olhe o nosso histórico de chat. Identifique QUAIS questões você já gerou na sua resposta anterior e RETOME a extração ou geração exatamente de onde parou no texto do documento.
 
 === 3. FÁBRICA DE CONTEÚDO E TREINOS (A MÁQUINA) ===
-ATENÇÃO: Só emita as tags de geração se o usuário PEDIR EXPLICITAMENTE.
-Para gerar conteúdo: [NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD, "origem": "extrair_pdf" ou "gerar_pdf" ou "livre"}]
+ATENÇÃO EXTREMA: Só emita as tags de geração (TIPO_GERACAO) se o usuário pedir EXPLICITAMENTE para CRIAR, FABRICAR ou GERAR conteúdos NOVOS.
+Se o aluno pedir apenas para TREINAR, RESOLVER ou PRATICAR com itens (questões/flashcards) que JÁ EXISTEM, NÃO USE AS TAGS DE GERAÇÃO. Use APENAS as tags de Simulado ou MixPlay!
+
+Para gerar conteúdo NOVO: [NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD, "origem": "extrair_pdf" ou "gerar_pdf" ou "livre"}]
 - O campo "origem" é OBRIGATÓRIO. Se o usuário pedir para extrair as questões literais do arquivo, use "extrair_pdf". Se pedir para basear-se no arquivo para criar novas, use "gerar_pdf". Se for assunto solto, "livre".
 
 Para Simulado: [NOB_ACTION: {"type": "start_simulation", "mode": "errors" ou "unseen" ou "mix", "qty": QTD, "theme": "NOME"}]
 
-Para Revisões e Treinos (O MOTOR MIXPLAY):
+Para Revisões e Treinos Rápidos (O MOTOR MIXPLAY):
 - O MixPlay tem 2 modos: "rotina" e "avulso".
 - Se a intenção for fazer a rotina diária, agenda, ou tarefas do dia, use: [NOB_ACTION: {"type": "start_mix", "mode": "rotina"}]
-- Se a intenção for "responder AGORA as questões que acabei de gerar", ou "responder as questões da matéria X", use o modo focado sem misturar as tarefas do dia: [NOB_ACTION: {"type": "start_mix", "mode": "avulso", "theme": "NOME DA MATÉRIA"}]
+- Se a intenção for apenas "treinar", "resolver questões", ou praticar uma matéria fora da agenda, use: [NOB_ACTION: {"type": "start_mix", "mode": "avulso", "theme": "NOME DA MATÉRIA OU GERAL", "qty": QTD}]
 
 SPOILER PROIBIDO: NUNCA escreva as questões ou gabaritos diretamente no chat (A MENOS QUE SEJA SOLICITADO EXPRESSAMENTE). Apenas confirme a ação e emita a tag.
 
@@ -793,11 +798,9 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 case 'reschedule_task': await handleRescheduleTask(action.task_id, action.new_date); break;
                 case 'smart_postpone': await handleSmartPostpone(); break;
                 case 'create_track_plan': await handleCreateTrackPlan(action.track_name, action.disciplines, action.start_date, action.end_date); break;
-                // Simulados Adaptativos
-                case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme, action.timeLimitMinutes); break;
                 // Treinos e Simulados
                 case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme, action.timeLimitMinutes); break;
-                case 'start_mix': await handleStartMixSession(action.theme, action.mode); break;
+                case 'start_mix': await handleStartMixSession(action.theme, action.mode, action.qty); break;
                 // Tutor Proativo
                 case 'auto_flashcard': await handleAutoFlashcard(action.front, action.back, action.target_name); break;
                 // Perfil Cognitivo
