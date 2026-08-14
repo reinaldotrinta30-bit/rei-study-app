@@ -733,7 +733,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE CONTEÚDO (Modo Agente Autônomo)
   // ============================================================================
-  const handleGenerateFlashcards = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData) => {
+  const handleGenerateFlashcards = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string) => {
     const ctx = ctxOverride || activeContext;
     
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -745,7 +745,6 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       return;
     }
 
-    // Aceita o texto da caixa ou o comando oculto do NOB
     const temaRaw = (temaOverride || inputText).trim();
     if (!temaRaw) {
       setMessages(prev => [...prev, { 
@@ -756,7 +755,6 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       return;
     }
 
-    // Aceita a quantidade do NOB ou extrai da frase
     const quantidadeFinal = qtyOverride || Math.max(1, Math.min(parseInt(temaRaw.match(/\d+/)?.[0] || '10', 10), 30));
 
     setIsActionMenuOpen(false);
@@ -768,10 +766,17 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Produzindo **${quantidadeFinal} flashcard(s)** para **${ctx.name}**. Por favor, aguarde...` });
     setMessages(prev => [...prev, ...msgs]);
 
+    let comportamentIA = "Crie flashcards curtos, diretos e de alto nível usando sua base de conhecimento.";
+    if (origemOverride === 'extrair_pdf') {
+       comportamentIA = "ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Sua única missão é ler o documento fornecido na base e TRANSCREVER as informações para o formato JSON de flashcards (Frente e Verso). NÃO invente dados novos, NÃO altere o sentido original.";
+    } else if (origemOverride === 'gerar_pdf') {
+       comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar flashcards novos inspirados nele. Não copie grandes blocos literalmente e não use fontes externas.";
+    }
+
     try {
-      // 4. Montagem do Prompt "Stealth" com Quantidade Dinâmica
       const secretPrompt = `Atue como um examinador e especialista em concursos públicos. Analise a seguinte solicitação do usuário: "${temaRaw}".
-      Crie exatamente ${quantidadeFinal} flashcards curtos, diretos e de alto nível sobre o assunto principal contido na solicitação.
+      ${comportamentIA}
+      Você deve formatar exatamente ${quantidadeFinal} flashcards curtos, diretos e de alto nível sobre o assunto principal contido na solicitação.
       Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
       \`\`\`json
       {
@@ -785,7 +790,6 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       }
       \`\`\``;
 
-      // 5. Aciona o LLM via API
       const apiUrl = 'https://rei-study-app.vercel.app';
       const response = await fetch(`${apiUrl}/api/nob`, {
         method: 'POST',
@@ -794,7 +798,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           messages: [{ role: 'user', text: secretPrompt }],
           contextName: ctx.name,
           provider: selectedProvider,
-          files: attachments // <--- MÁGICA: Agora a Fábrica envia o PDF para a IA!
+          files: attachments
         })
       });
 
@@ -808,7 +812,6 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       
       if (!data.success) throw new Error(data.error);
 
-      // 6. Limpeza e Decodificação do JSON (Trata marcações Markdown residuais)
       let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
       let objetoJson = JSON.parse(jsonText);
 
@@ -818,7 +821,6 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
 
       let arrayDados = Array.isArray(objetoJson.dados) ? objetoJson.dados : [objetoJson.dados];
       
-      // 7. Preparação dos IDs de Destino (Usando o ctx)
       let targetDisciplineId = ctx.type === 'discipline' ? ctx.id : (ctx.discipline_id || null);
       let targetTopicId = ctx.type === 'topic' ? ctx.id : null;
       let targetNotebookId = ctx.type === 'notebook' ? ctx.id : null;
@@ -831,7 +833,6 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         metadata: JSON.stringify({ source: `Nob IA (${selectedProvider})`, imported_at: new Date().toISOString() })
       }));
 
-      // 8. Injeção Cirúrgica Local (WatermelonDB)
       const insertedIds: string[] = [];
       await database.write(async () => {
         for (const p of payloadParaSalvar) {
@@ -845,7 +846,6 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
            insertedIds.push(record.id);
         }
 
-        // Se for Caderno, constrói a ligação paralela matemática
         if (ctx.type === 'notebook' && targetNotebookId && insertedIds.length > 0) {
           for (const id of insertedIds) {
              await database.get('notebook_items').create((ni: any) => {
@@ -856,11 +856,14 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         }
       });
 
-      // 9. Feedback de Sucesso Absoluto
       setMessages(prev => [...prev, { 
         id: Date.now().toString(), 
         role: 'nob', 
-        text: `✅ **Operação Concluída!** Foram fabricados e injetados **${insertedIds.length} flashcards** diretamente na pasta **${ctx.name}**.` 
+        text: `✅ **Operação Concluída!** Foram fabricados e injetados **${insertedIds.length} flashcards** diretamente na pasta **${ctx.name}**. O que deseja fazer agora?`,
+        actions: [
+          { type: 'play_avulso', payload: { itemIds: insertedIds.join(','), category: 'flashcard' } },
+          { type: 'view_folder', payload: { context: ctx } }
+        ]
       }]);
 
     } catch (error: any) {
@@ -1040,7 +1043,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE QUESTÕES: CERTO OU ERRADO
   // ============================================================================
-  const handleGenerateTrueFalse = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData) => {
+  const handleGenerateTrueFalse = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -1073,9 +1076,17 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Elaborando **${quantidadeFinal} item(ns) de Certo ou Errado** para **${ctx.name}**. Aguarde...` });
     setMessages(prev => [...prev, ...msgs]);
 
+    let comportamentIA = "Crie assertivas inéditas usando sua base de conhecimento ampla.";
+    if (origemOverride === 'extrair_pdf') {
+       comportamentIA = "ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Sua única missão é ler o documento fornecido na base e TRANSCREVER as afirmações ou questões de certo/errado que já existem lá para o formato JSON. NÃO invente assertivas novas.";
+    } else if (origemOverride === 'gerar_pdf') {
+       comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar assertivas novas inspiradas nele. Não use fontes externas.";
+    }
+
     try {
       const secretPrompt = `Atue como um examinador sênior do Cebraspe (Cespe). Analise a solicitação: "${temaRaw}".
-      Crie exatamente ${quantidadeFinal} assertivas inéditas do tipo CERTO ou ERRADO sobre o assunto, explorando pegadinhas de prazos, exceções e letra de lei.
+      ${comportamentIA}
+      Você deve formatar exatamente ${quantidadeFinal} assertivas inéditas do tipo CERTO ou ERRADO sobre o assunto, explorando pegadinhas de prazos, exceções e letra de lei.
       Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
       \`\`\`json
       {
@@ -1098,7 +1109,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           messages: [{ role: 'user', text: secretPrompt }],
           contextName: ctx.name,
           provider: selectedProvider,
-          files: attachments // <--- MÁGICA: Agora a Fábrica envia o PDF para a IA!
+          files: attachments
         })
       });
 
@@ -1164,7 +1175,11 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       setMessages(prev => [...prev, { 
         id: Date.now().toString(), 
         role: 'nob', 
-        text: `✅ **Operação Concluída!** Foram criadas e injetadas **${insertedIds.length} assertivas (Certo/Errado)** na pasta **${ctx.name}**.` 
+        text: `✅ **Operação Concluída!** Foram criadas e injetadas **${insertedIds.length} assertivas (Certo/Errado)** na pasta **${ctx.name}**. O que deseja fazer agora?`,
+        actions: [
+          { type: 'play_avulso', payload: { itemIds: insertedIds.join(','), category: 'questions' } },
+          { type: 'view_folder', payload: { context: ctx } }
+        ]
       }]);
 
     } catch (error: any) {
@@ -1182,7 +1197,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE CONTEÚDO: MAPA MENTAL
   // ============================================================================
-  const handleGenerateMindMap = async (temaOverride?: string, ctxOverride?: ContextData) => {
+  const handleGenerateMindMap = async (temaOverride?: string, ctxOverride?: ContextData, origemOverride?: string) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -1202,8 +1217,16 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Projetando a estrutura do **Mapa Mental** para **${ctx.name}**. Aguarde...` });
     setMessages(prev => [...prev, ...msgs]);
 
+    let comportamentIA = "Crie um mapa mental inédito e aprofundado usando sua base de conhecimento.";
+    if (origemOverride === 'extrair_pdf') {
+       comportamentIA = "ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia os tópicos estruturais exatos do documento anexo e os transforme em um mapa mental JSON fiel ao texto original. NÃO invente tópicos que não estão no texto.";
+    } else if (origemOverride === 'gerar_pdf') {
+       comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base para deduzir a estrutura do mapa mental. Sintetize as ideias principais dele.";
+    }
+
     try {
       const secretPrompt = `Atue como um especialista em aprendizado e sintetização visual. Analise a solicitação: "${temaRaw}".
+      ${comportamentIA}
       Crie 1 mapa mental aprofundado e muito bem estruturado sobre o tema central.
       Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
       \`\`\`json
@@ -1231,7 +1254,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           messages: [{ role: 'user', text: secretPrompt }],
           contextName: ctx.name,
           provider: selectedProvider,
-          files: attachments // <--- MÁGICA: Agora a Fábrica envia o PDF para a IA!
+          files: attachments
         })
       });
 
@@ -1274,7 +1297,15 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         }
       });
 
-      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `✅ **Mapa Construído!** Um mapa mental estruturado foi injetado na pasta **${ctx.name}**.` }]);
+      // O MixPlayer não reproduz mapas mentais, então habilitamos apenas a "Lupa" para visualizar a pasta
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), 
+        role: 'nob', 
+        text: `✅ **Mapa Construído!** Um mapa mental estruturado foi injetado na pasta **${ctx.name}**. O que deseja fazer agora?`,
+        actions: [
+          { type: 'view_folder', payload: { context: ctx } }
+        ]
+      }]);
     } catch (error: any) {
       setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Falha na Produção:** Erro ao processar o JSON do Mapa. Detalhe: ${error.message}` }]);
     } finally { setIsTyping(false); }
@@ -1283,7 +1314,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE CONTEÚDO: NOTA DE ESTUDO (RESUMO)
   // ============================================================================
-  const handleGenerateNote = async (temaOverride?: string, ctxOverride?: ContextData) => {
+  const handleGenerateNote = async (temaOverride?: string, ctxOverride?: ContextData, origemOverride?: string) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -1303,8 +1334,16 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Redigindo uma **Nota de Estudo** para **${ctx.name}**. Aguarde...` });
     setMessages(prev => [...prev, ...msgs]);
 
+    let comportamentIA = "Crie um resumo teórico inédito e elegante usando sua base de conhecimento.";
+    if (origemOverride === 'extrair_pdf') {
+       comportamentIA = "ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia o texto do documento fornecido e o formate em HTML estruturado, mantendo a literalidade das informações originais.";
+    } else if (origemOverride === 'gerar_pdf') {
+       comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base para redigir a Nota de Estudo. Sintetize e reescreva o conteúdo de forma didática.";
+    }
+
     try {
       const secretPrompt = `Atue como um professor de cursinho focado em alto rendimento. Analise a solicitação: "${temaRaw}".
+      ${comportamentIA}
       Crie 1 resumo teórico elegante, aprofundado e estruturado em formato de "Nota de Estudo" (Página de Livro).
       O conteúdo DEVE SER ENVIADO EM HTML limpo (usando <h2>, <h3>, <ul>, <li>, <strong>, <blockquote>).
       Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
@@ -1328,7 +1367,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           messages: [{ role: 'user', text: secretPrompt }],
           contextName: ctx.name,
           provider: selectedProvider,
-          files: attachments // <--- MÁGICA: Agora a Fábrica envia o PDF para a IA!
+          files: attachments
         })
       });
 
@@ -1370,7 +1409,15 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         }
       });
 
-      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `✅ **Resumo Criado!** Uma Nota de Estudo completa foi injetada na pasta **${ctx.name}**.` }]);
+      // O MixPlayer não reproduz notas de estudo, então habilitamos apenas a "Lupa" para visualizar a pasta
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString(), 
+        role: 'nob', 
+        text: `✅ **Resumo Criado!** Uma Nota de Estudo completa foi injetada na pasta **${ctx.name}**. O que deseja fazer agora?`,
+        actions: [
+          { type: 'view_folder', payload: { context: ctx } }
+        ]
+      }]);
     } catch (error: any) {
       setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚠️ **Falha na Produção:** Erro ao processar o JSON da Nota. Detalhe: ${error.message}` }]);
     } finally { setIsTyping(false); }

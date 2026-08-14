@@ -136,6 +136,29 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
 
         if (payload && payload.queue && payload.queue.length > 0) {
             const mission = payload.queue[payload.currentIndex];
+
+            // =======================================================================
+            // 🧠 MÁGICA: BYPASS DO MODO AVULSO (Treino sob demanda do NOB)
+            // =======================================================================
+            if (mission.isAvulso && mission.itemIds) {
+                const idArray = typeof mission.itemIds === 'string' ? mission.itemIds.split(',') : mission.itemIds;
+                
+                // Busca EXCLUSIVAMENTE os IDs solicitados pelo NOB, ignorando a rotina
+                const requestedItems = await database.get('questions').query(Q.where('id', Q.oneOf(idArray))).fetch();
+                
+                // Aplica o tradutor e embaralha os itens
+                const parsedMix = requestedItems.sort(() => Math.random() - 0.5).map((q: any) => ({
+                    id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, topic_id: q.topicId
+                }));
+
+                setItems(parsedMix);
+                setStartTime(Date.now());
+                setQuestionStartTime(Date.now());
+                setIsLoading(false);
+                return; // 🛑 SAI DA FUNÇÃO AQUI: Impede o carregamento de flashcards atrasados e agenda!
+            }
+            // =======================================================================
+
             let safeItems: any[] = [];
 
             if (mission.isFallback) {
