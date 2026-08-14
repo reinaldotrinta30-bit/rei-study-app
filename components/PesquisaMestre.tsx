@@ -378,6 +378,59 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
     }
   };
 
+  // ============================================================================
+  // INJETOR SILENCIOSO DE FLASHCARDS (Pílulas de Conhecimento Autônomas)
+  // ============================================================================
+  const handleAutoFlashcard = async (front: string, back: string, targetName: string) => {
+    try {
+      let targetId = null;
+      let effectiveTargetName = targetName || 'Geral';
+      const term = targetName?.toLowerCase().trim() || '';
+
+      // Tenta mapear a disciplina pelo nome
+      if (term) {
+        const discs = await database.get('disciplines').query().fetch();
+        const foundDisc = discs.find((d: any) => d.name.toLowerCase().includes(term));
+        if (foundDisc) {
+          targetId = foundDisc.id;
+          effectiveTargetName = foundDisc.name;
+        }
+      }
+
+      // Fallback para o contexto atual
+      if (!targetId && activeContext.type === 'discipline') {
+        targetId = activeContext.id;
+        effectiveTargetName = activeContext.name;
+      }
+
+      await database.write(async () => {
+        const record = await database.get('questions').create((q: any) => {
+          q.disciplineId = targetId;
+          q.type = 'flashcard';
+          q.content = JSON.stringify({ type: 'flashcard', front, back });
+          q.metadata = JSON.stringify({ source: 'NOB Auto-Injector', imported_at: new Date().toISOString() });
+        });
+
+        // 🧠 A Mágica: Cria o review com nextReview para AGORA, forçando o MixPlayer a cobrar isso logo!
+        await database.get('flashcard_reviews').create((r: any) => {
+          r.itemId = record.id;
+          r.difficulty = 0;
+          r.stability = 0;
+          r.reps = 0;
+          r.lapses = 0;
+          r.lastReview = Date.now();
+          r.nextReview = Date.now(); 
+        });
+      });
+
+      // Feedback sutil como um sussurro da IA no chat
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `*(💡 Pílula de conhecimento salva automaticamente nos flashcards de **${effectiveTargetName}**!)*` }]);
+
+    } catch (error) {
+      console.error("Erro no Auto-Flashcard:", error);
+    }
+  };
+
   // =========================================================================
   // MOTOR DE CHAT E INTENT ROUTER (O Cérebro Autônomo Multi-Ações do NOB)
   // =========================================================================
@@ -495,6 +548,11 @@ Itens na pasta atual:\n${contextItemsList}
 - Mover/Copiar: [NOB_ACTION: {"type": "move_item" ou "copy_item", "item_id": "COLOQUE_O_ID_AQUI", "target_name": "DESTINO"}]
 REGRA VITAL DE SEGURANÇA: NUNCA invente IDs. Para excluir/mover, o ID DEVE estar listado acima. Se o arquivo estiver em outra pasta, navegue até ela primeiro usando change_context e peça confirmação antes de apagar/mover.
 
+=== 5. TUTOR ATIVO E IDENTIFICADOR DE LACUNAS ===
+Se você perceber que o usuário cometeu um erro conceitual grave no chat ou demonstrou não entender um assunto:
+1. Aja como um Identificador de Lacunas: Explique o erro de forma didática (citando pegadinhas de bancas examinadoras se aplicável ao contexto dele).
+2. Crie uma Pílula de Conhecimento Autônoma: Use a tag [NOB_ACTION: {"type": "auto_flashcard", "front": "Pergunta focada na lacuna", "back": "Resposta curta e direta (gabarito)", "target_name": "NOME DA MATÉRIA"}] para injetar um flashcard corretivo silenciosamente no sistema de revisão espaçada dele. VOCÊ DEVE FAZER ISSO SEM ELE PEDIR, como um verdadeiro tutor antecipando o esquecimento.
+
 AGENDA (Tarefas pendentes):\n${agendaList}
 - Agendar: [NOB_ACTION: {"type": "create_task", "title": "TITULO", "date": "YYYY-MM-DD", "target_name": "NOME_DISCIPLINA_SE_HOUVER"}]
 - Remarcar: [NOB_ACTION: {"type": "reschedule_task", "task_id": "TaskID", "new_date": "YYYY-MM-DD"}]
@@ -582,6 +640,8 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 // Treinos e Simulados
                 case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme); break;
                 case 'start_mix': await handleStartMixSession(action.theme); break; // <--- Adicione esta linha
+                // Tutor Proativo
+                case 'auto_flashcard': await handleAutoFlashcard(action.front, action.back, action.target_name); break;
               }
            }
         }
