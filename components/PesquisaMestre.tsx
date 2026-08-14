@@ -18,6 +18,7 @@ type Message = {
   id: string;
   role: 'user' | 'nob';
   text: string;
+  actions?: { type: 'play_avulso' | 'view_folder'; payload: any }[];
 };
 
 type ContextData = {
@@ -563,12 +564,19 @@ Quando o usuário anexar um documento ou pedir ações sobre o arquivo já envia
 - MODO CRIAÇÃO (BASE): Se a ordem for "com base no PDF", "estude esse arquivo e crie", atue como examinador e INVENTE novas questões ou resumos INSPIRADOS no conteúdo do arquivo.
 - CONTINUIDADE (A Regra das "Próximas 20"): Se o usuário pedir para "continuar", "gerar as próximas", ou "extrair o restante", olhe o nosso histórico de chat. Identifique QUAIS questões você já gerou na sua resposta anterior e RETOME a extração ou geração exatamente de onde parou no texto do documento.
 
-=== 3. FÁBRICA DE CONTEÚDO E TREINOS ===
-ATENÇÃO: Só emita as tags de geração abaixo se o usuário PEDIR EXPLICITAMENTE para gerar, criar ou montar.
-Para gerar: [NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD}]
-Para Simulado Expresso: [NOB_ACTION: {"type": "start_simulation", "mode": "errors" ou "unseen" ou "mix", "qty": QTD, "theme": "NOME", "timeLimitMinutes": MINUTOS_OU_VAZIO}] (Use APENAS se o usuário pedir explicitamente um "Simulado" ou "Prova". Se ele pedir limite de tempo, deduza em minutos. Se não, omita ou envie vazio).
-Para Treino/Revisão Inteligente: [NOB_ACTION: {"type": "start_mix", "theme": "NOME DA MATÉRIA"}] (Use se o usuário pedir para "revisar", "treinar", abrir o "caderno de erros" ou praticar flashcards/questões sem ser em formato de prova).
-Para Análise: [NOB_ACTION: {"type": "analyze_performance", "scope": "global" ou "specific"}]
+=== 3. FÁBRICA DE CONTEÚDO E TREINOS (A MÁQUINA) ===
+ATENÇÃO: Só emita as tags de geração se o usuário PEDIR EXPLICITAMENTE.
+Para gerar conteúdo: [NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD, "origem": "extrair_pdf" ou "gerar_pdf" ou "livre"}]
+- O campo "origem" é OBRIGATÓRIO. Se o usuário pedir para extrair as questões literais do arquivo, use "extrair_pdf". Se pedir para basear-se no arquivo para criar novas, use "gerar_pdf". Se for assunto solto, "livre".
+
+Para Simulado: [NOB_ACTION: {"type": "start_simulation", "mode": "errors" ou "unseen" ou "mix", "qty": QTD, "theme": "NOME"}]
+
+Para Revisões e Treinos (O MOTOR MIXPLAY):
+- O MixPlay tem 2 modos: "rotina" e "avulso".
+- Se a intenção for fazer a rotina diária, agenda, ou tarefas do dia, use: [NOB_ACTION: {"type": "start_mix", "mode": "rotina"}]
+- Se a intenção for "responder AGORA as questões que acabei de gerar", ou "responder as questões da matéria X", use o modo focado sem misturar as tarefas do dia: [NOB_ACTION: {"type": "start_mix", "mode": "avulso", "theme": "NOME DA MATÉRIA"}]
+
+SPOILER PROIBIDO: NUNCA escreva as questões ou gabaritos diretamente no chat (A MENOS QUE SEJA SOLICITADO EXPRESSAMENTE). Apenas confirme a ação e emita a tag.
 
 REGRA DE OURO DA INTERFACE (MUITO IMPORTANTE): 
 1. SPOILER PROIBIDO: NUNCA escreva as questões, textos ou gabaritos diretamente no chat, a menos que o usuário solicite EXPRESSAMENTE (e caso tenha dúvidas se ele quer isso basta perguntar a ele)! O aplicativo possui uma tela visual própria que fará o carregamento. Apenas confirme o pedido com uma frase curta e motivacional e insira a tag NOB_ACTION correspondente.
@@ -683,11 +691,11 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
            } else {
               switch(action.type) {
                 // Fase 1
-                case 'flashcards': await handleGenerateFlashcards(action.theme, action.qty, effectiveContext); break;
-                case 'multiple_choice': await handleGenerateMultipleChoice(action.theme, action.qty, effectiveContext); break;
-                case 'true_false': await handleGenerateTrueFalse(action.theme, action.qty, effectiveContext); break;
-                case 'mindmap': await handleGenerateMindMap(action.theme, effectiveContext); break;
-                case 'note': await handleGenerateNote(action.theme, effectiveContext); break;
+                case 'flashcards': await handleGenerateFlashcards(action.theme, action.qty, effectiveContext, action.origem); break;
+                case 'multiple_choice': await handleGenerateMultipleChoice(action.theme, action.qty, effectiveContext, action.origem); break;
+                case 'true_false': await handleGenerateTrueFalse(action.theme, action.qty, effectiveContext, action.origem); break;
+                case 'mindmap': await handleGenerateMindMap(action.theme, effectiveContext, action.origem); break;
+                case 'note': await handleGenerateNote(action.theme, effectiveContext, action.origem); break;
                 // Fase 2
                 case 'delete_item': await handleDeleteItem(action.item_id); break;
                 case 'clear_folder': await handleClearFolder(effectiveContext); break;
@@ -704,7 +712,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme, action.timeLimitMinutes); break;
                 // Treinos e Simulados
                 case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme, action.timeLimitMinutes); break;
-                case 'start_mix': await handleStartMixSession(action.theme); break; // <--- Adicione esta linha
+                case 'start_mix': await handleStartMixSession(action.theme, action.mode); break;
                 // Tutor Proativo
                 case 'auto_flashcard': await handleAutoFlashcard(action.front, action.back, action.target_name); break;
                 // Perfil Cognitivo
@@ -870,7 +878,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE QUESTÕES: MÚLTIPLA ESCOLHA
   // ============================================================================
-  const handleGenerateMultipleChoice = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData) => {
+  const handleGenerateMultipleChoice = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -903,9 +911,18 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Elaborando **${quantidadeFinal} questão(ões) de múltipla escolha** para **${ctx.name}**. Aguarde...` });
     setMessages(prev => [...prev, ...msgs]);
 
+    // Ajuste dinâmico do comportamento da IA com base na Origem
+    let comportamentIA = "Crie questões inéditas usando sua base de conhecimento ampla.";
+    if (origemOverride === 'extrair_pdf') {
+       comportamentIA = "ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Sua única missão é ler o documento fornecido na base e TRANSCREVER as questões que já existem lá para o formato JSON. NÃO invente alternativas novas, NÃO altere o texto original.";
+    } else if (origemOverride === 'gerar_pdf') {
+       comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar questões novas inspiradas nele. Não copie literalmente e não use fontes externas.";
+    }
+
     try {
       const secretPrompt = `Atue como um examinador sênior de bancas de concurso público (como FGV, Cebraspe, FCC). Analise a solicitação: "${temaRaw}".
-      Crie exatamente ${quantidadeFinal} questões inéditas de múltipla escolha (com 5 alternativas: A, B, C, D, E) sobre o assunto.
+      ${comportamentIA}
+      Você deve formatar exatamente ${quantidadeFinal} questões de múltipla escolha (com 5 alternativas: A, B, C, D, E) sobre o assunto.
       Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
       \`\`\`json
       {
@@ -1001,7 +1018,11 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       setMessages(prev => [...prev, { 
         id: Date.now().toString(), 
         role: 'nob', 
-        text: `✅ **Operação Concluída!** Foram criadas e injetadas **${insertedIds.length} questões de múltipla escolha** na pasta **${ctx.name}**.` 
+        text: `✅ **Operação Concluída!** Foram criadas e injetadas **${insertedIds.length} questões de múltipla escolha** na pasta **${ctx.name}**. O que deseja fazer agora?`,
+        actions: [
+          { type: 'play_avulso', payload: { itemIds: insertedIds.join(','), category: 'questions' } },
+          { type: 'view_folder', payload: { context: ctx } }
+        ]
       }]);
 
     } catch (error: any) {
