@@ -438,6 +438,7 @@ Quando o usuário anexar um documento ou pedir ações sobre o arquivo já envia
 Para gerar, use: [NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD}]
 (Tipos válidos: flashcards, multiple_choice, true_false, mindmap, note)
 Para Análise: [NOB_ACTION: {"type": "analyze_performance", "scope": "global" ou "specific"}]
+- Simulado Express (Buscando do Banco): [NOB_ACTION: {"type": "start_simulation", "mode": "errors" ou "unseen" ou "mix", "qty": QTD, "theme": "NOME DA MATÉRIA"}] (Dispara um simulado instantâneo usando o que o usuário já tem salvo. Deduza se ele quer focar em erros, inéditas ou misto).
 
 === 4. GUARDIÃO DE ARQUIVOS E AGENDA ===
 Itens na pasta atual:\n${contextItemsList}
