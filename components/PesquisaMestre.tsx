@@ -701,7 +701,7 @@ C) PARA REVISÕES E TREINOS RÁPIDOS (MIXPLAY):
 D) PARA SIMULADOS GERAIS:
 [NOB_ACTION: {"type": "start_simulation", "mode": "errors" ou "unseen" ou "mix", "qty": QTD, "theme": "NOME"}]
 
-SPOILER PROIBIDO: NUNCA escreva as questões ou gabaritos no chat a menos que o usuário solicite explicitamente que quer o conteúdo/gabarito escrito no próprio chat. Confirme a intenção e emita a tag.
+SPOILER PROIBIDO: NUNCA escreva as questões ou gabaritos no chat. Confirme a intenção e emita a tag.
 
 === 4. ARQUITETO E GUARDIÃO DE ARQUIVOS ===
 Regras de Topologia do Sistema:
