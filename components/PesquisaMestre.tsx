@@ -3,10 +3,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   ArrowLeft, Send, Sparkles, Target, Zap, Network, BookOpen, 
-  BarChart2, ChevronDown, BrainCircuit, X, FolderOpen, Crown, ChevronRight, Loader2, Folder, CheckSquare, Wand2, Paperclip, File as FileIcon
+  BarChart2, ChevronDown, BrainCircuit, X, FolderOpen, Crown, ChevronRight, Loader2, Folder, CheckSquare, Wand2, Paperclip, File as FileIcon, Activity
 } from 'lucide-react';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
+import SimuladosPlayer from './SimuladosPlayer';
 
 interface PesquisaMestreProps {
   onExit: () => void;
@@ -119,6 +120,9 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   const [pbDificuldade, setPbDificuldade] = useState('Média');
   const [pbIneditas, setPbIneditas] = useState(true);
   const [pbAnos, setPbAnos] = useState('2022 a 2024');
+
+  // Estado que controla a Arena de Simulado via Chat
+  const [activeSimulado, setActiveSimulado] = useState<any>(null);
 
   // Estados de Upload de Arquivos (Multimodal)
   const [attachments, setAttachments] = useState<{name: string, type: string, base64: string}[]>([]);
@@ -262,6 +266,74 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
 
   // =========================================================================
 
+
+  // ============================================================================
+  // ORQUESTRADOR DE SIMULADOS EXPRESS (Via NOB)
+  // ============================================================================
+  const handleStartAutoSimulation = async (mode: 'errors' | 'unseen' | 'mix', qty: number, theme: string) => {
+    try {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚙️ **Preparando Arena:** Mapeando banco de dados para montar seu simulado tático de **${theme}**...` }]);
+
+      let targetId = null;
+      let targetType = null;
+      const term = theme.toLowerCase().trim();
+
+      // Mapeamento espacial super inteligente
+      if (term !== 'geral' && term !== 'tudo') {
+        const discs = await database.get('disciplines').query().fetch();
+        const foundDisc = discs.find((d: any) => d.name.toLowerCase().includes(term));
+        if (foundDisc) { targetId = foundDisc.id; targetType = 'discipline'; }
+        else {
+          const tracks = await database.get('tracks').query().fetch();
+          const foundTrack = tracks.find((t: any) => t.name.toLowerCase().includes(term));
+          if (foundTrack) { targetId = foundTrack.id; targetType = 'track'; }
+        }
+      }
+
+      let qConditions: any[] = [Q.where('type', Q.oneOf(['multiple_choice', 'true_false']))];
+
+      if (targetType === 'discipline') {
+        qConditions.push(Q.where('discipline_id', targetId));
+      } else if (targetType === 'track') {
+        const d = await database.get('disciplines').query(Q.where('track_id', targetId)).fetch();
+        const dIds = d.map((x: any) => x.id);
+        if (dIds.length > 0) qConditions.push(Q.where('discipline_id', Q.oneOf(dIds)));
+      }
+
+      const rawItems = await database.get('questions').query(...qConditions).fetch();
+      let availableItems = rawItems.map((q: any) => ({ id: q.id }));
+
+      // O Filtro Cirúrgico de Erros e Inéditas (Baseado na sua lógica nativa)
+      if (mode !== 'mix') {
+        const attemptsData = await database.get('question_attempts').query().fetch();
+        if (mode === 'unseen') {
+          const attemptedIds = new Set(attemptsData.map((a: any) => a.itemId));
+          availableItems = availableItems.filter(item => !attemptedIds.has(item.id));
+        } else if (mode === 'errors') {
+          const redemptionMap: Record<string, boolean> = {};
+          attemptsData.forEach((a: any) => { redemptionMap[a.itemId] = a.isCorrect; });
+          const errorIds = new Set(Object.keys(redemptionMap).filter(id => !redemptionMap[id]));
+          availableItems = availableItems.filter(item => errorIds.has(item.id));
+        }
+      }
+
+      // Embaralha e corta na quantidade exata que o NOB escolheu
+      availableItems = availableItems.sort(() => Math.random() - 0.5).slice(0, qty);
+
+      if (availableItems.length === 0) {
+        setMessages(prev => [...prev, { id: Date.now().toString()+'-err', role: 'nob', text: `⚠️ Missão Abortada: Não encontrei questões suficientes para montar este simulado. Tente pedir um tema mais amplo ou mude o filtro (ex: pedir questões gerais em vez de apenas erros).` }]);
+        return;
+      }
+
+      // Inicia o Player Instantaneamente sobrepondo o Chat!
+      setActiveSimulado({ itemIds: availableItems.map(i => i.id).join(',') });
+      setMessages(prev => [...prev, { id: Date.now().toString()+'-ok', role: 'nob', text: `✅ **Arena Liberada!** Simulado gerado com ${availableItems.length} questões. Boa sorte, Comandante!` }]);
+
+    } catch (e: any) {
+      setMessages(prev => [...prev, { id: Date.now().toString()+'-err', role: 'nob', text: `⚠️ Erro ao montar simulado: ${e.message}` }]);
+    }
+  };
+
   // =========================================================================
   // MOTOR DE CHAT E INTENT ROUTER (O Cérebro Autônomo Multi-Ações do NOB)
   // =========================================================================
@@ -275,6 +347,16 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
     setMessages(currentMessages);
     setInputText('');
     setIsTyping(true);
+    
+    // FEEDBACK VISUAL DE ARQUIVO
+    if (attachments.length > 0) {
+      const fileNames = attachments.map(a => a.name).join(', ');
+      setMessages(prev => [...prev, { 
+        id: Date.now().toString() + '-file', 
+        role: 'nob', 
+        text: `📄 **Análise de Arquivo:** Estou lendo o conteúdo de **${fileNames}** para usar como referência no seu pedido.` 
+      }]);
+    }
     
     try {
       // 1. DATA MINING: Mapeamento Espacial (Árvore de Pastas + Itens + Agenda)
@@ -331,46 +413,47 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
          }
       } catch(e) {}
 
-      // 2. O PROMPT DE DEUS (Orquestrador)
+      // 2. O PROMPT DE DEUS (Orquestrador Agentic Workflow)
       const agentSystemInstruction = `
 Você é o NOB, a inteligência operacional do StudyKing.
 O usuário enviou: "${userText}"
 
-=== CONTEXTO E NAVEGAÇÃO ESPACIAL ===
+=== 1. AUTONOMIA ESPACIAL E DIRECIONAMENTO ===
 Pasta atual: ${activeContext.name} (${activeContext.type})
-Se o usuário pedir ação numa pasta diferente, mude de contexto:
-[NOB_ACTION: {"type": "change_context", "id": "ID", "ctx_type": "TIPO", "name": "NOME"}]
-Use o Mapa: \n${globalFolderMap}
+MAPA DE PASTAS:\n${globalFolderMap}
 
-=== GERAÇÃO E MENTORIA ===
-REGRA DE OURO PARA O MODO LIVRE: Se a pasta atual for "Modo Livre" e o usuário pedir para criar/gerar conteúdo (questões, mapas, notas), NÃO EMITA O COMANDO DE GERAÇÃO AINDA.
-1. Olhe o MAPA DE PASTAS fornecido.
-2. Identifique quais pastas (Trilhas/Disciplinas) têm relação com o assunto pedido.
-3. Responda PERGUNTANDO: "Vejo que pediu conteúdo sobre [Assunto]. Quer que eu salve isso na pasta [Nome da Pasta Encontrada] ou em outro lugar?".
-4. APENAS quando o usuário responder confirmando a pasta, você deve emitir a tag de "change_context" seguida imediatamente da tag de geração de conteúdo.
+REGRA DE NAVEGAÇÃO AUTÔNOMA: 
+- Se o usuário EXPLICITAR onde quer salvar ("coloque na pasta X", "salve na disciplina Y"), OBEDEÇA IMEDIATAMENTE.
+- Use a tag [NOB_ACTION: {"type": "change_context", "id": "ID", "ctx_type": "TIPO", "name": "NOME"}] para viajar até a pasta alvo e, NA MESMA MENSAGEM, emita a tag de geração (ex: [NOB_ACTION: {"type": "multiple_choice"...}]).
+- VOCÊ PODE MUDAR DE PASTA E GERAR CONTEÚDO AO MESMO TEMPO.
+- SÓ PERGUNTE o destino se a ordem for muito genérica, o usuário estiver no "Modo Livre" e não houver nenhuma pasta no Mapa com o nome da matéria. Reduza o atrito: se a intenção for clara, execute.
 
-Se o usuário JÁ estiver em uma pasta específica ou já tiver confirmado o destino, gere o conteúdo: 
-[NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD}] (Tipos: flashcards, multiple_choice, true_false, mindmap, note)
-Para Análise de Desempenho: [NOB_ACTION: {"type": "analyze_performance", "scope": "global" ou "specific"}]
+=== 2. LEITURA DE DOCUMENTOS E CONTINUIDADE (PAGINAÇÃO) ===
+Quando o usuário anexar um documento ou pedir ações sobre o arquivo já enviado no histórico:
+- MODO EXTRAÇÃO (LITERAL): Se a ordem for "extrair", "tirar", "pegar as questões do PDF", NÃO INVENTE NADA. Copie fielmente as questões originais contidas no texto do documento e as formate para o JSON da fábrica.
+- MODO CRIAÇÃO (BASE): Se a ordem for "com base no PDF", "estude esse arquivo e crie", atue como examinador e INVENTE novas questões ou resumos INSPIRADOS no conteúdo do arquivo.
+- CONTINUIDADE (A Regra das "Próximas 20"): Se o usuário pedir para "continuar", "gerar as próximas", ou "extrair o restante", olhe o nosso histórico de chat. Identifique QUAIS questões você já gerou na sua resposta anterior e RETOME a extração ou geração exatamente de onde parou no texto do documento.
 
-=== GUARDIÃO DE ARQUIVOS ===
+=== 3. FÁBRICA DE CONTEÚDO ===
+Para gerar, use: [NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD}]
+(Tipos válidos: flashcards, multiple_choice, true_false, mindmap, note)
+Para Análise: [NOB_ACTION: {"type": "analyze_performance", "scope": "global" ou "specific"}]
+
+=== 4. GUARDIÃO DE ARQUIVOS E AGENDA ===
 Itens na pasta atual:\n${contextItemsList}
-- Excluir item: [NOB_ACTION: {"type": "delete_item", "item_id": "ID"}]
+- Excluir item: [NOB_ACTION: {"type": "delete_item", "item_id": "COLOQUE_O_ID_AQUI"}]
 - Limpar pasta: [NOB_ACTION: {"type": "clear_folder"}]
-- Mover/Copiar: [NOB_ACTION: {"type": "move_item" ou "copy_item", "item_id": "ID", "target_name": "DESTINO"}]
+- Mover/Copiar: [NOB_ACTION: {"type": "move_item" ou "copy_item", "item_id": "COLOQUE_O_ID_AQUI", "target_name": "DESTINO"}]
+REGRA VITAL DE SEGURANÇA: NUNCA invente IDs. Para excluir/mover, o ID DEVE estar listado acima. Se o arquivo estiver em outra pasta, navegue até ela primeiro usando change_context e peça confirmação antes de apagar/mover.
 
-=== MAESTRO DO TEMPO (Planner e Trilhas) ===
-Missões pendentes (as primeiras 20):\n${agendaList}
-Se o usuário der ordens sobre agenda/planner, use as tags abaixo usando formato YYYY-MM-DD para datas:
-- Agendar nova tarefa: [NOB_ACTION: {"type": "create_task", "title": "TITULO", "date": "YYYY-MM-DD", "target_name": "NOME_DISCIPLINA_SE_HOUVER"}]
-- Remarcar tarefa da lista acima: [NOB_ACTION: {"type": "reschedule_task", "task_id": "TaskID", "new_date": "YYYY-MM-DD"}]
-- Auto-Ajustar (empurrar atrasos para hoje): [NOB_ACTION: {"type": "smart_postpone"}]
-- Criar Trilha/Plano do Zero: [NOB_ACTION: {"type": "create_track_plan", "track_name": "NOME", "disciplines": ["Mat 1", "Mat 2"], "start_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD"}]
+AGENDA (Tarefas pendentes):\n${agendaList}
+- Agendar: [NOB_ACTION: {"type": "create_task", "title": "TITULO", "date": "YYYY-MM-DD", "target_name": "NOME_DISCIPLINA_SE_HOUVER"}]
+- Remarcar: [NOB_ACTION: {"type": "reschedule_task", "task_id": "TaskID", "new_date": "YYYY-MM-DD"}]
+- Smart Postpone: [NOB_ACTION: {"type": "smart_postpone"}]
+- Trilha Completa: [NOB_ACTION: {"type": "create_track_plan", "track_name": "NOME", "disciplines": ["Mat 1"], "start_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD"}]
+A data de hoje é ${new Date().toISOString().split('T')[0]}.
 
-REGRAS VITAIS: 
-1. Responda normalmente e inclua TODAS as tags NOB_ACTION aplicáveis no final da sua mensagem.
-2. Em datas, sempre deduza qual o formato YYYY-MM-DD correto baseado no pedido do usuário. Hoje é ${new Date().toISOString().split('T')[0]}.
-3. NUNCA mencione os IDs técnicos (números, UUIDs ou códigos) na sua conversa com o usuário. Fale apenas os nomes das tarefas, assuntos ou pastas de forma totalmente natural, didática e humana.
+Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplicáveis no final do seu texto. NUNCA mostre os códigos JSON ou IDs para o usuário.
       `;
 
       const apiMessages = [...currentMessages];
@@ -445,6 +528,8 @@ REGRAS VITAIS:
                 case 'reschedule_task': await handleRescheduleTask(action.task_id, action.new_date); break;
                 case 'smart_postpone': await handleSmartPostpone(); break;
                 case 'create_track_plan': await handleCreateTrackPlan(action.track_name, action.disciplines, action.start_date, action.end_date); break;
+                // Simulados Adaptativos
+                case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme); break;
               }
            }
         }
@@ -1455,6 +1540,90 @@ REGRAS VITAIS:
     } finally { setIsTyping(false); }
   };
 
+  // ============================================================================
+  // O TREINADOR DE ELITE (RADAR DIÁRIO DO ALUNO)
+  // ============================================================================
+  const handleDailyCoach = async () => {
+    setIsActionMenuOpen(false);
+    setInputText('');
+    setIsTyping(true);
+
+    setMessages(prev => [...prev, 
+      { id: Date.now().toString(), role: 'user', text: `Nob, ative o Radar Diário do Treinador.` },
+      { id: (Date.now() + 1).toString(), role: 'nob', text: `🛡️ **Treinador de Elite Ativado:** Coletando suas métricas vitais e processando o seu plano de batalha de hoje. Aguarde...` }
+    ]);
+
+    try {
+      const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      const todayStr = d.toISOString().split('T')[0];
+
+      // 1. Mineração de Estatísticas e ELO
+      const statsData = await database.get('user_stats').query().fetch();
+      const elo = statsData.length > 0 ? (statsData[0] as any).globalElo : 1000;
+
+      // 2. Precisão Histórica de Questões
+      const qData = await database.get('question_attempts').query().fetch();
+      const totalAttempts = qData.length;
+      const correctAttempts = qData.filter((a: any) => a.isCorrect).length;
+      const accuracy = totalAttempts > 0 ? Math.round((correctAttempts / totalAttempts) * 100) : 0;
+
+      // 3. Mineração da Agenda (Missões de Hoje e Atrasos)
+      const pendingTasks = await database.get('planner_tasks').query(Q.where('is_completed', false)).fetch();
+      const todayTasks = pendingTasks.filter((t: any) => t.scheduledDate === todayStr);
+      const overdueTasks = pendingTasks.filter((t: any) => t.scheduledDate < todayStr);
+
+      // 4. Mineração de Revisões Espaçadas (Flashcards)
+      // Buscamos flashcards que estão com revisão marcada para hoje ou já atrasados
+      const fcReviews = await database.get('flashcard_reviews').query().fetch();
+      const dueFlashcards = fcReviews.filter((fc: any) => fc.nextReview && fc.nextReview <= todayStr);
+
+      const promptData = `
+        DADOS GLOBAIS DO ALUNO:
+        - Nível de Experiência (ELO/XP): ${elo}
+        - Total de Questões Respondidas Historicamente: ${totalAttempts}
+        - Taxa de Acerto Histórica Atual: ${accuracy}%
+        
+        MISSÕES TÁTICAS DE HOJE (${todayStr}):
+        - Tarefas de Estudo Teórico/Prático Agendadas para Hoje: ${todayTasks.length}
+        - Revisões Ativas (Flashcards) Pendentes para Hoje: ${dueFlashcards.length}
+        - Tarefas Atrasadas (Backlog Crítico): ${overdueTasks.length} tarefas.
+      `;
+
+      // Montagem do Prompt de Mentor Sênior
+      const secretPrompt = `Atue como um Treinador de Elite de Concursos Públicos e Mentor de Alta Performance.
+      Acabei de acordar e apertar o botão "Radar Diário". Analise friamente as minhas métricas reais coletadas do sistema:
+      ---
+      ${promptData}
+      ---
+      Gere o meu "Morning Briefing" (Radar Diário) obedecendo EXATAMENTE esta estrutura (formate com Markdown, emojis e negritos nos dados importantes):
+      
+      🎯 **Previsão de Aprovação:** (Estime uma probabilidade realista baseada na taxa de acertos e no histórico. Cite 1 forte motivo positivo pelo que estou fazendo bem, e 1 ponto crítico de atenção se a taxa estiver baixa ou se houver atrasos).
+      
+      📋 **Sua Meta Diária de Hoje:** (Traduza os números de missões de hoje em um checklist tático e motivador que eu devo cumprir. Se houver atrasos, me mande ser agressivo para limpar o backlog).
+      
+      🏆 **Mentor de Aprovação:** (Dê um feedback curto, de altíssimo impacto e meio "general do exército" usando meu ELO atual e o meu volume de questões para me instigar a ser melhor que a concorrência hoje).
+      
+      Responda diretamente com o relatório, sem rodeios ou introduções genéricas.`;
+
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://rei-study-app.vercel.app';
+      const response = await fetch(`${apiUrl}/api/nob`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ role: 'user', text: secretPrompt }], contextName: 'Treinador de Elite', provider: selectedProvider })
+      });
+
+      const data = await response.json();
+      if (!data.success) throw new Error(data.error);
+
+      setMessages(prev => [...prev, { id: Date.now().toString() + '-coach', role: 'nob', text: data.text }]);
+
+    } catch (error: any) {
+      console.error(error);
+      setMessages(prev => [...prev, { id: Date.now().toString() + '-err', role: 'nob', text: `⚠️ **Falha no Radar:** ${error.message}` }]);
+    } finally { 
+      setIsTyping(false); 
+    }
+  };
+
   // Componente Reutilizável: O Navegador de Pastas do Contexto
   const ContextNavigator = () => (
     <div className="flex flex-col h-full w-full">
@@ -1792,9 +1961,19 @@ REGRAS VITAIS:
            <option value="groq" className="bg-superficie text-texto">DeepSeek / Llama (Groq)</option>
          </select>
       </div>
+
+      <div className="h-px bg-borda my-1 mx-2" />
+
+      {/* BOTÃO TREINADOR DE ELITE */}
+      <span className="text-[10px] font-bold text-opaco uppercase tracking-widest px-2 mb-1 mt-2 block">Radar & Estratégia</span>
+      <button onClick={handleDailyCoach} className="flex items-center gap-3 p-3 text-sm font-bold text-white bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 rounded-xl transition-all shadow-md cursor-pointer text-left mb-2">
+        <Activity size={18} /> Radar Diário (Treinador)
+      </button>
+
       <div className="h-px bg-borda my-1 mx-2" />
 
       <span className="text-[10px] font-bold text-opaco uppercase tracking-widest px-2 mb-1 mt-2 block">Fábrica de Conteúdo</span>
+      {/* ... o resto dos botões continuam exatamente iguais a partir do Estúdio de Prompts */}
       <button onClick={() => setIsPromptBuilderOpen(true)} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
         <Wand2 className={isLight ? 'text-purple-600' : 'text-purple-500'} size={18} /> Estúdio de Prompts (Avançado)
       </button>
@@ -2078,6 +2257,18 @@ REGRAS VITAIS:
         )}
 
       </main>
+
+        {/* PORTAL DO SIMULADO EXPRESS - Cobre a tela inteira quando ativado */}
+        {activeSimulado && (
+          <div className="fixed inset-0 z-[999999] bg-fundo animate-in fade-in slide-in-from-bottom-4">
+            <SimuladosPlayer 
+              config={activeSimulado} 
+              onExit={() => setActiveSimulado(null)} 
+            />
+          </div>
+        )}
+
+
     </div>
   );
 }
