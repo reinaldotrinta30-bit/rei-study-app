@@ -2,6 +2,49 @@ import { NextResponse } from 'next/server';
 import * as xlsx from 'xlsx';
 import mammoth from 'mammoth';
 
+import { createClient } from '@supabase/supabase-js';
+
+// 1. Cliente Supabase (Conexão direta do Backend)
+const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
+const rawKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder_key';
+const supabase = createClient(rawUrl.trim().replace(/^["']|["']$/g, ''), rawKey.trim().replace(/^["']|["']$/g, ''));
+
+// 2. O Fatiador de Textos (Corta o PDF em parágrafos de ~1000 caracteres)
+function chunkText(text: string, maxLength: number = 1000): string[] {
+  const paragraphs = text.split(/\n\s*\n/);
+  const chunks: string[] = [];
+  let currentChunk = "";
+
+  for (const p of paragraphs) {
+    if (currentChunk.length + p.length > maxLength) {
+      if (currentChunk) chunks.push(currentChunk.trim());
+      currentChunk = p;
+    } else {
+      currentChunk += (currentChunk ? "\n\n" : "") + p;
+    }
+  }
+  if (currentChunk) chunks.push(currentChunk.trim());
+  return chunks;
+}
+
+// 3. O Tradutor Matemático (Converte o texto para 768 dimensões com o Gemini)
+async function getGeminiEmbedding(text: string, apiKey: string) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key=${apiKey}`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'models/text-embedding-004',
+      content: { parts: [{ text }] }
+    })
+  });
+  const data = await response.json();
+  if (!data.embedding || !data.embedding.values) {
+    throw new Error("Falha ao gerar vetor com o Gemini.");
+  }
+  return data.embedding.values;
+}
+
 
 // ============================================================================
 // 1. INTEGRAÇÃO COM GOOGLE GEMINI (Auto-Discovery)
@@ -193,6 +236,37 @@ export async function POST(req: Request) {
           }
 
           if (textoDoArquivo.trim()) {
+            // ===================================================================
+            // INGESTÃO RAG (MEMÓRIA INFINITA DE 120 DIAS)
+            // Corta o arquivo em pedaços e salva no banco vetorial do Supabase
+            // ===================================================================
+            try {
+              const geminiKey = process.env.GEMINI_API_KEY?.trim();
+              if (geminiKey) {
+                console.log(`🧠 [NOB] Fatiando e Vetorizando: ${file.name}...`);
+                const chunks = chunkText(textoDoArquivo, 1000);
+                
+                for (const chunk of chunks) {
+                  // Traduz o parágrafo para matemática
+                  const embedding = await getGeminiEmbedding(chunk, geminiKey);
+                  
+                  // Salva no cofre do Supabase
+                  await supabase.from('nob_knowledge_base').insert({
+                    content: chunk,
+                    embedding: embedding,
+                    metadata: { 
+                      source: file.name, 
+                      context: contextName, 
+                      imported_at: new Date().toISOString() 
+                    }
+                  });
+                }
+                console.log(`✅ [NOB] ${chunks.length} fragmentos de ${file.name} foram salvos na Memória Permanente!`);
+              }
+            } catch (vecErr) {
+              console.error(`❌ [NOB] Erro ao vetorizar o arquivo ${file.name}:`, vecErr);
+            }
+
             // Limitamos a extração para não explodir a janela de contexto da IA (Aprox. 20.000 caracteres por arquivo)
             const textoLimitado = textoDoArquivo.substring(0, 20000);
             arquivosExtraidos += `\n\n--- INÍCIO DO ARQUIVO: ${file.name} ---\n${textoLimitado}\n--- FIM DO ARQUIVO ---`;
@@ -208,6 +282,49 @@ export async function POST(req: Request) {
         processedMessages[lastMsgIndex].text += `\n\n[ATENÇÃO IA: O usuário anexou os seguintes documentos para a sua base de conhecimento. Use os dados abaixo para responder a pergunta ou gerar os materiais solicitados:\n${arquivosExtraidos}\n]`;
       }
     }
+
+    // =======================================================================
+    // RESGATE SEMÂNTICO (RAG) - Buscando na Memória Infinita do Supabase
+    // =======================================================================
+    try {
+      const geminiKey = process.env.GEMINI_API_KEY?.trim();
+      const lastUserMessage = processedMessages.filter((m: any) => m.role === 'user').pop();
+      
+      // Só faz a busca se for uma pergunta com mais de 10 caracteres (evita buscar vetores para "Olá")
+      if (geminiKey && lastUserMessage && lastUserMessage.text && lastUserMessage.text.length > 10) {
+        console.log(`📡 [NOB] Radar Semântico ativado para: "${lastUserMessage.text.substring(0, 30)}..."`);
+        
+        // 1. Converte a pergunta do usuário em coordenada matemática
+        const queryEmbedding = await getGeminiEmbedding(lastUserMessage.text, geminiKey);
+        
+        // 2. Aciona o RPC no Supabase para pescar os fragmentos
+        const { data: matchedDocs, error: rpcError } = await supabase.rpc('match_documents', {
+          query_embedding: queryEmbedding,
+          match_threshold: 0.6, // 60% de similaridade mínima
+          match_count: 5        // Traz os 5 melhores parágrafos
+        });
+
+        if (rpcError) {
+          console.error("❌ [NOB] Erro no Radar RPC do Supabase:", rpcError);
+        } else if (matchedDocs && matchedDocs.length > 0) {
+          console.log(`🧠 [NOB] Resgate RAG: Encontrou ${matchedDocs.length} fragmentos cruciais na Memória!`);
+          
+          let ragContext = `\n\n[MEMÓRIA DE LONGO PRAZO DO ALUNO]\nEncontrei estes trechos exatos salvos na base de conhecimento do usuário que são altamente relevantes para a pergunta atual. Use-os como sua FONTE ABSOLUTA DE VERDADE para responder:\n`;
+          
+          matchedDocs.forEach((doc: any) => {
+            const sourceName = doc.metadata?.source || 'Material Salvo';
+            ragContext += `\n--- Fonte: ${sourceName} ---\n${doc.content}\n`;
+          });
+          
+          // Injeta a memória pescada diretamente na última instrução para a IA ler
+          const lastMsgIndex = processedMessages.length - 1;
+          processedMessages[lastMsgIndex].text += ragContext;
+        }
+      }
+    } catch (ragErr) {
+      console.error("❌ [NOB] Falha geral no Resgate Semântico:", ragErr);
+    }
+    // =======================================================================
 
     let responseText = "";
     let providerUsed = provider;
