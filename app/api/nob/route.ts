@@ -38,11 +38,12 @@ async function autoDiscoverLatestGemini(apiKey: string) {
   }
 }
 
-async function callGemini(systemInstruction: string, messages: any[]) {
+async function callGemini(systemInstruction: string, messages: any[], modelOverride?: string) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new Error("Chave do Gemini ausente.");
 
-  const targetModel = await autoDiscoverLatestGemini(apiKey);
+  // Se houver uma ordem direta (fallback), ele obedece. Se não, busca o mais potente.
+  const targetModel = modelOverride || await autoDiscoverLatestGemini(apiKey);
   const url = `https://generativelanguage.googleapis.com/v1/models/${targetModel}:generateContent`;
 
   const contents = messages.map(msg => ({
@@ -220,13 +221,11 @@ export async function POST(req: Request) {
     } catch (primaryError: any) {
       console.error(`Falha no provedor ${provider}:`, primaryError.message);
       
-      if (provider !== 'gemini') {
-        console.log("Acionando modo de emergência: Redirecionando para o Gemini...");
-        responseText = await callGemini(systemInstruction, processedMessages);
-        providerUsed = 'gemini (fallback)';
-      } else {
-        throw primaryError; 
-      }
+      // Fallback Universal: Se QUALQUER provedor falhar (inclusive o Gemini principal congestionado),
+      // força a requisição para a versão leve e gratuita como último recurso.
+      console.log("Acionando modo de emergência: Redirecionando para o Gemini 3.5 Flash Lite...");
+      responseText = await callGemini(systemInstruction, processedMessages, 'gemini-3.5-flash-lite');
+      providerUsed = 'gemini-3.5-flash-lite (fallback)';
     }
 
     return NextResponse.json({ 
