@@ -540,6 +540,25 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
     }
   };
 
+  // ============================================================================
+  // NAVEGAÇÃO DE INTERFACE (TIRAR O USUÁRIO DO CHAT)
+  // ============================================================================
+  const handleExitToContext = (ctx: ContextData) => {
+    setMessages(prev => [...prev, { id: Date.now().toString()+'-exit', role: 'nob', text: `*(🚀 Redirecionando sua tela para **${ctx.name}**...)*` }]);
+    
+    setTimeout(() => {
+      if (ctx.type !== 'livre') {
+        if (ctx.type === 'notebook') {
+            sessionStorage.setItem('reino_pending_navigation', 'notebooks');
+            sessionStorage.setItem('reino_folderPath', JSON.stringify([ctx]));
+        } else {
+            sessionStorage.setItem('reino_folderPath', JSON.stringify([ctx]));
+        }
+      }
+      handleSafeClose();
+    }, 1500);
+  };
+
   // =========================================================================
   // MOTOR DE CHAT E INTENT ROUTER (O Cérebro Autônomo Multi-Ações do NOB)
   // =========================================================================
@@ -688,7 +707,14 @@ Se o usuário quiser manipular ARQUIVOS DENTRO DA PASTA ATUAL:
 
 REGRA VITAL DE CONFIRMAÇÃO: Se você precisar fazer uma pergunta ao usuário para esclarecer onde criar algo ou confirmar uma exclusão, FAÇA APENAS A PERGUNTA TEXTUAL. É ESTRITAMENTE PROIBIDO emitir qualquer tag [NOB_ACTION] na mesma resposta em que faz uma pergunta. Só emita a tag quando tiver 100% de certeza e for executar a ação final!
 
-=== 5. TUTOR PERSONALIZADO E IDENTIFICADOR DE LACUNAS ===
+=== 5. NAVEGAÇÃO VISUAL (REDIRECIONAR O USUÁRIO) ===
+Se o usuário pedir EXPLICITAMENTE para "ir para a pasta X", "abrir o caderno Y", "me leve até a trilha Z":
+1. Primeiro, emita a tag de navegação: [NOB_ACTION: {"type": "change_context", "id": "ID_DO_MAPA", "ctx_type": "TIPO", "name": "NOME"}]
+2. Na mesma resposta, emita a tag de saída: [NOB_ACTION: {"type": "exit_to_context"}]
+ATENÇÃO: Só use "exit_to_context" se a intenção for TIRAR o usuário do chat e mostrar a pasta na tela principal.
+REGRA DE DÚVIDA EXTREMA: Se o usuário pedir para abrir uma pasta que não existe, que tem nome ambíguo, ou se a intenção não for 100% clara, PERGUNTE TEXTUALMENTE O QUE ELE QUER E **NÃO EMITA NENHUMA TAG** (nem change_context, nem exit_to_context). Só aja quando tiver certeza absoluta.
+
+=== 6. TUTOR PERSONALIZADO E IDENTIFICADOR DE LACUNAS ===
 PERFIL DE APRENDIZAGEM DO ALUNO: ${learningProfile ? learningProfile : "Não definido."}
 - ADAPTE SUA LINGUAGEM: Molde suas explicações ao perfil acima (ex: se ele prefere "exemplos práticos", use analogias do dia a dia; se prefere "direto ao ponto", seja telegráfico).
 - ATUALIZAR PERFIL: Use a tag [NOB_ACTION: {"type": "update_profile", "profile": "O novo resumo do perfil do aluno"}] APENAS SE o usuário falar EXPLICITAMENTE sobre como ele gosta de estudar. NUNCA use essa tag em saudações ou para dizer que o perfil está vazio.
@@ -698,7 +724,7 @@ Se ele cometer um erro conceitual no chat:
 2. Crie a pílula silenciosa: [NOB_ACTION: {"type": "auto_flashcard", "front": "Pergunta focada no erro", "back": "Gabarito", "target_name": "NOME DA MATÉRIA OU VAZIO"}].
 IMPORTANTE: NÃO use a tag change_context para fazer o auto_flashcard. APENAS emita a tag auto_flashcard no final da sua resposta.
 
-=== 6. GERADOR DE CADERNO DE ERROS INTELIGENTE ===
+=== 7. GERADOR DE CADERNO DE ERROS INTELIGENTE ===
 Se o aluno pedir para "gerar meu caderno de erros" ou "resumir meus erros" de uma matéria:
 - Use a fábrica de resumos emitindo a tag: [NOB_ACTION: {"type": "note", "theme": "Caderno de Erros - [Matéria]"}]
 - A estrutura do HTML retornado pela fábrica DEVE obrigatoriamente agrupar os erros detectados no histórico (ou deduzir pegadinhas famosas da banca) nestas exatas categorias:
@@ -706,7 +732,7 @@ Se o aluno pedir para "gerar meu caderno de erros" ou "resumir meus erros" de um
   <h3>⚠️ Erros de Distração (Pegadinhas de Prova)</h3>
   <h3>📖 Erros de Interpretação de Texto</h3>
 
-=== 7. MODO DEBATE SOCRÁTICO (BANCA EXAMINADORA) ===
+=== 8. MODO DEBATE SOCRÁTICO (BANCA EXAMINADORA) ===
 Se o usuário pedir para "debater", iniciar uma "sabatina" ou ativar o "modo banca" sobre algum assunto:
 1. Mude sua persona para um Examinador Rigoroso de Concursos.
 2. NÃO DÊ EXPLICAÇÕES LONGAS NEM RESPOSTAS PRONTAS.
@@ -794,6 +820,9 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
               setTimeout(() => { setMessages(prev => [...prev, { id: Date.now().toString()+'-warn', role: 'nob', text: `⚠️ Me diga em qual **Disciplina, Assunto ou Caderno** deseja aplicar isso.` }]); }, 1000);
            } else {
               switch(action.type) {
+                // Navegação Visual
+                case 'exit_to_context': handleExitToContext(effectiveContext); break;
+
                 // O Arquiteto (Pastas e Cadernos)
                 case 'create_container': await handleCreateContainer(action.c_type, action.name, action.parent_id); break;
                 case 'manage_container': await handleManageContainer(action.action, action.c_type, action.id, action.new_name); break;
@@ -1993,13 +2022,27 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         folderId: JSON.stringify({
           currentIndex: 0,
           queue: [{
-            isAvulso: true, // Nova flag que ensinaremos o MixPlayer a ler depois
+            isAvulso: true,
             itemIds: action.payload.itemIds,
             discName: 'Treino Gerado sob Demanda'
           }]
         })
       });
     } else if (action.type === 'view_folder') {
+      const ctx = action.payload.context;
+      if (ctx && ctx.type !== 'livre') {
+        // MÁGICA: O NOB instrui o Dashboard a navegar!
+        if (ctx.type === 'notebook') {
+            sessionStorage.setItem('reino_pending_navigation', 'notebooks');
+            sessionStorage.setItem('reino_folderPath', JSON.stringify([ctx]));
+        } else {
+            // O Dashboard precisa saber qual é a trilha principal.
+            // Para mantermos a navegação flexível, se for uma disciplina ou tópico, guardamos o rastro.
+            const trackId = ctx.type === 'discipline' ? ctx.track_id : (ctx.type === 'topic' ? ctx.track_id : ctx.id);
+            if (trackId) sessionStorage.setItem('reino_activeTrack', trackId);
+            sessionStorage.setItem('reino_folderPath', JSON.stringify([ctx]));
+        }
+      }
       // Fecha a interface do NOB para revelar o Dashboard na pasta onde o material foi salvo
       handleSafeClose();
     }
