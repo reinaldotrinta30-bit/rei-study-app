@@ -648,21 +648,27 @@ REGRA DE OURO DA INTERFACE (MUITO IMPORTANTE):
 2. AÇÕES ISOLADAS: NUNCA emita a tag de Análise de Desempenho junto com a tag de Simulado ou de Geração. Execute apenas uma ação principal por vez para não sobrepor telas.
 
 === 4. ARQUITETO E GUARDIÃO DE ARQUIVOS ===
-Se o usuário pedir para CRIAR PASTAS, CADERNOS, TRILHAS ou DISCIPLINAS:
-- Criar Caderno: [NOB_ACTION: {"type": "create_container", "c_type": "notebook", "name": "NOME"}]
+Regras de Topologia do Sistema:
+- CADERNOS (Notebooks): São pastas independentes que vivem na aba 'Meus Cadernos'. Se o usuário pedir expressamente para criar um "Caderno", crie imediatamente o 'notebook' na raiz (sem parent_id). NÃO faça perguntas sobre Trilhas.
+- TRILHAS (Tracks): Vivem na aba 'Trilhas'. Uma Trilha contém Disciplinas, que por sua vez contêm Assuntos.
+- PASTAS GENÉRICAS: Se o usuário pedir para criar uma "pasta" mas for vago sobre o destino, pergunte se ele quer nos Cadernos Livres ou dentro de uma Trilha específica.
+
+Ações de Criação:
+- Criar Caderno Independente: [NOB_ACTION: {"type": "create_container", "c_type": "notebook", "name": "NOME"}]
 - Criar Trilha: [NOB_ACTION: {"type": "create_container", "c_type": "track", "name": "NOME"}]
 - Criar Disciplina (Requer ID da Trilha): [NOB_ACTION: {"type": "create_container", "c_type": "discipline", "name": "NOME", "parent_id": "ID_DA_TRILHA_MAE"}]
-- Criar Assunto (Requer ID da Disc.): [NOB_ACTION: {"type": "create_container", "c_type": "topic", "name": "NOME", "parent_id": "ID_DA_DISC_MAE"}]
+- Criar Assunto (Requer ID da Disciplina): [NOB_ACTION: {"type": "create_container", "c_type": "topic", "name": "NOME", "parent_id": "ID_DA_DISC_MAE"}]
 
-Se o usuário pedir para RENOMEAR ou EXCLUIR PASTAS:
-- Renomear: [NOB_ACTION: {"type": "manage_container", "action": "rename", "c_type": "TIPO (notebook/track/discipline/topic)", "id": "ID_EXATO_DO_MAPA", "new_name": "NOVO NOME"}]
+Ações de Gestão (Requerem ID exato do Mapa de Pastas acima):
+- Renomear Pasta/Trilha: [NOB_ACTION: {"type": "manage_container", "action": "rename", "c_type": "TIPO (notebook/track/discipline/topic)", "id": "ID_EXATO_DO_MAPA", "new_name": "NOVO NOME"}]
 - Excluir Pasta/Trilha INTEIRA: [NOB_ACTION: {"type": "manage_container", "action": "delete", "c_type": "TIPO", "id": "ID_EXATO_DO_MAPA"}]
 
 Itens na pasta atual:\n${contextItemsList}
 Se o usuário quiser manipular ARQUIVOS DENTRO DA PASTA ATUAL:
 - Excluir arquivo: [NOB_ACTION: {"type": "delete_item", "item_id": "ID"}]
 - Mover/Copiar arquivo: [NOB_ACTION: {"type": "move_item" ou "copy_item", "item_id": "ID", "target_name": "DESTINO"}]
-REGRA VITAL: Nunca invente IDs de pastas ou arquivos. Busque o ID correto no "MAPA DE PASTAS" acima ou pergunte ao usuário.
+
+REGRA VITAL DE CONFIRMAÇÃO: Se você precisar fazer uma pergunta ao usuário para esclarecer onde criar algo ou confirmar uma exclusão, FAÇA APENAS A PERGUNTA TEXTUAL. É ESTRITAMENTE PROIBIDO emitir qualquer tag [NOB_ACTION] na mesma resposta em que faz uma pergunta. Só emita a tag quando tiver 100% de certeza e for executar a ação final!
 
 === 5. TUTOR PERSONALIZADO E IDENTIFICADOR DE LACUNAS ===
 PERFIL DE APRENDIZAGEM DO ALUNO: ${learningProfile ? learningProfile : "Não definido."}
