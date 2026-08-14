@@ -107,14 +107,27 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
 
   // Estados do Chat
   const [inputText, setInputText] = useState('');
-  const [messages, setMessages] = useState<Message[]>([
-    { 
+  
+  // MÁGICA 1: Carregamento Preguiçoso (Lazy Init) lendo a sessão
+  const [messages, setMessages] = useState<Message[]>(() => {
+    if (typeof window !== 'undefined') {
+      const savedChat = sessionStorage.getItem('reino_nob_chat');
+      if (savedChat) return JSON.parse(savedChat);
+    }
+    return [{ 
       id: '1', 
       role: 'nob', 
       text: 'Saudações, Nobreza. Sou Nob, a inteligência central do StudyKing. Defina um contexto nas opções para sermos mais precisos, ou fale livremente!' 
-    }
-  ]);
+    }];
+  });
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // MÁGICA 2: Salva silenciosamente cada mensagem nova na sessão
+  useEffect(() => {
+    if (messages.length > 0 && typeof window !== 'undefined') {
+      sessionStorage.setItem('reino_nob_chat', JSON.stringify(messages));
+    }
+  }, [messages]);
 
   // Estados dos Menus e Contexto Global
   const [activeContext, setActiveContext] = useState<ContextData>({ id: 'livre', name: 'Modo Livre', type: 'livre' });
@@ -710,7 +723,12 @@ A data de hoje é ${new Date().toISOString().split('T')[0]}.
 Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplicáveis no final do seu texto. NUNCA mostre os códigos JSON ou IDs para o usuário.
       `;
 
-      const apiMessages = [...currentMessages];
+      // MÁGICA 3: A Janela Deslizante (Sliding Window)
+      // Nós recortamos apenas as últimas 6 mensagens para enviar à API.
+      // Isso mantém o contexto vivo, mas impede que o seu custo de tokens exploda!
+      const recentMessages = currentMessages.slice(-6);
+
+      const apiMessages = [...recentMessages];
       apiMessages[apiMessages.length - 1] = { id: Date.now().toString() + '-sys', role: 'user', text: agentSystemInstruction };
 
       // Se houver arquivos, avisamos o LLM no prompt que ele deve analisá-los
