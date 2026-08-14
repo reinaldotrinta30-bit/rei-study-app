@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   ArrowLeft, Send, Sparkles, Target, Zap, Network, BookOpen, 
-  BarChart2, ChevronDown, BrainCircuit, X, FolderOpen, Crown, ChevronRight, Loader2, Folder, CheckSquare, Wand2, Paperclip, File as FileIcon, Activity, Play
+  BarChart2, ChevronDown, BrainCircuit, X, FolderOpen, Crown, ChevronRight, Loader2, Folder, CheckSquare, Wand2, Paperclip, File as FileIcon, Activity, Play, RefreshCw
 } from 'lucide-react';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
@@ -206,6 +206,23 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
     document.body.classList.remove('global-modal-open');
     onExit();
   }, [onExit]);
+
+  // =========================================================================
+  // RESET DE CONTEXTO (NOVA CONVERSA)
+  // =========================================================================
+  const handleNewConversation = () => {
+    if (window.confirm("Deseja limpar o histórico e iniciar uma nova conversa?")) {
+      setMessages([{ 
+        id: Date.now().toString(), 
+        role: 'nob', 
+        text: 'Saudações, Nobreza. Sou Nob, a inteligência central do StudyKing. Defina um contexto nas opções para sermos mais precisos, ou fale livremente!' 
+      }]);
+      setAttachments([]); // Limpa anexos para evitar que o PDF fique preso na memória
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem('reino_nob_chat');
+      }
+    }
+  };
 
   useEffect(() => {
     document.body.classList.add('global-modal-open');
@@ -2438,14 +2455,24 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       
       {/* SIDEBAR - DESKTOP ONLY */}
       <aside className={`hidden md:flex flex-col w-[320px] border-r transition-colors z-20 ${isLight ? 'bg-superficie border-borda' : 'bg-superficie border-borda'}`}>
-        <div className="p-6 border-b border-borda flex items-center gap-4">
-          <button onClick={handleSafeClose} className="p-2 rounded-xl bg-hover text-opaco hover:text-texto transition-colors cursor-pointer">
-            <ArrowLeft size={20} />
-          </button>
-          <div>
-            <h2 className="text-xl font-black text-texto leading-tight">Nob</h2>
-            <p className="text-[10px] uppercase tracking-widest text-opaco font-bold">Pesquisa Mestre</p>
+        <div className="p-6 border-b border-borda flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <button onClick={handleSafeClose} className="p-2 rounded-xl bg-hover text-opaco hover:text-texto transition-colors cursor-pointer">
+              <ArrowLeft size={20} />
+            </button>
+            <div>
+              <h2 className="text-xl font-black text-texto leading-tight">Nob</h2>
+              <p className="text-[10px] uppercase tracking-widest text-opaco font-bold">Pesquisa Mestre</p>
+            </div>
           </div>
+          
+          <button 
+            onClick={handleNewConversation} 
+            className={`p-2 rounded-xl transition-colors cursor-pointer shadow-sm border ${isLight ? 'bg-white border-borda text-opaco hover:text-sky-600 hover:border-sky-300' : 'bg-[#0f171e] border-white/10 text-[#8197a4] hover:text-[#00a8e1] hover:bg-white/5'}`} 
+            title="Nova Conversa"
+          >
+            <RefreshCw size={18} />
+          </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 custom-scrollbar flex flex-col gap-6">
@@ -2506,14 +2533,23 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
             <ChevronDown size={14} className="text-opaco shrink-0" />
           </button>
           
-          {/* BOTÃO CLIPE NO MOBILE (LATERAL DIREITA) */}
-          <button 
-            onClick={() => fileInputRef.current?.click()}
-            className="p-2 -mr-2 rounded-full text-opaco hover:text-texto bg-hover transition-colors cursor-pointer"
-            title="Anexar Material de Estudo"
-          >
-            <Paperclip size={20} />
-          </button>
+          {/* BOTÕES LADO DIREITO (MOBILE) */}
+          <div className="flex items-center gap-1 -mr-2">
+            <button 
+              onClick={() => fileInputRef.current?.click()}
+              className="p-2 rounded-full text-opaco hover:text-texto bg-hover transition-colors cursor-pointer"
+              title="Anexar Material de Estudo"
+            >
+              <Paperclip size={20} />
+            </button>
+            <button 
+              onClick={handleNewConversation}
+              className={`p-2 rounded-full transition-colors cursor-pointer ${isLight ? 'text-opaco hover:text-sky-600 bg-hover' : 'text-[#8197a4] hover:text-[#00a8e1] bg-hover'}`}
+              title="Nova Conversa"
+            >
+              <RefreshCw size={20} />
+            </button>
+          </div>
         </header>
 
         {/* HISTÓRICO DE MENSAGENS */}
