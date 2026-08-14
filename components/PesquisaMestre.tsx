@@ -8,6 +8,7 @@ import {
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import SimuladosPlayer from './SimuladosPlayer';
+import MixPlayer from './MixPlayer'; // <--- Adicione esta linha
 
 interface PesquisaMestreProps {
   onExit: () => void;
@@ -123,6 +124,7 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
 
   // Estado que controla a Arena de Simulado via Chat
   const [activeSimulado, setActiveSimulado] = useState<any>(null);
+  const [activeMix, setActiveMix] = useState<any>(null); // <--- Adicione esta linha
 
   // Estados de Upload de Arquivos (Multimodal)
   const [attachments, setAttachments] = useState<{name: string, type: string, base64: string}[]>([]);
@@ -334,6 +336,48 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
     }
   };
 
+  // ============================================================================
+  // ORQUESTRADOR DO MIX PLAYER (Revisão Espaçada e Erros)
+  // ============================================================================
+  const handleStartMixSession = async (theme: string) => {
+    try {
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `🧠 **Iniciando Treino Inteligente:** Vasculhando seu Caderno de Erros e Flashcards atrasados de **${theme}**...` }]);
+
+      let targetId = null;
+      let targetName = 'Mix Geral';
+      const term = theme.toLowerCase().trim();
+
+      // Mapeamento espacial da disciplina
+      if (term !== 'geral' && term !== 'tudo') {
+        const discs = await database.get('disciplines').query().fetch();
+        const foundDisc = discs.find((d: any) => d.name.toLowerCase().includes(term));
+        if (foundDisc) { 
+          targetId = foundDisc.id; 
+          targetName = foundDisc.name; 
+        }
+      }
+
+      // Monta o payload exato que o MixPlayer espera no config.folderId
+      const mixPayload = {
+        currentIndex: 0,
+        queue: [{
+          isFallback: !targetId,
+          discId: targetId,
+          topicIds: [],
+          taskIds: [],
+          discName: targetName
+        }]
+      };
+
+      // Dispara o modal passando o payload como string
+      setActiveMix({ folderId: JSON.stringify(mixPayload) });
+      setMessages(prev => [...prev, { id: Date.now().toString()+'-ok', role: 'nob', text: `✅ **Treino Liberado!** Interface de revisão inteligente ativada. Bom estudo!` }]);
+
+    } catch (e: any) {
+      setMessages(prev => [...prev, { id: Date.now().toString()+'-err', role: 'nob', text: `⚠️ Erro ao iniciar treino: ${e.message}` }]);
+    }
+  };
+
   // =========================================================================
   // MOTOR DE CHAT E INTENT ROUTER (O Cérebro Autônomo Multi-Ações do NOB)
   // =========================================================================
@@ -434,11 +478,15 @@ Quando o usuário anexar um documento ou pedir ações sobre o arquivo já envia
 - MODO CRIAÇÃO (BASE): Se a ordem for "com base no PDF", "estude esse arquivo e crie", atue como examinador e INVENTE novas questões ou resumos INSPIRADOS no conteúdo do arquivo.
 - CONTINUIDADE (A Regra das "Próximas 20"): Se o usuário pedir para "continuar", "gerar as próximas", ou "extrair o restante", olhe o nosso histórico de chat. Identifique QUAIS questões você já gerou na sua resposta anterior e RETOME a extração ou geração exatamente de onde parou no texto do documento.
 
-=== 3. FÁBRICA DE CONTEÚDO ===
-Para gerar, use: [NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD}]
-(Tipos válidos: flashcards, multiple_choice, true_false, mindmap, note)
+=== 3. FÁBRICA DE CONTEÚDO E TREINOS ===
+Para gerar: [NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD}]
+Para Simulado Expresso: [NOB_ACTION: {"type": "start_simulation", "mode": "errors" ou "unseen" ou "mix", "qty": QTD, "theme": "NOME"}] (Use APENAS se o usuário pedir explicitamente um "Simulado" ou "Prova").
+Para Treino/Revisão Inteligente: [NOB_ACTION: {"type": "start_mix", "theme": "NOME DA MATÉRIA"}] (Use se o usuário pedir para "revisar", "treinar", abrir o "caderno de erros" ou praticar flashcards/questões sem ser em formato de prova).
 Para Análise: [NOB_ACTION: {"type": "analyze_performance", "scope": "global" ou "specific"}]
-- Simulado Express (Buscando do Banco): [NOB_ACTION: {"type": "start_simulation", "mode": "errors" ou "unseen" ou "mix", "qty": QTD, "theme": "NOME DA MATÉRIA"}] (Dispara um simulado instantâneo usando o que o usuário já tem salvo. Deduza se ele quer focar em erros, inéditas ou misto).
+
+REGRA DE OURO DA INTERFACE (MUITO IMPORTANTE): 
+1. SPOILER PROIBIDO: NUNCA escreva as questões, textos ou gabaritos diretamente no chat, a menos que o usuário solicite EXPRESSAMENTE (e caso tenha dúvidas se ele quer isso basta perguntar a ele)! O aplicativo possui uma tela visual própria que fará o carregamento. Apenas confirme o pedido com uma frase curta e motivacional e insira a tag NOB_ACTION correspondente.
+2. AÇÕES ISOLADAS: NUNCA emita a tag de Análise de Desempenho junto com a tag de Simulado ou de Geração. Execute apenas uma ação principal por vez para não sobrepor telas.
 
 === 4. GUARDIÃO DE ARQUIVOS E AGENDA ===
 Itens na pasta atual:\n${contextItemsList}
@@ -531,6 +579,9 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 case 'create_track_plan': await handleCreateTrackPlan(action.track_name, action.disciplines, action.start_date, action.end_date); break;
                 // Simulados Adaptativos
                 case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme); break;
+                // Treinos e Simulados
+                case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme); break;
+                case 'start_mix': await handleStartMixSession(action.theme); break; // <--- Adicione esta linha
               }
            }
         }
@@ -2269,6 +2320,15 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           </div>
         )}
 
+        {/* PORTAL DO MIX PLAYER - Cobre a tela inteira quando ativado */}
+        {activeMix && (
+          <div className="fixed inset-0 z-[999999] bg-fundo animate-in fade-in slide-in-from-bottom-4">
+            <MixPlayer 
+              config={activeMix} 
+              onExit={() => setActiveMix(null)} 
+            />
+          </div>
+        )}
 
     </div>
   );
