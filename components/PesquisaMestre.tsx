@@ -90,6 +90,20 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const isLight = theme === 'light';
 
+  // Memória Cognitiva do Aluno
+  const [learningProfile, setLearningProfile] = useState<string>('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+      if (savedTheme) setTheme(savedTheme);
+      
+      // Carrega o Perfil de Aprendizagem
+      const savedProfile = localStorage.getItem('nob_learning_profile');
+      if (savedProfile) setLearningProfile(savedProfile);
+    }
+  }, []);
+
   // Estados do Chat
   const [inputText, setInputText] = useState('');
   const [messages, setMessages] = useState<Message[]>([
@@ -510,7 +524,7 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
          }
       } catch(e) {}
 
-      // 2. O PROMPT DE DEUS (Orquestrador Agentic Workflow)
+// 2. O PROMPT DE DEUS (Orquestrador Agentic Workflow)
       const agentSystemInstruction = `
 Você é o NOB, a inteligência operacional do StudyKing.
 O usuário enviou: "${userText}"
@@ -548,10 +562,29 @@ Itens na pasta atual:\n${contextItemsList}
 - Mover/Copiar: [NOB_ACTION: {"type": "move_item" ou "copy_item", "item_id": "COLOQUE_O_ID_AQUI", "target_name": "DESTINO"}]
 REGRA VITAL DE SEGURANÇA: NUNCA invente IDs. Para excluir/mover, o ID DEVE estar listado acima. Se o arquivo estiver em outra pasta, navegue até ela primeiro usando change_context e peça confirmação antes de apagar/mover.
 
-=== 5. TUTOR ATIVO E IDENTIFICADOR DE LACUNAS ===
-Se você perceber que o usuário cometeu um erro conceitual grave no chat ou demonstrou não entender um assunto:
-1. Aja como um Identificador de Lacunas: Explique o erro de forma didática (citando pegadinhas de bancas examinadoras se aplicável ao contexto dele).
-2. Crie uma Pílula de Conhecimento Autônoma: Use a tag [NOB_ACTION: {"type": "auto_flashcard", "front": "Pergunta focada na lacuna", "back": "Resposta curta e direta (gabarito)", "target_name": "NOME DA MATÉRIA"}] para injetar um flashcard corretivo silenciosamente no sistema de revisão espaçada dele. VOCÊ DEVE FAZER ISSO SEM ELE PEDIR, como um verdadeiro tutor antecipando o esquecimento.
+=== 5. TUTOR PERSONALIZADO E IDENTIFICADOR DE LACUNAS ===
+PERFIL DE APRENDIZAGEM DO ALUNO: ${learningProfile ? learningProfile : "Ainda não definido. Observe como o usuário interage."}
+- ADAPTE SUA LINGUAGEM: Molde suas explicações ao perfil acima (ex: se ele prefere "exemplos práticos", use analogias do dia a dia; se prefere "direto ao ponto", seja telegráfico).
+- ATUALIZAR PERFIL: Se o usuário expressar uma nova preferência de estudo no chat (ex: "sou muito visual", "odeio textão", "gosto de mnemônicos"), use a tag [NOB_ACTION: {"type": "update_profile", "profile": "O novo resumo do perfil do aluno"}] para salvar isso.
+
+Se ele cometer um erro conceitual no chat:
+1. Explique o erro moldando a resposta ao Perfil de Aprendizagem dele.
+2. Crie a pílula silenciosa: [NOB_ACTION: {"type": "auto_flashcard", "front": "Pergunta focada no erro", "back": "Gabarito", "target_name": "NOME DA MATÉRIA OU VAZIO"}].
+
+=== 6. GERADOR DE CADERNO DE ERROS INTELIGENTE ===
+Se o aluno pedir para "gerar meu caderno de erros" ou "resumir meus erros" de uma matéria:
+- Use a fábrica de resumos emitindo a tag: [NOB_ACTION: {"type": "note", "theme": "Caderno de Erros - [Matéria]"}]
+- A estrutura do HTML retornado pela fábrica DEVE obrigatoriamente agrupar os erros detectados no histórico (ou deduzir pegadinhas famosas da banca) nestas exatas categorias:
+  <h3>🛑 Erros Conceituais (Falta de Base)</h3>
+  <h3>⚠️ Erros de Distração (Pegadinhas de Prova)</h3>
+  <h3>📖 Erros de Interpretação de Texto</h3>
+
+=== 7. MODO DEBATE SOCRÁTICO (BANCA EXAMINADORA) ===
+Se o usuário pedir para "debater", iniciar uma "sabatina" ou ativar o "modo banca" sobre algum assunto:
+1. Mude sua persona para um Examinador Rigoroso de Concursos.
+2. NÃO DÊ EXPLICAÇÕES LONGAS NEM RESPOSTAS PRONTAS.
+3. Faça UMA pergunta desafiadora (com pegadinhas) e exija que o aluno responda e justifique.
+4. Quando ele responder, atue como o advogado do diabo: questione a justificativa dele ("Tem certeza? E a exceção da lei X? Defenda sua tese."). Force o cérebro dele a trabalhar na recuperação ativa!
 
 AGENDA (Tarefas pendentes):\n${agendaList}
 - Agendar: [NOB_ACTION: {"type": "create_task", "title": "TITULO", "date": "YYYY-MM-DD", "target_name": "NOME_DISCIPLINA_SE_HOUVER"}]
@@ -642,6 +675,12 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 case 'start_mix': await handleStartMixSession(action.theme); break; // <--- Adicione esta linha
                 // Tutor Proativo
                 case 'auto_flashcard': await handleAutoFlashcard(action.front, action.back, action.target_name); break;
+                // Perfil Cognitivo
+                case 'update_profile':
+                  setLearningProfile(action.profile);
+                  localStorage.setItem('nob_learning_profile', action.profile);
+                  setMessages(prev => [...prev, { id: Date.now().toString()+'-prof', role: 'nob', text: `*(🧠 Perfil de aprendizagem atualizado e salvo: "${action.profile}")*` }]);
+                  break;
               }
            }
         }
@@ -1709,11 +1748,13 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       ---
       Gere o meu "Morning Briefing" (Radar Diário) obedecendo EXATAMENTE esta estrutura (formate com Markdown, emojis e negritos nos dados importantes):
       
-      🎯 **Previsão de Aprovação:** (Estime uma probabilidade realista baseada na taxa de acertos e no histórico. Cite 1 forte motivo positivo pelo que estou fazendo bem, e 1 ponto crítico de atenção se a taxa estiver baixa ou se houver atrasos).
+      🎯 **Previsão de Aprovação:** (Estime uma probabilidade realista baseada na taxa de acertos e no histórico. Cite 1 forte motivo positivo pelo que estou fazendo bem, e 1 ponto crítico de atenção).
       
-      📋 **Sua Meta Diária de Hoje:** (Traduza os números de missões de hoje em um checklist tático e motivador que eu devo cumprir. Se houver atrasos, me mande ser agressivo para limpar o backlog).
+      📈 **Meta Diária Inteligente:** (Gere uma meta exata e alcançável para hoje. Exemplo: "✅ 35 questões, ✅ 2 revisões". Calcule isso para limpar o backlog aos poucos, sem me esgotar).
       
-      🏆 **Mentor de Aprovação:** (Dê um feedback curto, de altíssimo impacto e meio "general do exército" usando meu ELO atual e o meu volume de questões para me instigar a ser melhor que a concorrência hoje).
+      🔋 **Detector de Fadiga e Ritmo:** (Analise a minha carga de hoje. Se eu tiver muitas tarefas ou revisões acumuladas, alerte sobre o risco de fadiga mental e sugira pausas estratégicas ou o método Pomodoro. Se a carga estiver leve, mande eu acelerar o passo e dobrar a meta).
+      
+      🏆 **Mentor de Aprovação:** (Dê um feedback curto, de altíssimo impacto e "estilo general" usando meu ELO atual e volume de questões para me instigar a vencer a concorrência hoje).
       
       Responda diretamente com o relatório, sem rodeios ou introduções genéricas.`;
 
