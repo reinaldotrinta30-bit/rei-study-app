@@ -28,6 +28,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
   const [isMarkingPlanner, setIsMarkingPlanner] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisPage, setAnalysisPage] = useState(1);
+  const [timeLeft, setTimeLeft] = useState<number | null>(null); // <--- NOVO ESTADO
   const [isFlipped, setIsFlipped] = useState(false);
   const ITEMS_PER_PAGE = 10;
 
@@ -45,6 +46,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
 
   // Filtros de Extração
   const fItemIds = config?.itemIds;
+  const fTimeLimit = config?.timeLimitMinutes; // <--- NOVA CAPTURA
   const fType = config?.folderType;
   const fId = config?.folderId;
   const fFileId = config?.fileId;
@@ -229,6 +231,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
           }
           setItems(finalData);
           setStartTime(Date.now());
+          if (fTimeLimit) setTimeLeft(fTimeLimit * 60); // <--- INJETA OS SEGUNDOS AQUI
         }
       } catch (err) { console.error(err); }
       setIsLoading(false);
@@ -305,6 +308,26 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     if (crossedOut[optId]) return; // Impede seleção se a opção estiver "cortada" pela tesourinha
     const isAnsCorrect = optId === currentItem.content.correct_answer[0];
     setResponses(prev => ({ ...prev, [currentIndex]: { itemType: 'question', option: optId, isCorrect: isAnsCorrect } }));
+  };
+
+  // === CIRURGIA TIMER: Cronômetro Regressivo ===
+  useEffect(() => {
+    if (timeLeft === null || isFinished || isAnalyzing || isLoading) return;
+    const timerId = setInterval(() => setTimeLeft(prev => (prev && prev > 0 ? prev - 1 : 0)), 1000);
+    return () => clearInterval(timerId);
+  }, [timeLeft, isFinished, isAnalyzing, isLoading]);
+
+  // Guilhotina: Encerra compulsoriamente se o tempo zerar
+  useEffect(() => {
+    if (timeLeft === 0 && !isFinished) finishSession();
+  }, [timeLeft, isFinished]);
+
+  const formatCountdown = (secs: number) => {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    const s = secs % 60;
+    if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
   // ==========================================================================
@@ -833,7 +856,14 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
            <div className={`w-full rounded-full h-2 overflow-hidden border transition-colors ${isLight ? 'bg-superficie border-borda' : 'bg-[#0f171e] border-white/5'}`}>
              <div className={`h-full transition-all duration-300 ${isLight ? 'bg-purple-600' : 'bg-purple-500'}`} style={{ width: `${progress}%` }} />
            </div>
-           <span className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-widest transition-colors">Item {currentIndex + 1} de {items.length}</span>
+           <div className="flex items-center gap-2">
+             <span className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-widest transition-colors">Item {currentIndex + 1} de {items.length}</span>
+             {timeLeft !== null && (
+                <span className={`text-[10px] md:text-xs font-bold uppercase tracking-widest flex items-center gap-1 px-2 py-0.5 rounded-full border shadow-sm transition-colors ${timeLeft < 300 ? 'text-red-500 border-red-500/30 bg-red-500/10 animate-pulse' : (isLight ? 'text-purple-600 border-purple-200 bg-purple-50' : 'text-purple-400 border-purple-500/30 bg-purple-500/10')}`}>
+                  <Clock size={10} /> {formatCountdown(timeLeft)}
+                </span>
+             )}
+           </div>
         </div>
         <div className="flex items-center justify-end w-[60px] md:w-[180px]">
            {currentItem && (

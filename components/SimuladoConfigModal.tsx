@@ -82,6 +82,7 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
 
   const [qLimit, setQLimit] = useState<number | ''>(20);
   const [fLimit, setFLimit] = useState<number | ''>(10);
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState<number | ''>(''); // <--- NOVO ESTADO
 
   const [selectedTypes, setSelectedTypes] = useState<string[]>(['multiple_choice', 'true_false', 'flashcard']);
   const [questionSource, setQuestionSource] = useState<'all' | 'unseen' | 'errors'>('all');
@@ -199,7 +200,12 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
         setGenerating(false); return;
       }
 
-      onStart({ itemIds: finalIds.join(',') });
+      // Substitua: onStart({ itemIds: finalIds.join(',') });
+      // PELA VERSÃO ABAIXO:
+      onStart({ 
+        itemIds: finalIds.join(','), 
+        timeLimitMinutes: timeLimitMinutes === '' ? null : Number(timeLimitMinutes) 
+      });
       
     } catch (err) {
       console.error("Erro ao gerar simulado offline:", err);
@@ -294,10 +300,28 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
             </div>
           </div>
 
+          
+
+          {/* LIMITE DE TEMPO */}
+          <div>
+            <h3 className={`text-[10px] md:text-xs font-bold uppercase tracking-widest mb-3 flex items-center gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}><Timer size={16}/> 4. Limite de Tempo (Opcional)</h3>
+            <div className={`p-4 md:p-3 rounded-2xl md:rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-0 transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+              <div>
+                 <label className="block text-sm md:text-base font-bold text-texto mb-1 md:mb-0 transition-colors">Duração da Prova (Minutos)</label>
+                 <span className="block text-[10px] md:text-[9px] text-opaco transition-colors">Deixe vazio para fazer sem limite de tempo.</span>
+              </div>
+              <input 
+                type="number" min="1" value={timeLimitMinutes} onChange={(e) => setTimeLimitMinutes(e.target.value === '' ? '' : Number(e.target.value))}
+                placeholder="Ex: 270"
+                className={`w-full md:w-24 text-center font-black text-xl md:text-lg border rounded-xl py-2 focus:outline-none transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda text-purple-600 focus:border-purple-500 focus:bg-white' : 'bg-superficie border-white/5 text-purple-500 focus:border-purple-500'}`}
+              />
+            </div>
+          </div>
+
           {/* DIRETÓRIOS */}
           {!isAttention && (
             <div className="mb-4 md:mb-0">
-              <h3 className={`text-[10px] md:text-xs font-bold uppercase tracking-widest mb-3 flex items-center gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}><Folder size={16}/> 4. Diretórios Fontes</h3>
+              <h3 className={`text-[10px] md:text-xs font-bold uppercase tracking-widest mb-3 flex items-center gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}><Folder size={16}/> 5. Diretórios Fontes</h3>
               {loading ? (
                 <div className={`flex flex-col items-center py-6 gap-3 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}><Loader2 className="animate-spin" size={24} /></div>
               ) : (

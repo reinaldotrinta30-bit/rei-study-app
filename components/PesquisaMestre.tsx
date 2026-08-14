@@ -286,23 +286,32 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   // ============================================================================
   // ORQUESTRADOR DE SIMULADOS EXPRESS (Via NOB)
   // ============================================================================
-  const handleStartAutoSimulation = async (mode: 'errors' | 'unseen' | 'mix', qty: number, theme: string) => {
+  const handleStartAutoSimulation = async (mode: 'errors' | 'unseen' | 'mix', qty: number, theme: string, timeLimitMinutes?: number) => {
     try {
       setMessages(prev => [...prev, { id: Date.now().toString(), role: 'nob', text: `⚙️ **Preparando Arena:** Mapeando banco de dados para montar seu simulado tático de **${theme}**...` }]);
 
       let targetId = null;
       let targetType = null;
+      let targetName = null; // Mantido exatamente como na sua estrutura original
       const term = theme.toLowerCase().trim();
 
       // Mapeamento espacial super inteligente
       if (term !== 'geral' && term !== 'tudo') {
         const discs = await database.get('disciplines').query().fetch();
-        const foundDisc = discs.find((d: any) => d.name.toLowerCase().includes(term));
-        if (foundDisc) { targetId = foundDisc.id; targetType = 'discipline'; }
+        const foundDisc = discs.find((d: any) => (d as any).name?.toLowerCase().includes(term));
+        if (foundDisc) { 
+          targetId = (foundDisc as any).id; 
+          targetType = 'discipline'; // Ajustado para garantir que o tipo discipline seja setado corretamente
+          targetName = (foundDisc as any).name; 
+        }
         else {
           const tracks = await database.get('tracks').query().fetch();
-          const foundTrack = tracks.find((t: any) => t.name.toLowerCase().includes(term));
-          if (foundTrack) { targetId = foundTrack.id; targetType = 'track'; }
+          const foundTrack = tracks.find((t: any) => (t as any).name?.toLowerCase().includes(term));
+          if (foundTrack) { 
+            targetId = (foundTrack as any).id; 
+            targetType = 'track'; 
+            targetName = (foundTrack as any).name;
+          }
         }
       }
 
@@ -342,7 +351,10 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
       }
 
       // Inicia o Player Instantaneamente sobrepondo o Chat!
-      setActiveSimulado({ itemIds: availableItems.map(i => i.id).join(',') });
+      setActiveSimulado({ 
+        itemIds: availableItems.map(i => i.id).join(','),
+        timeLimitMinutes: timeLimitMinutes || null 
+      });
       setMessages(prev => [...prev, { id: Date.now().toString()+'-ok', role: 'nob', text: `✅ **Arena Liberada!** Simulado gerado com ${availableItems.length} questões. Boa sorte, Comandante!` }]);
 
     } catch (e: any) {
@@ -547,7 +559,7 @@ Quando o usuário anexar um documento ou pedir ações sobre o arquivo já envia
 
 === 3. FÁBRICA DE CONTEÚDO E TREINOS ===
 Para gerar: [NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD}]
-Para Simulado Expresso: [NOB_ACTION: {"type": "start_simulation", "mode": "errors" ou "unseen" ou "mix", "qty": QTD, "theme": "NOME"}] (Use APENAS se o usuário pedir explicitamente um "Simulado" ou "Prova").
+Para Simulado Expresso: [NOB_ACTION: {"type": "start_simulation", "mode": "errors" ou "unseen" ou "mix", "qty": QTD, "theme": "NOME", "timeLimitMinutes": MINUTOS_OU_VAZIO}] (Use APENAS se o usuário pedir explicitamente um "Simulado" ou "Prova". Se ele pedir limite de tempo, deduza em minutos. Se não, omita ou envie vazio).
 Para Treino/Revisão Inteligente: [NOB_ACTION: {"type": "start_mix", "theme": "NOME DA MATÉRIA"}] (Use se o usuário pedir para "revisar", "treinar", abrir o "caderno de erros" ou praticar flashcards/questões sem ser em formato de prova).
 Para Análise: [NOB_ACTION: {"type": "analyze_performance", "scope": "global" ou "specific"}]
 
@@ -669,9 +681,9 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 case 'smart_postpone': await handleSmartPostpone(); break;
                 case 'create_track_plan': await handleCreateTrackPlan(action.track_name, action.disciplines, action.start_date, action.end_date); break;
                 // Simulados Adaptativos
-                case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme); break;
+                case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme, action.timeLimitMinutes); break;
                 // Treinos e Simulados
-                case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme); break;
+                case 'start_simulation': await handleStartAutoSimulation(action.mode, action.qty, action.theme, action.timeLimitMinutes); break;
                 case 'start_mix': await handleStartMixSession(action.theme); break; // <--- Adicione esta linha
                 // Tutor Proativo
                 case 'auto_flashcard': await handleAutoFlashcard(action.front, action.back, action.target_name); break;
