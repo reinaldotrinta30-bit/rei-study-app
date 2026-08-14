@@ -1830,6 +1830,28 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     }
   };
 
+  // =========================================================================
+  // INTERCEPTADOR DE AÇÕES REATIVAS (BOTÕES NO CHAT)
+  // =========================================================================
+  const handleActionClick = (action: any) => {
+    if (action.type === 'play_avulso') {
+      // Abre o MixPlayer no MODO AVULSO (Sob demanda, sem misturar a agenda)
+      setActiveMix({
+        folderId: JSON.stringify({
+          currentIndex: 0,
+          queue: [{
+            isAvulso: true, // Nova flag que ensinaremos o MixPlayer a ler depois
+            itemIds: action.payload.itemIds,
+            discName: 'Treino Gerado sob Demanda'
+          }]
+        })
+      });
+    } else if (action.type === 'view_folder') {
+      // Fecha a interface do NOB para revelar o Dashboard na pasta onde o material foi salvo
+      handleSafeClose();
+    }
+  };
+
   // Componente Reutilizável: O Navegador de Pastas do Contexto
   const ContextNavigator = () => (
     <div className="flex flex-col h-full w-full">
@@ -2324,6 +2346,37 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                   ) : (
                     msg.text
                   )}
+
+                  {/* === MÁGICA: RENDERIZADOR DE BOTÕES REATIVOS DO NOB === */}
+                  {msg.actions && msg.actions.length > 0 && (
+                    <div className={`flex flex-wrap items-center gap-2 md:gap-3 mt-4 pt-4 border-t ${isLight ? 'border-borda/60' : 'border-white/10'}`}>
+                      {msg.actions.map((act, i) => {
+                        if (act.type === 'play_avulso') {
+                          return (
+                            <button 
+                              key={i} onClick={() => handleActionClick(act)} 
+                              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs md:text-sm font-bold shadow-md hover:scale-105 hover:-translate-y-0.5 transition-all cursor-pointer ${isLight ? 'bg-gradient-to-r from-sky-600 to-sky-500 text-white shadow-sky-600/30' : 'bg-gradient-to-r from-[#00a8e1] to-sky-400 text-white shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
+                            >
+                              <Play size={14} className="fill-current" /> Treinar Agora
+                            </button>
+                          );
+                        }
+                        if (act.type === 'view_folder') {
+                          return (
+                            <button 
+                              key={i} onClick={() => handleActionClick(act)} 
+                              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs md:text-sm font-bold transition-all cursor-pointer shadow-sm border ${isLight ? 'bg-white border-borda text-opaco hover:text-sky-600 hover:border-sky-300' : 'bg-[#0f171e] border-white/10 text-[#8197a4] hover:text-[#00a8e1] hover:bg-white/5'}`}
+                            >
+                              <FolderOpen size={14} /> Ver na Pasta
+                            </button>
+                          );
+                        }
+                        return null;
+                      })}
+                    </div>
+                  )}
+                  {/* ======================================================= */}
+
                 </div>
               </div>
             ))}
