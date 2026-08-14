@@ -652,6 +652,18 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       }
       responseText = responseText.replace(actionRegex, '').trim();
 
+      // =======================================================================
+      // FIREWALL DE CÓDIGO (Blindagem Anti-Ansiedade da IA)
+      // Se for um bate-papo, cumprimento, ou não tiver verbo de comando, desarmamos a IA.
+      // =======================================================================
+      const hasActionVerbs = /(criar|gerar|fazer|montar|excluir|apagar|mover|copiar|analisar|revisar|treinar|simulado|prova|trilha|edital|caderno|nota|resumo)/i.test(userText);
+      const isGreeting = /^(ol[aá]|oi|bom dia|boa tarde|boa noite|tudo bem|nob|fala)[\s\w!?.,]*$/i.test(userText.trim());
+      
+      // Se não tem verbo de ação E (é apenas uma saudação ou frase curta), esvaziamos os gatilhos!
+      if (!hasActionVerbs && (isGreeting || userText.length < 25)) {
+         actionsPayload.length = 0; 
+      }
+
       setMessages(prev => [...prev, { id: Date.now().toString()+'-agent', role: 'nob', text: responseText }]);
 
       // 4. A ESTEIRA DE EXECUÇÃO AUTÔNOMA
