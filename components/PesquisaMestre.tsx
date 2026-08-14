@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   ArrowLeft, Send, Sparkles, Target, Zap, Network, BookOpen, 
-  BarChart2, ChevronDown, BrainCircuit, X, FolderOpen, Crown, ChevronRight, Loader2, Folder, CheckSquare, Wand2, Paperclip, File as FileIcon, Activity
+  BarChart2, ChevronDown, BrainCircuit, X, FolderOpen, Crown, ChevronRight, Loader2, Folder, CheckSquare, Wand2, Paperclip, File as FileIcon, Activity, Play
 } from 'lucide-react';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
