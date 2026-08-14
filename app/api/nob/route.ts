@@ -4,10 +4,15 @@ import mammoth from 'mammoth';
 
 import { createClient } from '@supabase/supabase-js';
 
-// 1. Cliente Supabase (Conexão direta do Backend)
-const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
-const rawKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder_key';
-const supabase = createClient(rawUrl.trim().replace(/^["']|["']$/g, ''), rawKey.trim().replace(/^["']|["']$/g, ''));
+// 1. Cliente Supabase (Conexão direta do Backend com Blindagem de Build)
+const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/^["']|["']$/g, '') || 'https://url-temporaria.supabase.co';
+const rawKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim().replace(/^["']|["']$/g, '') || 'chave-temporaria';
+
+// Só inicializa o cliente real se a URL for válida, evitando quebra no build da Vercel
+const supabase = createClient(
+  rawUrl.startsWith('http') ? rawUrl : 'https://url-temporaria.supabase.co', 
+  rawKey
+);
 
 // 2. O Fatiador de Textos (Corta o PDF em parágrafos de ~1000 caracteres)
 function chunkText(text: string, maxLength: number = 1000): string[] {
