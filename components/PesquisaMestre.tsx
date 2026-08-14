@@ -121,7 +121,8 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
 
   // Estados do Motor IA
-  const [selectedProvider, setSelectedProvider] = useState<'gemini' | 'openai' | 'groq'>('gemini');
+  // Estados do Motor IA
+  const [selectedProvider, setSelectedProvider] = useState<'gemini' | 'gemini_lite' | 'openai' | 'groq'>('gemini');
   const [isTyping, setIsTyping] = useState(false);
 
   // Estados do Estúdio de Prompts Integrado
@@ -2140,7 +2141,8 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
            onChange={(e) => setSelectedProvider(e.target.value as any)}
            className={`w-full bg-transparent text-xs font-bold p-2 focus:outline-none cursor-pointer text-texto`}
          >
-           <option value="gemini" className="bg-superficie text-texto">Gemini Flash (Google)</option>
+           <option value="gemini" className="bg-superficie text-texto">Gemini Flash (Padrão)</option>
+           <option value="gemini_lite" className="bg-superficie text-texto">Gemini Flash Lite (Leve/Rápido)</option>
            <option value="openai" className="bg-superficie text-texto">ChatGPT (OpenAI)</option>
            <option value="groq" className="bg-superficie text-texto">DeepSeek / Llama (Groq)</option>
          </select>

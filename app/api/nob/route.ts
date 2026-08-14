@@ -215,7 +215,11 @@ export async function POST(req: Request) {
     try {
       if (provider === 'openai' || provider === 'groq') {
         responseText = await callOpenAICompatible(provider, systemInstruction, processedMessages);
+      } else if (provider === 'gemini_lite') {
+        // Se o usuário selecionou o Lite manualmente no menu
+        responseText = await callGemini(systemInstruction, processedMessages, 'gemini-3.5-flash-lite');
       } else {
+        // Padrão: Usa o Auto-Discovery para pegar o modelo Flash mais potente
         responseText = await callGemini(systemInstruction, processedMessages);
       }
     } catch (primaryError: any) {
