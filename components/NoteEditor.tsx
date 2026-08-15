@@ -761,6 +761,26 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileId, theme]);
 
+  // === CORREÇÃO MOBILE: GATILHO DE ROTAÇÃO (ORIENTATION LOCK) ===
+  // Garante que quando o usuário deitar a tela e a trava sumir, o quadro se ajuste perfeitamente
+  useEffect(() => {
+    const handleResize = () => {
+      setTimeout(() => {
+        window.requestAnimationFrame(() => {
+          fitView({ duration: 800, padding: 0.2 });
+        });
+      }, 350); // Fôlego cirúrgico para a animação do celular deitar terminar
+    };
+
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+    };
+  }, [fitView]);
+
   useEffect(() => {
     const closeMenu = () => setShowLayoutMenu(false);
     if (showLayoutMenu) document.addEventListener('click', closeMenu);

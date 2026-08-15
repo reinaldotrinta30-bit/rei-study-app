@@ -706,11 +706,31 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
         }, 400);
     
     viewportHistory.current = []; 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentNote?.id, theme]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [currentNote?.id, theme]);
 
-  useEffect(() => {
-    const closeMenu = () => setShowEdgeMenu(false);
+      // === CORREÇÃO MOBILE: GATILHO DE ROTAÇÃO (ORIENTATION LOCK) ===
+      // Garante que quando o usuário deitar a tela e a trava sumir, o quadro se ajuste perfeitamente
+      useEffect(() => {
+        const handleResize = () => {
+          setTimeout(() => {
+            window.requestAnimationFrame(() => {
+              fitView({ duration: 800, padding: 0.2 });
+            });
+          }, 350); // Fôlego cirúrgico para a animação do celular deitar terminar
+        };
+
+        window.addEventListener('resize', handleResize);
+        window.addEventListener('orientationchange', handleResize);
+
+        return () => {
+          window.removeEventListener('resize', handleResize);
+          window.removeEventListener('orientationchange', handleResize);
+        };
+      }, [fitView]);
+
+      useEffect(() => {
+        const closeMenu = () => setShowEdgeMenu(false);
     if (showEdgeMenu) document.addEventListener('click', closeMenu);
     return () => document.removeEventListener('click', closeMenu);
   }, [showEdgeMenu]);
