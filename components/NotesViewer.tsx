@@ -698,9 +698,10 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
       setEdgesData([]);
     }
     
-    // Enquadramento instantâneo (sem delay de animação) e um reforço suave caso a tela do mobile gire
-    setTimeout(() => fitView({ padding: 0.2 }), 50);
-    setTimeout(() => fitView({ duration: 600, padding: 0.2 }), 600);
+    // MÁGICA 1: Restaurando a animação premium. O delay de 400ms garante que o mobile já girou a tela antes de calcular o zoom!
+    setTimeout(() => {
+      fitView({ duration: 800, padding: 0.2 });
+    }, 400);
     
     viewportHistory.current = []; 
   // eslint-disable-next-line react-hooks/exhaustive-deps

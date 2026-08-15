@@ -747,9 +747,10 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
             sessionStorage.removeItem('reino_shared_viewport');
           } catch(e) {}
         } else {
-          // MÁGICA 5: Se foi aberto direto pelos 3 pontinhos, enquadra tudo na tela
-          setTimeout(() => fitView({ padding: 0.2 }), 50);
-          setTimeout(() => fitView({ duration: 600, padding: 0.2 }), 600);
+          // MÁGICA 5: Se foi aberto direto pelos 3 pontinhos, restaura a animação premium de auto-zoom
+          setTimeout(() => {
+            fitView({ duration: 800, padding: 0.2 });
+          }, 400);
         }
         
       } catch (err) { console.error("Erro ao carregar nota de estudo offline:", err); } 
