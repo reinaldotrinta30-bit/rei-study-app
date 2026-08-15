@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Calendar, BookOpen, Play, ChevronRight, CheckCircle2, Loader2, CalendarDays, Settings, ListTodo, Trash2, Plus, RefreshCw, Filter, ChevronDown, List, FolderTree, Wand2, Copy, Code2, ArrowRightLeft } from 'lucide-react';
+import { X, Calendar, BookOpen, Play, ChevronRight, CheckCircle2, Loader2, CalendarDays, Settings, ListTodo, Trash2, Plus, RefreshCw, Filter, ChevronDown, List, FolderTree, Wand2, Copy, Code2, ArrowRightLeft, Repeat, RotateCcw  } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
@@ -76,6 +76,10 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
   const [pbFoco, setPbFoco] = useState('completo');
   const [pbDisciplinasEspecificas, setPbDisciplinasEspecificas] = useState('');
   const [isCopied, setIsCopied] = useState(false);
+
+  // === ESTADOS DA RECORRÊNCIA FLEXÍVEL ===
+  const [recurrenceConfig, setRecurrenceConfig] = useState<{ global: number, globalMode: 'consecutive'|'interleaved', exceptions: Record<string, number>, exceptionModes: Record<string, 'consecutive'|'interleaved'> }>({ global: 2, globalMode: 'consecutive', exceptions: {}, exceptionModes: {} });
+  const [isRecurrenceMenuOpen, setIsRecurrenceMenuOpen] = useState(false);
 
   const promptRef = useRef(isPromptBuilderOpen);
   useEffect(() => { promptRef.current = isPromptBuilderOpen; }, [isPromptBuilderOpen]);
@@ -230,12 +234,28 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
         let currentRawStructure = '';
 
         if (data) {
-          setPlanId(data.id); setStartDate((data as any).startDate || ''); setEndDate((data as any).endDate || '');
+          setPlanId(data.id); 
+          setStartDate((data as any).startDate || ''); 
+          setEndDate((data as any).endDate || '');
           currentRawStructure = (data as any).rawStructure || '';
           
           let parsedWeeklyPlan = null;
-          try { parsedWeeklyPlan = typeof (data as any).weeklyPlan === 'string' ? JSON.parse((data as any).weeklyPlan) : (data as any).weeklyPlan; } catch(e) {}
-          if (parsedWeeklyPlan) setWeeklyPlan(parsedWeeklyPlan);
+          try { 
+            parsedWeeklyPlan = typeof (data as any).weeklyPlan === 'string' ? JSON.parse((data as any).weeklyPlan) : (data as any).weeklyPlan; 
+          } catch(e) {}
+          
+          if (parsedWeeklyPlan) {
+             if (parsedWeeklyPlan._recurrence) {
+                 setRecurrenceConfig({
+                   global: parsedWeeklyPlan._recurrence.global || 2,
+                   globalMode: parsedWeeklyPlan._recurrence.globalMode || 'consecutive',
+                   exceptions: parsedWeeklyPlan._recurrence.exceptions || {},
+                   exceptionModes: parsedWeeklyPlan._recurrence.exceptionModes || {}
+                 });
+                 delete parsedWeeklyPlan._recurrence;
+             }
+             setWeeklyPlan(prev => ({ ...prev, ...parsedWeeklyPlan })); // Mescla com o esqueleto padrão!
+          }
         }
 
         if (!currentRawStructure.trim()) {
@@ -247,7 +267,9 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
         if (currentRawStructure) {
           setExtractedDisciplines(currentRawStructure.split('\n').filter((l: string) => l.trim().length > 0 && l.search(/\S/) === 0).map((l: string) => l.trim()));
         }
-      } catch (err) { console.error("Erro ao puxar plano offline:", err); }
+      } catch (err) { 
+        console.error("Erro ao puxar plano offline:", err); 
+      }
       setIsLoadingPlan(false);
     }
     fetchExistingPlan();
@@ -297,7 +319,10 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
   };
 
   const toggleDisciplineDay = (day: string, discName: string) => {
-    setWeeklyPlan(prev => ({ ...prev, [day]: prev[day].includes(discName) ? prev[day].filter(d => d !== discName) : [...prev[day], discName] }));
+    setWeeklyPlan(prev => {
+      const dayList = prev[day] || []; // Se o dia estiver corrompido, assume array vazio
+      return { ...prev, [day]: dayList.includes(discName) ? dayList.filter(d => d !== discName) : [...dayList, discName] };
+    });
   };
 
   const handleGeneratePlan = async () => {
@@ -308,11 +333,12 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
       setProgressMsg('Salvando Configurações...');
       
       await database.write(async () => {
+        const payloadStr = JSON.stringify({ ...weeklyPlan, _recurrence: recurrenceConfig });
         if (planId) {
           const pToUpdate = await database.get('study_plans').find(planId);
-          await pToUpdate.update((p: any) => { p.startDate = startDate; p.endDate = endDate; p.rawStructure = rawStructure; p.weeklyPlan = JSON.stringify(weeklyPlan); });
+          await pToUpdate.update((p: any) => { p.startDate = startDate; p.endDate = endDate; p.rawStructure = rawStructure; p.weeklyPlan = payloadStr; });
         } else {
-          const newP = await database.get('study_plans').create((p: any) => { p.trackId = trackId; p.startDate = startDate; p.endDate = endDate; p.rawStructure = rawStructure; p.weeklyPlan = JSON.stringify(weeklyPlan); });
+          const newP = await database.get('study_plans').create((p: any) => { p.trackId = trackId; p.startDate = startDate; p.endDate = endDate; p.rawStructure = rawStructure; p.weeklyPlan = payloadStr; });
           setPlanId(newP.id);
         }
       });
@@ -345,19 +371,15 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
             });
           }
           currentDiscipline = dData;
-            topicStack = [];
-            if (!topicsByDiscipline[currentDiscipline.name]) topicsByDiscipline[currentDiscipline.name] = [];
-            disciplineMap[currentDiscipline.name] = currentDiscipline.id;
-          } else {
+          topicStack = [];
+          if (!topicsByDiscipline[currentDiscipline.name]) topicsByDiscipline[currentDiscipline.name] = [];
+          disciplineMap[currentDiscipline.name] = currentDiscipline.id;
+        } else {
           if (!currentDiscipline) continue;
           while (topicStack.length > 0 && topicStack[topicStack.length - 1].indent >= indent) topicStack.pop();
           const parentId = topicStack.length > 0 ? topicStack[topicStack.length - 1].id : null;
           
-          let tData = topList.find(t => 
-            t.discipline_id === currentDiscipline.id && 
-            t.parent_id === parentId && 
-            normalizeString(t.name) === normalizedName
-          );
+          let tData = topList.find(t => t.discipline_id === currentDiscipline.id && t.parent_id === parentId && normalizeString(t.name) === normalizedName);
 
           if (!tData) {
             await database.write(async () => {
@@ -378,18 +400,26 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
         }
       }
 
-      // === CIRURGIA 4.2: Lançar Tarefas na Agenda (Offline) ===
-      setProgressMsg('Sincronizando Cronograma Inédito...');
+      // === CIRURGIA 4.2: Lançar Tarefas com Recorrência em Carrossel ===
+      setProgressMsg('Sincronizando Cronograma Inteligente...');
       const start = new Date(startDate); start.setMinutes(start.getMinutes() + start.getTimezoneOffset());
       const end = new Date(endDate); end.setMinutes(end.getMinutes() + end.getTimezoneOffset());
       
-      const pendingTasksData = await database.get('planner_tasks').query(Q.where('track_id', trackId), Q.where('is_completed', false)).fetch();
-      const allExistingTasks = pendingTasksData.map((t: any) => ({ topic_id: t.topicId, discipline_id: t.disciplineId, scheduled_date: t.scheduledDate }));
-      const existingTopicTaskIds = new Set(allExistingTasks.filter(t => t.topic_id).map(t => t.topic_id));
+      const allTasksData = await database.get('planner_tasks').query(Q.where('track_id', trackId)).fetch();
+      const taskCountPerTopic: Record<string, number> = {};
+      const pendingTaskDatesPerDisc: Record<string, Set<string>> = {};
+
+      allTasksData.forEach((t: any) => {
+         if (t.topicId) taskCountPerTopic[t.topicId] = (taskCountPerTopic[t.topicId] || 0) + 1;
+         if (!t.isCompleted && t.disciplineId) {
+            if (!pendingTaskDatesPerDisc[t.disciplineId]) pendingTaskDatesPerDisc[t.disciplineId] = new Set();
+            pendingTaskDatesPerDisc[t.disciplineId].add(t.scheduledDate);
+         }
+      });
 
       const tasksToInsert: any[] = [];
-      const topicProgress: Record<string, number> = {};
-      extractedDisciplines.forEach(d => topicProgress[d] = 0);
+      const discState: Record<string, { lastIndex: number }> = {};
+      extractedDisciplines.forEach(d => discState[d] = { lastIndex: -1 });
 
       let currentDate = new Date(start);
       while (currentDate <= end) {
@@ -402,27 +432,41 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
            if (!discId) continue;
            
            const topicsArray = (topicsByDiscipline[discName] || []).filter(t => t.isLeaf);
+           const targetRecurrence = recurrenceConfig.exceptions[discName] !== undefined ? recurrenceConfig.exceptions[discName] : recurrenceConfig.global;
+           const targetMode = recurrenceConfig.exceptionModes?.[discName] || recurrenceConfig.globalMode;
            
-           // Avança no array pulando os assuntos que JÁ POSSUEM tarefa pendente
-           while (
-             topicProgress[discName] < topicsArray.length && 
-             existingTopicTaskIds.has(topicsArray[topicProgress[discName]].id)
-           ) {
-             topicProgress[discName]++;
+           let foundTopicIndex = -1;
+           if (topicsArray.length > 0) {
+             // O SEGREDOS DOS MODOS: Consecutivo sempre olha do zero. Alternado começa de onde parou.
+             let startIndex = targetMode === 'interleaved' ? (discState[discName].lastIndex + 1) % topicsArray.length : 0;
+             for (let i = 0; i < topicsArray.length; i++) {
+               let checkIdx = (startIndex + i) % topicsArray.length;
+               let tId = topicsArray[checkIdx].id;
+               if ((taskCountPerTopic[tId] || 0) < targetRecurrence) {
+                  foundTopicIndex = checkIdx;
+                  break;
+               }
+             }
            }
 
-           const currentIndex = topicProgress[discName];
-           
-           // Verifica se o usuário não organizou manualmente uma tarefa dessa mesma disciplina nesta data exata (evita encavalar)
-           const hasTaskToday = allExistingTasks.some(t => t.discipline_id === discId && t.scheduled_date === dateStr);
+           const hasTaskToday = pendingTaskDatesPerDisc[discId]?.has(dateStr);
 
            if (!hasTaskToday) {
-             if (currentIndex < topicsArray.length) {
-                const currentTopic = topicsArray[currentIndex];
-                tasksToInsert.push({ track_id: trackId, discipline_id: discId, topic_id: currentTopic.id, title: currentTopic.contextualName, task_type: 'theory', scheduled_date: dateStr });
-                topicProgress[discName]++;
+             if (foundTopicIndex !== -1) {
+                discState[discName].lastIndex = foundTopicIndex;
+                const currentTopic = topicsArray[foundTopicIndex];
+                const currentRepCount = (taskCountPerTopic[currentTopic.id] || 0) + 1;
+                
+                let titleSuffix = targetRecurrence > 1 ? ` (${currentRepCount}/${targetRecurrence})` : '';
+                tasksToInsert.push({ track_id: trackId, discipline_id: discId, topic_id: currentTopic.id, title: `${currentTopic.contextualName}${titleSuffix}`, task_type: 'theory', scheduled_date: dateStr });
+                
+                taskCountPerTopic[currentTopic.id] = currentRepCount;
+                if (!pendingTaskDatesPerDisc[discId]) pendingTaskDatesPerDisc[discId] = new Set();
+                pendingTaskDatesPerDisc[discId].add(dateStr);
              } else {
                 tasksToInsert.push({ track_id: trackId, discipline_id: discId, topic_id: null, title: `Revisão Geral de ${discName}`, task_type: 'review', scheduled_date: dateStr });
+                if (!pendingTaskDatesPerDisc[discId]) pendingTaskDatesPerDisc[discId] = new Set();
+                pendingTaskDatesPerDisc[discId].add(dateStr);
              }
            }
         }
@@ -441,10 +485,66 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
          });
       }
       
-      setProgressMsg('Integração de Edital 100% Concluída!');
-      setTimeout(() => { setIsGenerating(false); onClose(); window.location.reload(); }, 1500);
+      // =========================================================================
+      // MÁGICA: O REALINHAMENTO AUTOMÁTICO DA GRADE
+      // =========================================================================
+      setProgressMsg('Ajustando Tarefas Existentes à Nova Grade...');
+      
+      const discIdToName: Record<string, string> = {};
+      discList.forEach(d => discIdToName[d.id] = d.name);
+
+      const allPendingTasks = await database.get('planner_tasks').query(Q.where('track_id', trackId), Q.where('is_completed', false), Q.sortBy('scheduled_date', Q.asc)).fetch();
+
+      const tasksToUpdateReal: any[] = [];
+      const pointers: Record<string, Date> = {};
+      const todayDate = new Date();
+      todayDate.setMinutes(todayDate.getMinutes() - todayDate.getTimezoneOffset());
+      
+      const getNextValidDateReal = (dName: string, sDate: Date) => {
+        let curr = new Date(sDate);
+        const isInPlan = Object.values(weeklyPlan).some(days => days.includes(dName));
+        while (true) {
+          const dw = curr.getDay().toString();
+          if (!isInPlan || (weeklyPlan[dw] && weeklyPlan[dw].includes(dName))) return new Date(curr);
+          curr.setDate(curr.getDate() + 1);
+        }
+      };
+
+      for (const t of allPendingTasks) {
+         const dName = discIdToName[(t as any).disciplineId] || 'Geral';
+         let searchStart = new Date(Math.max(todayDate.getTime(), new Date((t as any).scheduledDate).getTime()));
+         if (pointers[dName] && pointers[dName] > searchStart) searchStart = pointers[dName];
+         
+         const idealD = getNextValidDateReal(dName, searchStart);
+         const idealDStr = idealD.toISOString().split('T')[0];
+         
+         if (idealDStr !== (t as any).scheduledDate) {
+            tasksToUpdateReal.push({ id: t.id, newDate: idealDStr });
+         }
+         idealD.setDate(idealD.getDate() + 1);
+         pointers[dName] = idealD;
+      }
+
+      if (tasksToUpdateReal.length > 0) {
+         await database.write(async () => {
+            for (const upd of tasksToUpdateReal) {
+               const rec = await database.get('planner_tasks').find(upd.id);
+               await rec.update((r: any) => { r.scheduledDate = upd.newDate; });
+            }
+         });
+      }
+
+      setProgressMsg('Plano Atualizado com Sucesso!');
+      
+      // MÁGICA FINAL: Direciona suavemente para a ABA GRADE ao invés de fechar a tela!
+      setTimeout(() => { 
+        setIsGenerating(false); 
+        setActiveTab('grid');
+      }, 1000);
+      
     } catch (error: any) { alert(`Erro: ${error.message}`); setIsGenerating(false); }
   };
+      
 
   // === CIRURGIA 5: Edições Manuais na Grade Livre (Offline) ===
   const handleUpdateTaskField = async (taskId: string, field: string, value: any) => {
@@ -870,7 +970,8 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
                           <div className="p-3 border-b font-bold text-center tracking-wider uppercase text-xs md:text-sm transition-colors bg-[#009966] text-white border-[#009966]">{day.name}</div>
                           <div className="p-3 flex flex-col gap-2 flex-1 max-h-[250px] overflow-y-auto custom-scrollbar">
                             {extractedDisciplines.map(disc => {
-                              const isSelected = weeklyPlan[day.id].includes(disc);
+                              const dayList = weeklyPlan[day.id] || [];
+                              const isSelected = dayList.includes(disc);
                               return (
                                 <button key={`${day.id}-${disc}`} onClick={() => toggleDisciplineDay(day.id, disc)} className={`text-left p-2.5 rounded-xl text-xs font-bold transition-all border flex items-center justify-between group shadow-sm ${isSelected ? (isLight ? 'bg-[#009966]/10 border-[#009966]/40 text-[#007a52] shadow-sm' : 'bg-[#009966]/20 border-[#009966]/50 text-white') : (isLight ? 'bg-fundo border-borda text-opaco hover:border-borda-forte' : 'bg-superficie border-borda text-opaco hover:border-borda-forte')}`}>
                                   <span className="truncate pr-2">{disc}</span>
@@ -882,6 +983,70 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
                         </div>
                       ))}
                     </div>
+
+                    {/* MENU DE RECORRÊNCIA AVANÇADA */}
+                    <div className={`mt-6 p-4 md:p-5 border rounded-2xl transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-superficie border-white/5'}`}>
+                      <div className="flex items-center justify-between cursor-pointer" onClick={() => setIsRecurrenceMenuOpen(!isRecurrenceMenuOpen)}>
+                        <div className="flex items-center gap-2">
+                           <Repeat size={18} className={isLight ? 'text-purple-600' : 'text-purple-400'}/>
+                           <h4 className="font-bold text-xs md:text-sm text-texto">Avançado: Frequência de Assuntos</h4>
+                        </div>
+                        {isRecurrenceMenuOpen ? <ChevronDown size={18} className="text-opaco rotate-180 transition-transform"/> : <ChevronDown size={18} className="text-opaco transition-transform"/>}
+                      </div>
+                      
+                      {isRecurrenceMenuOpen && (
+                        <div className="flex flex-col gap-4 animate-in fade-in zoom-in-95 pt-5">
+                           <div className={`flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-xl border transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-fundo border-borda'}`}>
+                              <div>
+                                <span className="text-xs font-bold block text-texto">Repetição Global (Meta)</span>
+                                <span className="text-[10px] text-opaco block max-w-sm mt-0.5">Defina quantas vezes e como o assunto deve ser repetido.</span>
+                              </div>
+                              <div className="flex flex-col md:items-end gap-2 mt-2 md:mt-0">
+                                 <div className="flex items-center gap-2">
+                                   <button onClick={() => setRecurrenceConfig(p => ({ ...p, global: Math.max(1, p.global - 1) }))} className="w-8 h-8 flex justify-center items-center border border-borda rounded-lg hover:bg-hover text-texto transition-colors cursor-pointer">-</button>
+                                   <span className="font-black w-8 text-center text-sm">{recurrenceConfig.global}x</span>
+                                   <button onClick={() => setRecurrenceConfig(p => ({ ...p, global: Math.min(10, p.global + 1) }))} className="w-8 h-8 flex justify-center items-center border border-borda rounded-lg hover:bg-hover text-texto transition-colors cursor-pointer">+</button>
+                                 </div>
+                                 <select value={recurrenceConfig.globalMode} onChange={(e) => setRecurrenceConfig(p => ({...p, globalMode: e.target.value as any}))} className={`text-[10px] uppercase font-bold p-1.5 rounded outline-none border cursor-pointer w-full md:w-auto ${isLight ? 'bg-fundo border-borda' : 'bg-superficie border-white/10'}`}>
+                                   <option value="consecutive">Consecutivo (A,A,B,B)</option>
+                                   <option value="interleaved">Alternado (A,B...A,B)</option>
+                                 </select>
+                              </div>
+                           </div>
+
+                           <div className="flex flex-col gap-2 mt-2">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-opaco pl-1 mb-1">Exceções por Matéria</span>
+                              {extractedDisciplines.map(disc => {
+                                 const currentVal = recurrenceConfig.exceptions[disc] !== undefined ? recurrenceConfig.exceptions[disc] : recurrenceConfig.global;
+                                 const currentMode = recurrenceConfig.exceptionModes?.[disc] || recurrenceConfig.globalMode;
+                                 const isCustom = recurrenceConfig.exceptions[disc] !== undefined || recurrenceConfig.exceptionModes?.[disc] !== undefined;
+                                 return (
+                                   <div key={disc} className={`flex flex-col md:flex-row md:items-center justify-between p-3 md:p-3.5 rounded-xl border transition-colors gap-3 ${isCustom ? (isLight ? 'bg-purple-50 border-purple-200' : 'bg-purple-500/10 border-purple-500/30') : (isLight ? 'bg-white border-borda' : 'bg-superficie border-borda hover:border-borda-forte')}`}>
+                                      <span className="text-[11px] md:text-xs font-bold truncate pr-4 text-texto flex-1">{disc}</span>
+                                      <div className="flex items-center gap-2 shrink-0 justify-between w-full md:w-auto">
+                                         <select value={currentMode} onChange={(e) => setRecurrenceConfig(p => ({...p, exceptionModes: {...(p.exceptionModes||{}), [disc]: e.target.value as any}}))} className={`text-[9px] uppercase font-bold p-1.5 rounded outline-none border cursor-pointer flex-1 md:flex-none ${isLight ? 'bg-white border-borda' : 'bg-fundo border-white/10'}`}>
+                                           <option value="consecutive">A,A,B,B</option>
+                                           <option value="interleaved">A,B,A,B</option>
+                                         </select>
+                                         <div className="flex items-center gap-1.5 shrink-0">
+                                           <button onClick={() => setRecurrenceConfig(p => ({ ...p, exceptions: { ...p.exceptions, [disc]: Math.max(1, currentVal - 1) } }))} className="w-7 h-7 flex items-center justify-center border border-borda rounded-md hover:bg-hover text-texto transition-colors cursor-pointer">-</button>
+                                           <span className="font-bold w-6 text-center text-xs">{currentVal}x</span>
+                                           <button onClick={() => setRecurrenceConfig(p => ({ ...p, exceptions: { ...p.exceptions, [disc]: Math.min(10, currentVal + 1) } }))} className="w-7 h-7 flex items-center justify-center border border-borda rounded-md hover:bg-hover text-texto transition-colors cursor-pointer">+</button>
+                                           <button onClick={() => {
+                                             const newExc = { ...recurrenceConfig.exceptions }; delete newExc[disc];
+                                             const newModes = { ...(recurrenceConfig.exceptionModes||{}) }; delete newModes[disc];
+                                             setRecurrenceConfig(p => ({ ...p, exceptions: newExc, exceptionModes: newModes }));
+                                           }} className={`w-7 h-7 flex items-center justify-center ml-1 rounded-md transition-colors cursor-pointer ${isCustom ? 'text-red-500 hover:bg-red-500/10' : 'text-opaco opacity-30 cursor-not-allowed'}`} title="Remover Exceção" disabled={!isCustom}><RotateCcw size={12}/></button>
+                                         </div>
+                                      </div>
+                                   </div>
+                                 )
+                              })}
+                           </div>
+                        </div>
+                      )}
+                    </div>
+
                   </div>
                 </div>
               )}

@@ -80,6 +80,14 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [selectedDisciplines, setSelectedDisciplines] = useState<string[]>([]);
 
+  // === NOVOS ESTADOS PARA CADERNOS ===
+  const [sourceTab, setSourceTab] = useState<'track' | 'notebooks'>('track');
+  const [searchTerm, setSearchTerm] = useState(''); // <--- O ESTADO DA BUSCA
+  const [notebooks, setNotebooks] = useState<any[]>([]);
+  const [expandedNotebooks, setExpandedNotebooks] = useState<string[]>([]);
+  const [selectedNotebooks, setSelectedNotebooks] = useState<string[]>([]);
+  const [selectedSubNotebooks, setSelectedSubNotebooks] = useState<string[]>([]);
+
   const [qLimit, setQLimit] = useState<number | ''>(20);
   const [fLimit, setFLimit] = useState<number | ''>(10);
   const [timeLimitMinutes, setTimeLimitMinutes] = useState<number | ''>(''); // <--- NOVO ESTADO
@@ -88,43 +96,66 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
   const [questionSource, setQuestionSource] = useState<'all' | 'unseen' | 'errors'>('all');
 
 
-  // === CIRURGIA 1: Carregamento de Disciplinas e Tópicos (Offline) ===
+  // === CIRURGIA 1: Carregamento de Disciplinas, Tópicos e CADERNOS (Offline) ===
   useEffect(() => {
     if (!isOpen) return;
     async function fetchData() {
       setLoading(true);
       try {
+        // 1. CARREGA AS TRILHAS
         let dConditions: any[] = [];
         if (activeTrack) dConditions.push(Q.where('track_id', activeTrack));
         
         const disciplinesData = await database.get('disciplines').query(...dConditions, Q.sortBy('name', Q.asc)).fetch();
         const discIds = disciplinesData.map((d: any) => d.id);
-        
         const topicsData = discIds.length > 0 ? await database.get('topics').query(Q.where('discipline_id', Q.oneOf(discIds)), Q.sortBy('name', Q.asc)).fetch() : [];
         
-        // Agrupa os tópicos dentro de suas respectivas disciplinas para manter a mesma estrutura esperada pela UI
         const formattedData = disciplinesData.map((d: any) => {
-          const discTops = topicsData
-            .filter((t: any) => t.disciplineId === d.id)
-            .map((t: any) => ({ id: t.id, name: t.name, discipline_id: t.disciplineId }));
+          const discTops = topicsData.filter((t: any) => t.disciplineId === d.id).map((t: any) => ({ id: t.id, name: t.name, discipline_id: t.disciplineId }));
           return { id: d.id, name: d.name, track_id: d.trackId, topics: discTops };
         });
-        
         setDisciplines(formattedData);
 
+        // 2. CARREGA OS CADERNOS
+        const nbsData = await database.get('notebooks').query(Q.sortBy('name', Q.asc)).fetch();
+        const rootNbs = nbsData.filter((n: any) => !n.parentId);
+        const formattedNbs = rootNbs.map((root: any) => ({
+          id: root.id, name: root.name,
+          subNotebooks: nbsData.filter((n: any) => n.parentId === root.id).map((sub: any) => ({ id: sub.id, name: sub.name }))
+        }));
+        setNotebooks(formattedNbs);
+
+        // 3. SELEÇÃO INICIAL INTELIGENTE (Define a Aba e as Pastas Abertas)
         if (initialFolderId && initialFolderId !== 'attention') {
           const isTopic = formattedData.some(d => d.topics.some((t: any) => t.id === initialFolderId));
-          if (isTopic) {
-            setSelectedTopics([initialFolderId]);
-            const parentDisc = formattedData.find(d => d.topics.some((t: any) => t.id === initialFolderId));
-            if (parentDisc) setExpandedDisc([parentDisc.id]);
-          } else {
-            setSelectedDisciplines([initialFolderId]);
-            setExpandedDisc([initialFolderId]);
+          const isDisc = formattedData.some(d => d.id === initialFolderId);
+          const isSubNb = formattedNbs.some(r => r.subNotebooks.some((s: any) => s.id === initialFolderId));
+          const isRootNb = formattedNbs.some(r => r.id === initialFolderId);
+
+          if (isTopic || isDisc) {
+            setSourceTab('track');
+            if (isTopic) {
+              setSelectedTopics([initialFolderId]);
+              const parentDisc = formattedData.find(d => d.topics.some((t: any) => t.id === initialFolderId));
+              if (parentDisc) setExpandedDisc([parentDisc.id]);
+            } else {
+              setSelectedDisciplines([initialFolderId]);
+              setExpandedDisc([initialFolderId]);
+            }
+          } else if (isSubNb || isRootNb) {
+            setSourceTab('notebooks');
+            if (isSubNb) {
+              setSelectedSubNotebooks([initialFolderId]);
+              const parent = formattedNbs.find(r => r.subNotebooks.some((s: any) => s.id === initialFolderId));
+              if (parent) setExpandedNotebooks([parent.id]);
+            } else {
+              setSelectedNotebooks([initialFolderId]);
+              setExpandedNotebooks([initialFolderId]);
+            }
           }
         } else {
-          setSelectedTopics([]);
-          setSelectedDisciplines([]);
+          setSelectedTopics([]); setSelectedDisciplines([]);
+          setSelectedSubNotebooks([]); setSelectedNotebooks([]);
           if (formattedData && formattedData.length > 0) setExpandedDisc([formattedData[0].id]);
         }
       } catch (err) { console.error("Erro ao carregar diretórios do simulado offline:", err); } 
@@ -136,33 +167,55 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
   const toggleDiscipline = (id: string) => setSelectedDisciplines(prev => prev.includes(id) ? prev.filter(d => d !== id) : [...prev, id]);
   const toggleTopic = (id: string) => setSelectedTopics(prev => prev.includes(id) ? prev.filter(t => t !== id) : [...prev, id]);
   const toggleType = (type: string) => setSelectedTypes(prev => prev.includes(type) ? prev.filter(t => t !== type) : [...prev, type]);
+  
+  const toggleNotebook = (id: string) => setSelectedNotebooks(prev => prev.includes(id) ? prev.filter(n => n !== id) : [...prev, id]);
+  const toggleSubNotebook = (id: string) => setSelectedSubNotebooks(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id]);
 
-  // === CIRURGIA 2: Motor de Geração do Simulado (Offline) ===
+  // === CIRURGIA 2: Motor de Geração do Simulado (Híbrido - Trilhas + Cadernos) ===
   const handleGenerate = async () => {
-    if (!isAttention && selectedDisciplines.length === 0 && selectedTopics.length === 0) return alert("Selecione pelo menos um assunto ou disciplina.");
+    if (!isAttention && selectedDisciplines.length === 0 && selectedTopics.length === 0 && selectedNotebooks.length === 0 && selectedSubNotebooks.length === 0) 
+      return alert("Selecione pelo menos uma pasta, assunto ou caderno.");
     if (selectedTypes.length === 0) return alert("Selecione pelo menos um tipo de item (Questões ou Flashcards).");
     
     setGenerating(true);
     try {
-      let qConditions: any[] = [Q.where('type', Q.oneOf(selectedTypes))];
-      
+      let availableItems: any[] = [];
+
       if (isAttention) {
-        qConditions.push(Q.where('is_attention', true));
+        // Se for modo Atenção, busca apenas itens com a estrela marcada
+        const rawItems = await database.get('questions').query(Q.where('type', Q.oneOf(selectedTypes)), Q.where('is_attention', true)).fetch();
+        availableItems.push(...rawItems);
       } else {
-        if (selectedDisciplines.length > 0 && selectedTopics.length > 0) {
-          qConditions.push(Q.or(
-            Q.where('discipline_id', Q.oneOf(selectedDisciplines)),
-            Q.where('topic_id', Q.oneOf(selectedTopics))
-          ));
-        } else if (selectedDisciplines.length > 0) {
-          qConditions.push(Q.where('discipline_id', Q.oneOf(selectedDisciplines)));
-        } else if (selectedTopics.length > 0) {
-          qConditions.push(Q.where('topic_id', Q.oneOf(selectedTopics)));
+        // 1. Mapeia da Trilha Principal
+        if (selectedDisciplines.length > 0 || selectedTopics.length > 0) {
+          let qConditions: any[] = [Q.where('type', Q.oneOf(selectedTypes))];
+          if (selectedDisciplines.length > 0 && selectedTopics.length > 0) {
+            qConditions.push(Q.or(Q.where('discipline_id', Q.oneOf(selectedDisciplines)), Q.where('topic_id', Q.oneOf(selectedTopics))));
+          } else if (selectedDisciplines.length > 0) {
+            qConditions.push(Q.where('discipline_id', Q.oneOf(selectedDisciplines)));
+          } else if (selectedTopics.length > 0) {
+            qConditions.push(Q.where('topic_id', Q.oneOf(selectedTopics)));
+          }
+          const trackItems = await database.get('questions').query(...qConditions).fetch();
+          availableItems.push(...trackItems);
+        }
+
+        // 2. Mapeia dos Cadernos
+        const allSelectedNbs = [...selectedNotebooks, ...selectedSubNotebooks];
+        if (allSelectedNbs.length > 0) {
+          const nbItems = await database.get('notebook_items').query(Q.where('notebook_id', Q.oneOf(allSelectedNbs))).fetch();
+          const itemIds = nbItems.map((ni: any) => ni.itemId);
+          if (itemIds.length > 0) {
+            const nbQuestions = await database.get('questions').query(Q.where('id', Q.oneOf(itemIds)), Q.where('type', Q.oneOf(selectedTypes))).fetch();
+            availableItems.push(...nbQuestions);
+          }
         }
       }
 
-      const rawItems = await database.get('questions').query(...qConditions).fetch();
-      let availableItems = rawItems.map((q: any) => ({ id: q.id, type: q.type }));
+      // 3. Remove duplicações (caso um item esteja na trilha E no caderno selecionados)
+      const uniqueMap = new Map();
+      availableItems.forEach(item => uniqueMap.set(item.id, item));
+      availableItems = Array.from(uniqueMap.values()).map((q: any) => ({ id: q.id, type: q.type }));
 
       if (availableItems.length === 0) {
         alert("Nenhum conteúdo do tipo selecionado encontrado nas pastas escolhidas.");
@@ -171,7 +224,6 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
 
       if (questionSource !== 'all') {
         const attemptsData = await database.get('question_attempts').query().fetch();
-
         if (questionSource === 'unseen') {
           const attemptedIds = new Set(attemptsData.map((a: any) => a.itemId));
           availableItems = availableItems.filter(item => !attemptedIds.has(item.id));
@@ -190,25 +242,17 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
       const numQLimit = qLimit === '' ? allQuestions.length : Number(qLimit);
       const numFLimit = fLimit === '' ? allFlashcards.length : Number(fLimit);
 
-      const finalQuestions = allQuestions.slice(0, numQLimit);
-      const finalFlashcards = allFlashcards.slice(0, numFLimit);
-
-      const finalIds = [...finalQuestions.map(q => q.id), ...finalFlashcards.map(f => f.id)];
+      const finalIds = [...allQuestions.slice(0, numQLimit).map(q => q.id), ...allFlashcards.slice(0, numFLimit).map(f => f.id)];
 
       if (finalIds.length === 0) {
-        alert("Nenhum item gerado com a configuração atual. Tente mudar o filtro de origem (ex: Inéditas para Geral) ou selecione mais pastas.");
+        alert("Nenhum item restou após aplicar os filtros (ex: Inéditas). Altere o filtro Geral ou selecione mais pastas.");
         setGenerating(false); return;
       }
 
-      // Substitua: onStart({ itemIds: finalIds.join(',') });
-      // PELA VERSÃO ABAIXO:
-      onStart({ 
-        itemIds: finalIds.join(','), 
-        timeLimitMinutes: timeLimitMinutes === '' ? null : Number(timeLimitMinutes) 
-      });
+      onStart({ itemIds: finalIds.join(','), timeLimitMinutes: timeLimitMinutes === '' ? null : Number(timeLimitMinutes) });
       
     } catch (err) {
-      console.error("Erro ao gerar simulado offline:", err);
+      console.error("Erro ao gerar simulado híbrido:", err);
       alert("Erro ao gerar simulado.");
     } finally {
       setGenerating(false);
@@ -318,49 +362,133 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
             </div>
           </div>
 
-          {/* DIRETÓRIOS */}
+          {/* DIRETÓRIOS (HÍBRIDO: TRILHAS E CADERNOS COM BUSCA) */}
           {!isAttention && (
-            <div className="mb-4 md:mb-0">
-              <h3 className={`text-[10px] md:text-xs font-bold uppercase tracking-widest mb-3 flex items-center gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}><Folder size={16}/> 5. Diretórios Fontes</h3>
+            <div className="mb-4 md:mb-0 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                 <h3 className={`text-[10px] md:text-xs font-bold uppercase tracking-widest flex items-center gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}><Folder size={16}/> 5. Diretórios Fontes</h3>
+                 
+                 {/* TOGGLE TABS (Trilhas vs Cadernos) */}
+                 <div className={`flex p-1 rounded-lg border shadow-sm transition-colors ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                    <button onClick={() => { setSourceTab('track'); setSearchTerm(''); }} className={`px-3 py-1.5 rounded-md text-[10px] md:text-xs font-bold transition-all cursor-pointer ${sourceTab === 'track' ? (isLight ? 'bg-sky-50 text-sky-700 shadow-sm' : 'bg-[#00a8e1]/10 text-[#00a8e1]') : 'text-opaco hover:text-texto'}`}>Sua Trilha</button>
+                    <button onClick={() => { setSourceTab('notebooks'); setSearchTerm(''); }} className={`px-3 py-1.5 rounded-md text-[10px] md:text-xs font-bold transition-all cursor-pointer ${sourceTab === 'notebooks' ? (isLight ? 'bg-purple-50 text-purple-700 shadow-sm' : 'bg-purple-500/10 text-purple-400') : 'text-opaco hover:text-texto'}`}>Cadernos</button>
+                 </div>
+              </div>
+
+              {/* BARRA DE PESQUISA EM TEMPO REAL */}
+              <div className="relative w-full">
+                <input 
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder={sourceTab === 'track' ? "Pesquisar disciplina ou assunto..." : "Pesquisar caderno ou subpasta..."}
+                  className={`w-full border rounded-xl py-2.5 px-3.5 text-xs text-texto focus:outline-none transition-all shadow-sm ${isLight ? 'bg-white border-borda focus:border-purple-500' : 'bg-[#0f171e] border-white/10 focus:border-purple-400'}`}
+                />
+                {searchTerm && (
+                  <button onClick={() => setSearchTerm('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-opaco hover:text-texto text-xs font-bold">Limpar</button>
+                )}
+              </div>
+
               {loading ? (
                 <div className={`flex flex-col items-center py-6 gap-3 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}><Loader2 className="animate-spin" size={24} /></div>
               ) : (
-                <div className={`flex flex-col gap-2 p-3 md:p-2 rounded-2xl md:rounded-2xl border max-h-[300px] md:max-h-[180px] overflow-y-auto custom-scrollbar transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#0f171e] border-white/5 shadow-inner'}`}>
-                  {disciplines.length === 0 ? (
-                    <p className="text-opaco text-sm text-center py-4 transition-colors">Nenhuma pasta encontrada na Trilha atual.</p>
-                  ) : (
-                    disciplines.map(disc => {
-                      const isDiscSelected = selectedDisciplines.includes(disc.id);
-                      const isExpanded = expandedDisc.includes(disc.id);
-                      
-                      return (
-                        <div key={disc.id} className={`rounded-xl md:rounded-xl border overflow-hidden transition-colors ${isLight ? 'bg-fundo border-borda shadow-sm hover:border-purple-300' : 'bg-superficie border-white/5 shadow-sm hover:border-purple-500/50'}`}>
-                          <div className="flex items-center w-full">
-                            <button onClick={() => setExpandedDisc(prev => isExpanded ? prev.filter(d => d !== disc.id) : [...prev, disc.id])} className="p-4 md:p-2.5 text-opaco hover:text-texto transition cursor-pointer">
-                              {isExpanded ? <ChevronDown size={20} className="md:w-4 md:h-4" /> : <ChevronRight size={20} className="md:w-4 md:h-4" />}
-                            </button>
-                            <div onClick={() => toggleDiscipline(disc.id)} className={`flex-1 flex items-center gap-3 p-4 md:p-2.5 pl-0 cursor-pointer transition ${isDiscSelected ? (isLight ? 'text-purple-700' : 'text-purple-400') : 'text-texto'}`}>
-                              {isDiscSelected ? <CheckSquare size={20} className={`md:w-4 md:h-4 ${isLight ? 'text-purple-600' : 'text-purple-500'}`} /> : <Square size={20} className="md:w-4 md:h-4 text-opaco" />}
-                              <span className="font-bold text-sm md:text-base">{disc.name}</span>
+                <div className={`flex flex-col gap-2 p-3 md:p-2 rounded-2xl md:rounded-2xl border max-h-[50vh] md:max-h-[300px] overflow-y-auto custom-scrollbar transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#0f171e] border-white/5 shadow-inner'}`}>
+                  
+                  {sourceTab === 'track' ? (
+                    (() => {
+                      const lowerTerm = searchTerm.toLowerCase();
+                      const filteredDisciplines = disciplines.map(disc => {
+                        const discMatches = disc.name.toLowerCase().includes(lowerTerm);
+                        const matchingTopics = disc.topics.filter((t: any) => t.name.toLowerCase().includes(lowerTerm));
+                        if (discMatches || matchingTopics.length > 0 || !searchTerm) {
+                          return { ...disc, topics: discMatches ? disc.topics : matchingTopics };
+                        }
+                        return null;
+                      }).filter(Boolean);
+
+                      return filteredDisciplines.length === 0 ? (
+                        <p className="text-opaco text-sm text-center py-4 transition-colors">Nenhum resultado encontrado.</p>
+                      ) : (
+                        filteredDisciplines.map((disc: any) => {
+                          const isDiscSelected = selectedDisciplines.includes(disc.id);
+                          const isExpanded = searchTerm ? true : expandedDisc.includes(disc.id); // Auto-expande se estiver buscando!
+                          return (
+                            <div key={disc.id} className={`shrink-0 rounded-xl md:rounded-xl border overflow-hidden transition-colors ${isLight ? 'bg-fundo border-borda shadow-sm hover:border-purple-300' : 'bg-superficie border-white/5 shadow-sm hover:border-purple-500/50'}`}>
+                              <div className="flex items-center w-full">
+                                <button onClick={() => setExpandedDisc(prev => isExpanded ? prev.filter(d => d !== disc.id) : [...prev, disc.id])} className="p-4 md:p-2.5 text-opaco hover:text-texto transition cursor-pointer">
+                                  {isExpanded ? <ChevronDown size={20} className="md:w-4 md:h-4" /> : <ChevronRight size={20} className="md:w-4 md:h-4" />}
+                                </button>
+                                <div onClick={() => toggleDiscipline(disc.id)} className={`flex-1 flex items-center gap-3 p-4 md:p-2.5 pl-0 cursor-pointer transition ${isDiscSelected ? (isLight ? 'text-purple-700' : 'text-purple-400') : 'text-texto'}`}>
+                                  {isDiscSelected ? <CheckSquare size={20} className={`md:w-4 md:h-4 ${isLight ? 'text-purple-600' : 'text-purple-500'}`} /> : <Square size={20} className="md:w-4 md:h-4 text-opaco" />}
+                                  <span className="font-bold text-sm md:text-base">{disc.name}</span>
+                                </div>
+                              </div>
+                              {isExpanded && disc.topics && disc.topics.length > 0 && (
+                                <div className={`px-2 pb-2 flex flex-col gap-1 ml-6 border-l transition-colors ${isLight ? 'border-borda' : 'border-white/10'}`}>
+                                  {disc.topics.map((topic: any) => {
+                                    const isSelected = selectedTopics.includes(topic.id) || isDiscSelected;
+                                    return (
+                                      <div key={topic.id} onClick={() => !isDiscSelected && toggleTopic(topic.id)} className={`flex items-center gap-3 p-3 md:p-2 rounded-lg md:rounded cursor-pointer transition ${isSelected ? (isLight ? 'bg-purple-50 text-purple-700 font-bold' : 'bg-purple-500/10 text-purple-400') : (isLight ? 'bg-transparent text-opaco hover:bg-white hover:text-purple-600' : 'bg-transparent text-opaco hover:bg-white/5 hover:text-texto')} ${isDiscSelected ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                                        {isSelected ? <CheckSquare size={18} className={`md:w-3.5 md:h-3.5 ${isLight ? 'text-purple-600' : 'text-purple-500'}`} /> : <Square size={18} className="md:w-3.5 md:h-3.5" />}
+                                        <span className="text-[13px] font-medium leading-tight">{topic.name}</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
                             </div>
-                          </div>
-                          
-                          {isExpanded && disc.topics && disc.topics.length > 0 && (
-                            <div className={`px-2 pb-2 flex flex-col gap-1 ml-6 border-l transition-colors ${isLight ? 'border-borda' : 'border-white/10'}`}>
-                              {disc.topics.map((topic: any) => {
-                                const isSelected = selectedTopics.includes(topic.id) || isDiscSelected;
-                                return (
-                                  <div key={topic.id} onClick={() => !isDiscSelected && toggleTopic(topic.id)} className={`flex items-center gap-3 p-3 md:p-2 rounded-lg md:rounded cursor-pointer transition ${isSelected ? (isLight ? 'bg-purple-50 text-purple-700 font-bold' : 'bg-purple-500/10 text-purple-400') : (isLight ? 'bg-transparent text-opaco hover:bg-white hover:text-purple-600' : 'bg-transparent text-opaco hover:bg-white/5 hover:text-texto')} ${isDiscSelected ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                                    {isSelected ? <CheckSquare size={18} className={`md:w-3.5 md:h-3.5 ${isLight ? 'text-purple-600' : 'text-purple-500'}`} /> : <Square size={18} className="md:w-3.5 md:h-3.5" />}
-                                    <span className="text-[13px] font-medium leading-tight">{topic.name}</span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
+                          );
+                        })
                       );
-                    })
+                    })()
+                  ) : (
+                    // ABA DOS CADERNOS COM FILTRO DE BUSCA
+                    (() => {
+                      const lowerTerm = searchTerm.toLowerCase();
+                      const filteredNotebooks = notebooks.map(nb => {
+                        const nbMatches = nb.name.toLowerCase().includes(lowerTerm);
+                        const matchingSubs = nb.subNotebooks.filter((s: any) => s.name.toLowerCase().includes(lowerTerm));
+                        if (nbMatches || matchingSubs.length > 0 || !searchTerm) {
+                          return { ...nb, subNotebooks: nbMatches ? nb.subNotebooks : matchingSubs };
+                        }
+                        return null;
+                      }).filter(Boolean);
+
+                      return filteredNotebooks.length === 0 ? (
+                        <p className="text-opaco text-sm text-center py-4 transition-colors">Nenhum caderno encontrado.</p>
+                      ) : (
+                        filteredNotebooks.map((nb: any) => {
+                          const isNbSelected = selectedNotebooks.includes(nb.id);
+                          const isExpanded = searchTerm ? true : expandedNotebooks.includes(nb.id);
+                          return (
+                            <div key={nb.id} className={`shrink-0 rounded-xl md:rounded-xl border overflow-hidden transition-colors ${isLight ? 'bg-fundo border-borda shadow-sm hover:border-purple-300' : 'bg-superficie border-white/5 shadow-sm hover:border-purple-500/50'}`}>
+                              <div className="flex items-center w-full">
+                                <button onClick={() => setExpandedNotebooks(prev => isExpanded ? prev.filter(n => n !== nb.id) : [...prev, nb.id])} className="p-4 md:p-2.5 text-opaco hover:text-texto transition cursor-pointer">
+                                  {isExpanded ? <ChevronDown size={20} className="md:w-4 md:h-4" /> : <ChevronRight size={20} className="md:w-4 md:h-4" />}
+                                </button>
+                                <div onClick={() => toggleNotebook(nb.id)} className={`flex-1 flex items-center gap-3 p-4 md:p-2.5 pl-0 cursor-pointer transition ${isNbSelected ? (isLight ? 'text-purple-700' : 'text-purple-400') : 'text-texto'}`}>
+                                  {isNbSelected ? <CheckSquare size={20} className={`md:w-4 md:h-4 ${isLight ? 'text-purple-600' : 'text-purple-500'}`} /> : <Square size={20} className="md:w-4 md:h-4 text-opaco" />}
+                                  <span className="font-bold text-sm md:text-base">{nb.name}</span>
+                                </div>
+                              </div>
+                              {isExpanded && nb.subNotebooks && nb.subNotebooks.length > 0 && (
+                                <div className={`px-2 pb-2 flex flex-col gap-1 ml-6 border-l transition-colors ${isLight ? 'border-borda' : 'border-white/10'}`}>
+                                  {nb.subNotebooks.map((sub: any) => {
+                                    const isSelected = selectedSubNotebooks.includes(sub.id) || isNbSelected;
+                                    return (
+                                      <div key={sub.id} onClick={() => !isNbSelected && toggleSubNotebook(sub.id)} className={`flex items-center gap-3 p-3 md:p-2 rounded-lg md:rounded cursor-pointer transition ${isSelected ? (isLight ? 'bg-purple-50 text-purple-700 font-bold' : 'bg-purple-500/10 text-purple-400') : (isLight ? 'bg-transparent text-opaco hover:bg-white hover:text-purple-600' : 'bg-transparent text-opaco hover:bg-white/5 hover:text-texto')} ${isNbSelected ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                                        {isSelected ? <CheckSquare size={18} className={`md:w-3.5 md:h-3.5 ${isLight ? 'text-purple-600' : 'text-purple-500'}`} /> : <Square size={18} className="md:w-3.5 md:h-3.5" />}
+                                        <span className="text-[13px] font-medium leading-tight">{sub.name}</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      );
+                    })()
                   )}
                 </div>
               )}
@@ -376,7 +504,7 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
           </button>
           <button 
             onClick={handleGenerate} 
-            disabled={generating || loading || selectedTypes.length === 0 || (!isAttention && selectedDisciplines.length === 0 && selectedTopics.length === 0)} 
+            disabled={generating || loading || selectedTypes.length === 0 || (!isAttention && selectedDisciplines.length === 0 && selectedTopics.length === 0 && selectedNotebooks.length === 0 && selectedSubNotebooks.length === 0)}
             className={`w-full md:w-auto px-6 py-4 md:py-2.5 rounded-xl font-bold text-base md:text-sm flex justify-center items-center gap-2 transition-all cursor-pointer active:scale-95 text-white disabled:opacity-50 disabled:shadow-none shadow-md ${isLight ? 'bg-purple-600 hover:bg-purple-700 shadow-purple-600/30' : 'bg-purple-500 hover:bg-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.4)]'}`}
           >
             {generating ? <Loader2 size={18} className="animate-spin" /> : <><Play size={16} className="fill-current" /> <span className="hidden md:inline">Extrair e</span> Começar Simulado</>}

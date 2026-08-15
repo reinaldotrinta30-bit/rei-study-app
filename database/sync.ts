@@ -151,6 +151,7 @@ export async function syncDatabase() {
     
     console.log("Upload concluído com sucesso!");
   },
+  sendCreatedAsUpdated: true, // <--- A MÁGICA: Pede ao WatermelonDB para criar os registros faltantes silenciosamente
   }); // Fim do bloco synchronize
 
   } catch (error) {
