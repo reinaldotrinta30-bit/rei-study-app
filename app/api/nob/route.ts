@@ -94,10 +94,17 @@ async function callGemini(systemInstruction: string, messages: any[], modelOverr
   const targetModel = modelOverride || await autoDiscoverLatestGemini(apiKey);
   const url = `https://generativelanguage.googleapis.com/v1/models/${targetModel}:generateContent`;
 
-  const contents = messages.map(msg => ({
-    role: msg.role === 'nob' ? 'model' : 'user',
-    parts: [{ text: msg.text }]
-  }));
+  const contents = messages.map(msg => {
+    const parts: any[] = [{ text: msg.text }];
+    // MÁGICA: Injeta o arquivo binário direto no olho da IA!
+    if (msg.fileParts && msg.fileParts.length > 0) {
+      parts.push(...msg.fileParts);
+    }
+    return {
+      role: msg.role === 'nob' ? 'model' : 'user',
+      parts: parts
+    };
+  });
 
   const payload = {
     system_instruction: { parts: [{ text: systemInstruction }] },
@@ -211,8 +218,14 @@ export async function POST(req: Request) {
     // =======================================================================
     if (files && files.length > 0) {
       console.log(`📎 [NOB] Extraindo texto de ${files.length} arquivo(s) anexado(s)...`);
+      let geminiNativeParts: any[] = []; // O Cofre Multimodal
       
       for (const file of files) {
+        // PREPARAÇÃO NATIVA PARA O GEMINI LER PDFs COMO IMAGEM/OCR
+        const base64Data = file.base64.includes(',') ? file.base64.split(',')[1] : file.base64;
+        if (file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf')) {
+            geminiNativeParts.push({ inlineData: { mimeType: "application/pdf", data: base64Data } });
+        }
         try {
           // Remove o cabeçalho 'data:application/pdf;base64,'
           const base64Data = file.base64.includes(',') ? file.base64.split(',')[1] : file.base64;
@@ -281,10 +294,16 @@ export async function POST(req: Request) {
         }
       }
 
-      // Se conseguimos extrair texto, acoplamos na última mensagem (do usuário)
-      if (arquivosExtraidos) {
+      // Se conseguimos extrair texto ou criar os pacotes nativos, acoplamos na última mensagem
+      if (arquivosExtraidos || geminiNativeParts.length > 0) {
         const lastMsgIndex = processedMessages.length - 1;
-        processedMessages[lastMsgIndex].text += `\n\n[ATENÇÃO IA: O usuário anexou os seguintes documentos para a sua base de conhecimento. Use os dados abaixo para responder a pergunta ou gerar os materiais solicitados:\n${arquivosExtraidos}\n]`;
+        if (arquivosExtraidos) {
+            processedMessages[lastMsgIndex].text += `\n\n[ATENÇÃO IA: O usuário anexou os seguintes documentos para a sua base de conhecimento. Use os dados abaixo para responder a pergunta ou gerar os materiais solicitados:\n${arquivosExtraidos}\n]`;
+        }
+        // ENGATA O MOTOR DE VISÃO E LEITURA PROFUNDA!
+        if (geminiNativeParts.length > 0) {
+            processedMessages[lastMsgIndex].fileParts = geminiNativeParts;
+        }
       }
     }
 
