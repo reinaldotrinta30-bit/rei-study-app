@@ -485,6 +485,7 @@ const nodeTypes = { richTextNode: RichTextNode };
 const NoteCanvasContent = ({ fileId, onExit }: any) => {
   const [isLocked, setIsLocked] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const isViewportHandled = useRef(false); // <--- O GUARDIÃO DA CÂMERA
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
@@ -738,26 +739,34 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
           }]);
         }
         
-        // MÁGICA 4: Verifica se veio do Visualizador e restaura a câmera EXATAMENTE onde o usuário estava
-        const sharedViewport = sessionStorage.getItem('reino_shared_viewport');
-        if (sharedViewport) {
-          try {
-            const vp = JSON.parse(sharedViewport);
-            // Usamos o requestAnimationFrame aninhado para garantir que a tela já desenhou o TipTap!
+        // MÁGICA 4: Blindagem Absoluta da Câmera (Evita que o React Strict Mode destrua o enquadramento)
+        if (!isViewportHandled.current) {
+          isViewportHandled.current = true;
+          const sharedViewport = sessionStorage.getItem('reino_shared_viewport');
+          
+          if (sharedViewport) {
+            try {
+              const vp = JSON.parse(sharedViewport);
+              
+              // O requestAnimationFrame garante que o ReactFlow já pintou as dimensões reais na tela
+              setTimeout(() => {
+                window.requestAnimationFrame(() => {
+                  setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom });
+                });
+              }, 150);
+              
+              // Limpamos o cache apenas 2 segundos depois, garantindo que nenhum re-render 
+              // acidental caia no "else" e dispare o fitView por engano!
+              setTimeout(() => sessionStorage.removeItem('reino_shared_viewport'), 2000);
+            } catch(e) {}
+          } else {
+            // MÁGICA 5: Abertura normal (pelos 3 pontinhos), aplica o auto-zoom enquadrando todo o conteúdo
             setTimeout(() => {
               window.requestAnimationFrame(() => {
-                setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom });
+                fitView({ duration: 800, padding: 0.2 });
               });
-            }, 100);
-            sessionStorage.removeItem('reino_shared_viewport');
-          } catch(e) {}
-        } else {
-          // MÁGICA 5: Se foi aberto direto pelos 3 pontinhos, restaura a animação premium de auto-zoom total
-          setTimeout(() => {
-            window.requestAnimationFrame(() => {
-              fitView({ duration: 800, padding: 0.2 });
-            });
-          }, 300); // 300ms dá o tempo exato pro TipTap ser calculado antes do zoom final!
+            }, 300);
+          }
         }
         
       } catch (err) { console.error("Erro ao carregar nota de estudo offline:", err); } 
