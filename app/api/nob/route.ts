@@ -229,7 +229,7 @@ export async function POST(req: Request) {
             geminiNativeParts.push({ inlineData: { mimeType: "application/pdf", data: base64Data } });
         }
 
-        // 2. EXTRATOR DE TEXTO PURO E RAG
+        // 2. EXTRATOR DE TEXTO PURO E RAGG
         try {
           const buffer = Buffer.from(base64Data, 'base64');
           let textoDoArquivo = "";
