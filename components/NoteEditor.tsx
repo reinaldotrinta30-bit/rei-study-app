@@ -743,13 +743,13 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
         if (sharedViewport) {
           try {
             const vp = JSON.parse(sharedViewport);
-            setTimeout(() => setViewport(vp), 150);
+            setTimeout(() => setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom }), 100);
             sessionStorage.removeItem('reino_shared_viewport');
           } catch(e) {}
         } else {
-          // MÁGICA 5: Se foi aberto direto pelos 3 pontinhos, enquadra tudo com duplo gatilho (PC/Mobile)
-          setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 150);
-          setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 600);
+          // MÁGICA 5: Se foi aberto direto pelos 3 pontinhos, enquadra tudo na tela
+          setTimeout(() => fitView({ padding: 0.2 }), 50);
+          setTimeout(() => fitView({ duration: 600, padding: 0.2 }), 600);
         }
         
       } catch (err) { console.error("Erro ao carregar nota de estudo offline:", err); } 
@@ -757,7 +757,7 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
     }
     loadNote();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fileId, theme, fitView, setViewport]);
+  }, [fileId, theme]);
 
   useEffect(() => {
     const closeMenu = () => setShowLayoutMenu(false);

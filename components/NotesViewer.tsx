@@ -698,13 +698,13 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
       setEdgesData([]);
     }
     
-    // MÁGICA 1: Duplo gatilho de FitView garante centralização no Desktop (rápido) e no Mobile após o giro
-    setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 100);
-    setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 500);
+    // Enquadramento instantâneo (sem delay de animação) e um reforço suave caso a tela do mobile gire
+    setTimeout(() => fitView({ padding: 0.2 }), 50);
+    setTimeout(() => fitView({ duration: 600, padding: 0.2 }), 600);
     
     viewportHistory.current = []; 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentNote?.id, theme, fitView, saveViewport]);
+  }, [currentNote?.id, theme]);
 
   useEffect(() => {
     const closeMenu = () => setShowEdgeMenu(false);
