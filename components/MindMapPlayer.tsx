@@ -405,8 +405,6 @@ const FlowContent = ({ config, onExit }: any) => {
     }
   }, []);
 
-  const { screenToFlowPosition, getNodes, getEdges, setNodes: setRFNodes, fitView, getViewport, setViewport, zoomIn, zoomOut } = useReactFlow();
-
 
 const { screenToFlowPosition, getNodes, getEdges, setNodes: setRFNodes, fitView, getViewport, setViewport, zoomIn, zoomOut } = useReactFlow();
   
@@ -451,8 +449,6 @@ const { screenToFlowPosition, getNodes, getEdges, setNodes: setRFNodes, fitView,
     return () => mediaQuery.removeEventListener('change', handleOrientationChange);
   }, [applyCamera]);
   // ================================================================
-
-  const viewportHistory = useRef<any[]>([]);
 
   const viewportHistory = useRef<any[]>([]);
   const lastRightClickTime = useRef<number>(0);
