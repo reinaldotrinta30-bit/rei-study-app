@@ -3,6 +3,7 @@ import LokiJSAdapter from '@nozbe/watermelondb/adapters/lokijs';
 import { mySchema } from './schema';
 import { setGenerator } from '@nozbe/watermelondb/utils/common/randomId'; // <-- ADICIONE AQUI
 
+
 // 👇 ADICIONE ESTE BLOCO LOGO ABAIXO DOS IMPORTS 👇
 // Força o banco local a usar a criptografia padrão do Supabase (UUIDv4)
 setGenerator(() => {
@@ -28,6 +29,7 @@ import StudyPlan from './models/StudyPlan';
 import Topic from './models/Topic';
 import Track from './models/Track';
 import UserStat from './models/UserStat';
+import UserBehaviorMetric from './models/UserBehaviorMetric'; // <--- ADICIONE AQUI
 
 // Configuração do Adaptador Offline-First (Capacitor / Web)
 const adapter = new LokiJSAdapter({
@@ -59,6 +61,7 @@ export const database = new Database({
     StudyPlan,
     Topic,
     Track,
+    UserBehaviorMetric,
     UserStat,
   ],
 });

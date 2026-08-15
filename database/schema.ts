@@ -32,7 +32,19 @@ export const mySchema = appSchema({
         { name: 'front', type: 'string' },
         { name: 'back', type: 'string' },
         { name: 'metadata', type: 'string', isOptional: true },
-        { name: 'created_at', type: 'number' }, // <- Corrigido
+        { name: 'created_at', type: 'number' },
+      ],
+    }),
+    tableSchema({
+      name: 'user_behavior_metrics',
+      columns: [
+        { name: 'user_id', type: 'string', isOptional: true },
+        { name: 'activity_type', type: 'string' },
+        { name: 'discipline_name', type: 'string', isOptional: true },
+        { name: 'banca', type: 'string', isOptional: true },
+        { name: 'response_time_seconds', type: 'number' },
+        { name: 'is_correct', type: 'boolean', isOptional: true },
+        { name: 'created_at', type: 'number' },
       ],
     }),
     tableSchema({
@@ -63,7 +75,7 @@ export const mySchema = appSchema({
         { name: 'scheduled_time', type: 'string', isOptional: true }, 
         { name: 'is_completed', type: 'boolean', isOptional: true },
         { name: 'metadata', type: 'string', isOptional: true },
-        { name: 'created_at', type: 'number' }, // <- Corrigido
+        { name: 'created_at', type: 'number' },
       ],
     }),
     tableSchema({
@@ -105,7 +117,7 @@ export const mySchema = appSchema({
         { name: 'is_active', type: 'boolean', isOptional: true },
         { name: 'raw_structure', type: 'string', isOptional: true },
         { name: 'weekly_plan', type: 'string', isOptional: true },
-        { name: 'created_at', type: 'number' }, // <- Corrigido
+        { name: 'created_at', type: 'number' },
       ],
     }),
     tableSchema({
@@ -121,7 +133,7 @@ export const mySchema = appSchema({
       name: 'tracks',
       columns: [
         { name: 'name', type: 'string' },
-        { name: 'created_at', type: 'number' }, // <- Corrigido
+        { name: 'created_at', type: 'number' },
       ],
     }),
     tableSchema({
@@ -131,6 +143,7 @@ export const mySchema = appSchema({
         { name: 'total_questions_answered', type: 'number', isOptional: true },
         { name: 'total_flashcards_reviewed', type: 'number', isOptional: true },
         { name: 'last_active', type: 'number', isOptional: true },
+        { name: 'cognitive_profile', type: 'string', isOptional: true },
       ],
     }),
   ],

@@ -1322,8 +1322,11 @@ export default function NotesViewer({ config, onExit, onEdit }: any) {
     const newStatus = !currentNote.is_attention;
     setNotes(prev => prev.map((n, idx) => idx === currentIndex ? { ...n, is_attention: newStatus } : n));
     try {
-      await supabase.from('questions').update({ is_attention: newStatus }).eq('id', currentNote.id);
-    } catch (err) { console.error("Erro ao atualizar status de atenção:", err); }
+      await database.write(async () => {
+        const q = await database.get('questions').find(currentNote.id);
+        await q.update((record: any) => { record.isAttention = newStatus; });
+      });
+    } catch (err) { console.error("Erro ao atualizar status de atenção local:", err); }
   };
 
   // === CIRURGIA 3: Busca de Notas de Estudo (Offline) + Tradutor ===
