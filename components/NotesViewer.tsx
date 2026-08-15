@@ -675,33 +675,7 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
     viewportHistory.current.push(getViewport());
   }, [getViewport]);
 
-  useEffect(() => {
-    if (!currentNote) return;
-    
-    if (currentNote.content?.nodes) {
-      const restoredNodes = currentNote.content.nodes.map((n: any) => ({ ...n, type: 'viewerNode', data: { ...n.data, saveViewport, theme } }));
-      setNodesData(restoredNodes);
-      
-      const savedEdges = currentNote.content.edges || [];
-      if (savedEdges.length > 0) {
-         setGlobalType(savedEdges[0].type || 'smoothstep');
-         setGlobalAnimated(savedEdges[0].animated !== false);
-         setGlobalStroke(savedEdges[0].style?.stroke || (theme === 'light' ? '#10b981' : '#10b981'));
-      }
-      setEdgesData(savedEdges);
-    } else if (currentNote.content?.rawText) {
-      setNodesData([{
-        id: 'node_migrated', type: 'viewerNode', position: { x: 250, y: 150 },
-        data: { text: currentNote.content.rawText, bgColor: theme === 'light' ? 'bg-white' : 'bg-[#19222c]', borderColor: theme === 'light' ? 'border-[#e4e4e7]' : 'border-white/10', borderWidth: 'border-2', borderStyle: 'border-solid', shape: 'rounded', saveViewport, theme },
-        style: { width: 600, height: 400 }
-      }]);
-      setEdgesData([]);
-    }
-    
-    setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 100);
-    viewportHistory.current = []; 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentNote?.id, theme, fitView, saveViewport]);
+
 
   useEffect(() => {
     const closeMenu = () => setShowEdgeMenu(false);
@@ -981,7 +955,7 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
             
             {onEdit && (
               <button 
-                onClick={() => onEdit(currentNote.id, slideProps.currentIndex)} 
+                onClick={() => onEdit(currentNote.id, slideProps.currentIndex, getViewport())} 
                 className={`px-3 lg:px-5 py-1.5 lg:py-2 border rounded-lg text-xs lg:text-sm font-bold flex items-center gap-1.5 lg:gap-2 transition-all shadow-sm cursor-pointer ${theme === 'light' ? 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100 hover:border-emerald-300' : 'bg-emerald-500/10 border-emerald-500/50 hover:bg-emerald-500 text-emerald-500 hover:text-white shadow-lg'}`}
               >
                 <Edit2 size={16} className="w-4 h-4 lg:w-4 lg:h-4" /> <span className="hidden lg:inline">Editar</span>
@@ -1135,79 +1109,14 @@ export default function NotesViewer({ config, onExit, onEdit }: any) {
   // Ref mágica para se comunicar com o Canvas
   const canvasRef = useRef<{ handleBack?: () => boolean }>({});
 
-  // 1. FUNÇÃO DE SAÍDA ENXUTA (O contador global fará o trabalho pesado)
   const handleSafeClose = useCallback(() => {
     if (onExit) onExit();
   }, [onExit]);
 
-  // 2. FUNÇÃO DO BOTÃO VOLTAR DA INTERFACE (No cabeçalho ou tela vazia)
-  // Ele consome o escudo do histórico antes de sair para manter tudo limpo
   const handleHeaderBack = useCallback(() => {
     window.history.back(); 
     setTimeout(handleSafeClose, 10);
   }, [handleSafeClose]);
-
-  // =========================================================================
-  // MÁGICA: GERENCIADOR INTELIGENTE DE TELAS DEITADAS (Com Auto-Giro)
-  // =========================================================================
-  useEffect(() => {
-    const win = window as any;
-    
-    // 1. Tela abriu: Soma no contador
-    win.activeLandscapeScreens = (win.activeLandscapeScreens || 0) + 1;
-    document.body.classList.add('global-modal-open');
-    
-    // === MÁGICA NOVA: FORÇA A TELA PARA PAISAGEM IMEDIATAMENTE ===
-    const forceLandscape = async () => {
-      try {
-        // Tenta pelo Capacitor (App Nativo)
-        const { ScreenOrientation } = await import('@capacitor/screen-orientation');
-        await ScreenOrientation.lock({ orientation: 'landscape' });
-      } catch (err) {
-        // Tenta pelo Navegador (Web/PWA)
-        if (window.screen && window.screen.orientation) {
-           try { await (window.screen.orientation as any).lock('landscape'); } catch (e) {}
-         }
-      }
-    };
-    forceLandscape();
-    // ==============================================================
-
-    // 2. Se tinha uma ordem de girar a tela para retrato pendente, CANCELA!
-    if (win.portraitTimeout) {
-      clearTimeout(win.portraitTimeout);
-      win.portraitTimeout = null;
-    }
-    
-    return () => {
-      // 3. Tela fechou: Subtrai do contador
-      win.activeLandscapeScreens = Math.max(0, (win.activeLandscapeScreens || 1) - 1);
-      
-      // SÓ volta para retrato se o contador zerar...
-      if (win.activeLandscapeScreens === 0) {
-        
-        // ...MAS espera 150ms para ter certeza de que nenhuma outra tela deitada vai abrir no lugar!
-        win.portraitTimeout = setTimeout(() => {
-          if (win.activeLandscapeScreens === 0) {
-            document.body.classList.remove('global-modal-open');
-            
-            const forcePortrait = async () => {
-              try {
-                const { ScreenOrientation } = await import('@capacitor/screen-orientation');
-                await ScreenOrientation.lock({ orientation: 'portrait-primary' });
-                setTimeout(() => ScreenOrientation.unlock(), 1000);
-              } catch (err) {
-                if (window.screen && window.screen.orientation) {
-           try { await (window.screen.orientation as any).lock('portrait-primary'); } catch (e) {}
-         }
-              }
-            };
-            forcePortrait();
-          }
-        }, 150); // O "fôlego" cirúrgico para a transição
-      }
-    };
-  }, []);
 
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [notes, setNotes] = useState<any[]>([]);
@@ -1222,23 +1131,66 @@ export default function NotesViewer({ config, onExit, onEdit }: any) {
   }, []);
 
   // =========================================================================
+  // MÁGICA: GERENCIADOR INTELIGENTE DE TELAS DEITADAS (Com Auto-Giro)
+  // MOVIDO PARA O WRAPPER PARA FUNCIONAR TAMBÉM NAS TELAS VAZIAS!
+  // =========================================================================
+  useEffect(() => {
+    const win = window as any;
+    win.activeLandscapeScreens = (win.activeLandscapeScreens || 0) + 1;
+    document.body.classList.add('global-modal-open');
+    
+    const forceLandscape = async () => {
+      try {
+        const { ScreenOrientation } = await import('@capacitor/screen-orientation');
+        await ScreenOrientation.lock({ orientation: 'landscape' });
+      } catch (err) {
+        if (window.screen && window.screen.orientation) {
+           try { await (window.screen.orientation as any).lock('landscape'); } catch (e) {}
+         }
+      }
+    };
+    forceLandscape();
+
+    if (win.portraitTimeout) {
+      clearTimeout(win.portraitTimeout);
+      win.portraitTimeout = null;
+    }
+    
+    return () => {
+      win.activeLandscapeScreens = Math.max(0, (win.activeLandscapeScreens || 1) - 1);
+      if (win.activeLandscapeScreens === 0) {
+        win.portraitTimeout = setTimeout(() => {
+          if (win.activeLandscapeScreens === 0) {
+            document.body.classList.remove('global-modal-open');
+            const forcePortrait = async () => {
+              try {
+                const { ScreenOrientation } = await import('@capacitor/screen-orientation');
+                await ScreenOrientation.lock({ orientation: 'portrait-primary' });
+                setTimeout(() => ScreenOrientation.unlock(), 1000);
+              } catch (err) {
+                if (window.screen && window.screen.orientation) {
+           try { await (window.screen.orientation as any).lock('portrait-primary'); } catch (e) {}
+         }
+              }
+            };
+            forcePortrait();
+          }
+        }, 150); 
+      }
+    };
+  }, []);
+
+  // =========================================================================
   // MÁGICA: INTERCEPTA O VOLTAR DO ANDROID E SIMULA O CLIQUE NO "X"
   // =========================================================================
   useEffect(() => {
-    
-    // Armadilha invisível. Sem mudar URL, sem hash, sem estressar o Roteador.
     window.history.pushState(null, '', window.location.href);
 
     const handlePopState = () => {
-      // Pergunta ao Canvas se ele quer usar esse "Voltar" para fechar um menu (X)
       const handled = canvasRef.current.handleBack && canvasRef.current.handleBack();
-      
       if (handled) {
-        // O Canvas fechou um modal ou limpou seleção.
-        // Como o navegador consumiu a armadilha, armamos ela de novo!
         window.history.pushState(null, '', window.location.href);
       } else {
-        // Nada mais para fechar. Pode sair do visualizador livremente.
         handleSafeClose();
       }
     };
@@ -1250,17 +1202,12 @@ export default function NotesViewer({ config, onExit, onEdit }: any) {
       try {
         const { App } = await import('@capacitor/app');
         nativeListener = await App.addListener('backButton', () => {
-           // No Capacitor (Android Nativo), o botão físico bloqueia o popstate.
            const handled = canvasRef.current.handleBack && canvasRef.current.handleBack();
-           
            if (!handled) {
-             // Se o Canvas NÃO fechou um menu, nós desarmamos o evento popstate,
-             // recuamos a armadilha de histórico silenciosamente e saímos.
              window.removeEventListener('popstate', handlePopState);
              window.history.back(); 
              setTimeout(handleSafeClose, 10);
            }
-           // Se handled === true, ele simplesmente apertou o "X" internamente e nada muda!
         });
       } catch (err) { }
     };
@@ -1341,18 +1288,24 @@ export default function NotesViewer({ config, onExit, onEdit }: any) {
   }, [config]);
 
   if (isLoading) return (
-    <div className={`h-screen w-screen flex flex-col items-center justify-center font-bold gap-4 transition-colors ${theme === 'light' ? 'bg-fundo text-emerald-600' : 'bg-[#0f171e] text-emerald-500'}`}>
-      <Loader2 className="animate-spin" size={40} /> 
-      <span>Carregando Caderno de Notas...</span>
-    </div>
+    <>
+      <OrientationLock />
+      <div className={`h-screen w-screen flex flex-col items-center justify-center font-bold gap-4 transition-colors ${theme === 'light' ? 'bg-fundo text-emerald-600' : 'bg-[#0f171e] text-emerald-500'}`}>
+        <Loader2 className="animate-spin" size={40} /> 
+        <span>Carregando Caderno de Notas...</span>
+      </div>
+    </>
   );
 
   if (notes.length === 0) return (
-    <div className={`h-screen w-screen flex flex-col items-center justify-center font-bold gap-4 transition-colors ${theme === 'light' ? 'bg-fundo text-opaco' : 'bg-[#0f171e] text-[#8197a4]'}`}>
-      <Inbox size={48} className="opacity-50" />
-      <p>Nenhuma nota encontrada nesta seleção.</p>
-      <button onClick={handleHeaderBack} className={`px-6 py-2 rounded-xl transition-colors cursor-pointer text-white ${theme === 'light' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-md' : 'bg-emerald-500 hover:bg-emerald-400'}`}>Voltar</button>
-    </div>
+    <>
+      <OrientationLock />
+      <div className={`h-screen w-screen flex flex-col items-center justify-center font-bold gap-4 transition-colors ${theme === 'light' ? 'bg-fundo text-opaco' : 'bg-[#0f171e] text-[#8197a4]'}`}>
+        <Inbox size={48} className="opacity-50" />
+        <p>Nenhuma nota encontrada nesta seleção.</p>
+        <button onClick={handleHeaderBack} className={`px-6 py-2 rounded-xl transition-colors cursor-pointer text-white ${theme === 'light' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-md' : 'bg-emerald-500 hover:bg-emerald-400'}`}>Voltar</button>
+      </div>
+    </>
   );
 
   const slideProps = {
@@ -1365,15 +1318,18 @@ export default function NotesViewer({ config, onExit, onEdit }: any) {
   };
 
   return (
-    <ReactFlowProvider>
-      <ViewerCanvasContent 
-        currentNote={notes[currentIndex]} 
-        onExit={handleHeaderBack} /* Usa o limpador de escudo ao clicar na Seta do Cabeçalho */
-        onEdit={onEdit} 
-        slideProps={slideProps} 
-        toggleAttention={toggleAttention}
-        canvasRef={canvasRef} 
-      />
-    </ReactFlowProvider>
+    <>
+      <OrientationLock />
+      <ReactFlowProvider>
+        <ViewerCanvasContent 
+          currentNote={notes[currentIndex]} 
+          onExit={handleHeaderBack} 
+          onEdit={onEdit} 
+          slideProps={slideProps} 
+          toggleAttention={toggleAttention}
+          canvasRef={canvasRef} 
+        />
+      </ReactFlowProvider>
+    </>
   );
 }

@@ -482,7 +482,7 @@ const nodeTypes = { richTextNode: RichTextNode };
 // ============================================================================
 // MOTOR PRINCIPAL DO CANVAS
 // ============================================================================
-const NoteCanvasContent = ({ fileId, onExit }: any) => {
+const NoteCanvasContent = ({ fileId, onExit, initialViewport, config }: any) => {
   const [isLocked, setIsLocked] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   useEffect(() => {
@@ -738,7 +738,13 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
           }]);
         }
         
-        setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 150);
+        // MÁGICA: Se o Viewer mandou uma câmera, repomos ela. Se for abertura direta, centralizamos na tela (FitView)
+        const viewportToRestore = initialViewport || config?.initialViewport;
+        if (viewportToRestore) {
+          setTimeout(() => setViewport(viewportToRestore, { duration: 0 }), 150);
+        } else {
+          setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 300);
+        }
         
       } catch (err) { console.error("Erro ao carregar nota de estudo offline:", err); } 
       finally { setIsLoading(false); }
