@@ -595,7 +595,7 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
   const handleDeleteTask = async (taskId: string) => {
     if (!window.confirm("Remover esta tarefa?")) return;
     setGridTasks(prev => prev.filter(t => t.id !== taskId));
-    await database.write(async () => { const t = await database.get('planner_tasks').find(taskId); await t.destroyPermanently(); });
+    await database.write(async () => { const t = await database.get('planner_tasks').find(taskId); await t.markAsDeleted(); });
   };
 
   const handleDuplicateTask = async (task: any) => {

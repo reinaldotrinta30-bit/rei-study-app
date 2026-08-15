@@ -123,15 +123,38 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     async function loadContent() {
       setIsLoading(true);
       
-      // MÁGICA: O Tradutor Universal Blindado
+      // MÁGICA: O Tradutor Universal Blindado (Com Conversor de Markdown Automático)
+      const applyMarkdown = (text: string) => {
+        if (!text || typeof text !== 'string') return text;
+        let p = text
+          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') // Transforma **negrito**
+          .replace(/\*(.*?)\*/g, '<em>$1</em>')             // Transforma *itálico*
+          .replace(/==(.*?)==/g, '<mark class="bg-yellow-200/50 text-inherit px-1 rounded">$1</mark>') // Highlight
+          .replace(/__(.*?)__/g, '<u>$1</u>');              // Sublinhado
+          
+        // Converte quebras de linha nativas para <br/>, mas só se a IA não tiver mandado HTML estruturado em <p>
+        if (!p.includes('<p>')) p = p.replace(/\n/g, '<br/>');
+        return p;
+      };
+
       const parseContent = (c: any) => {
-        if (!c) return { prompt: '', options: [], correct_answer: [] };
         let parsed = c;
-        try {
-          if (typeof parsed === 'string') parsed = JSON.parse(parsed);
-          if (typeof parsed === 'string') parsed = JSON.parse(parsed); // Proteção contra JSON duplamente stringificado
-        } catch(e) {}
-        return parsed || { prompt: '', options: [], correct_answer: [] };
+        if (typeof parsed === 'string') {
+          try { parsed = JSON.parse(parsed); } catch(e) {}
+          try { if (typeof parsed === 'string') parsed = JSON.parse(parsed); } catch(e) {}
+        }
+        
+        // Aplica o conversor de Markdown no exato milissegundo em que os dados são abertos no Player!
+        if (parsed && typeof parsed === 'object') {
+           if (parsed.front) parsed.front = applyMarkdown(parsed.front);
+           if (parsed.back) parsed.back = applyMarkdown(parsed.back);
+           if (parsed.prompt) parsed.prompt = applyMarkdown(parsed.prompt);
+           if (parsed.explanation) parsed.explanation = applyMarkdown(parsed.explanation);
+           if (parsed.options && Array.isArray(parsed.options)) {
+              parsed.options = parsed.options.map((opt: any) => ({ ...opt, text: applyMarkdown(opt.text) }));
+           }
+        }
+        return parsed || {};
       };
 
       try {

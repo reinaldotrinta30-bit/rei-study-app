@@ -492,7 +492,7 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
             Q.where('notebook_id', notebookId), 
             Q.where('item_id', currentNote.id)
           ).fetch();
-          for (const link of links) await link.destroyPermanently();
+          for (const link of links) await link.markAsDeleted();
         } else {
           await database.get('notebook_items').create((n: any) => {
             n.notebookId = notebookId;

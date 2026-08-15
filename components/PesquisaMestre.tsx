@@ -545,7 +545,7 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
         const table = containerType === 'notebook' ? 'notebooks' : containerType === 'track' ? 'tracks' : containerType === 'discipline' ? 'disciplines' : 'topics';
         const record = await database.get(table).find(id);
         if (actionType === 'delete') {
-          await record.destroyPermanently();
+          await record.markAsDeleted();
         } else if (actionType === 'rename' && newName) {
           await record.update((r: any) => { r.name = newName; });
         }
@@ -1060,6 +1060,11 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       const secretPrompt = `Atue como um examinador e especialista em concursos públicos. Analise a seguinte solicitação do usuário: "${temaRaw}".
       ${comportamentIA}
       Você deve formatar exatamente ${quantidadeFinal} flashcards curtos, diretos e de alto nível sobre o assunto principal contido na solicitação.
+      🚨 REGRA DE FORMATAÇÃO E DIDÁTICA: É OBRIGATÓRIO usar tags HTML nativas para melhorar a leitura visual:
+      - Use <strong> para palavras-chave e prazos importantes.
+      - Use <mark> para iluminar pegadinhas e exceções vitais.
+      - Use <ul> e <li> para listar itens ou características quando necessário.
+      A estética do texto deve guiar o olhar do aluno.
       Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
       \`\`\`json
       {
@@ -1209,6 +1214,11 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       const secretPrompt = `Atue como um examinador sênior de bancas de concurso público (como FGV, Cebraspe, FCC). Analise a solicitação: "${temaRaw}".
       ${comportamentIA}
       Você deve formatar exatamente ${quantidadeFinal} questões de múltipla escolha (com 5 alternativas: A, B, C, D, E) sobre o assunto.
+      🚨 REGRA DE FORMATAÇÃO E DIDÁTICA: É OBRIGATÓRIO usar tags HTML nativas para melhorar a leitura:
+      - No enunciado, use <strong> para as palavras "INCORRETO", "EXCETO", prazos e para focar o núcleo da pergunta.
+      - Na justificativa, use <mark> para iluminar onde está o erro/acerto de forma bem didática.
+      - Use <ul> e <li> na justificativa se precisar explicar o porquê das outras alternativas estarem erradas.
+      O conteúdo visual deve ser de alto rendimento.
       Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
       \`\`\`json
       {
@@ -1370,6 +1380,9 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       const secretPrompt = `Atue como um examinador sênior do Cebraspe (Cespe). Analise a solicitação: "${temaRaw}".
       ${comportamentIA}
       Você deve formatar exatamente ${quantidadeFinal} assertivas inéditas do tipo CERTO ou ERRADO sobre o assunto, explorando pegadinhas de prazos, exceções e letra de lei.
+      🚨 REGRA DE FORMATAÇÃO E DIDÁTICA: É OBRIGATÓRIO usar tags HTML nativas para melhorar a leitura visual:
+      - Na assertiva, use <strong> nos núcleos de verbo e em palavras absolutas ("SEMPRE", "NUNCA", "APENAS").
+      - Na justificativa, use <mark> para iluminar a palavra exata que tornou o item errado ou a fundamentação que o torna certo.
       Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
       \`\`\`json
       {
@@ -1713,10 +1726,10 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     try {
       await database.write(async () => {
         const record = await database.get('questions').find(itemId);
-        await record.destroyPermanently();
+        await record.markAsDeleted();
         // Limpa as ligações de caderno se existirem
         const nbItems = await database.get('notebook_items').query(Q.where('item_id', itemId)).fetch();
-        for (const nb of nbItems) await nb.destroyPermanently();
+        for (const nb of nbItems) await nb.markAsDeleted();
       });
       setMessages(prev => [...prev, { id: `${Date.now()}-${itemId}-success`, role: 'nob', text: `✅ Arquivo **excluído** permanentemente da base de dados.` }]);
     } catch (e: any) {
@@ -1732,7 +1745,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         let qQuery: any[] = [];
         if (ctx.type === 'notebook') {
           const nItems = await database.get('notebook_items').query(Q.where('notebook_id', ctx.id)).fetch();
-          for (const nb of nItems) await nb.destroyPermanently(); 
+          for (const nb of nItems) await nb.markAsDeleted(); 
         } else if (ctx.type === 'topic') {
           qQuery = [Q.where('topic_id', ctx.id)];
         } else if (ctx.type === 'discipline') {
@@ -1741,7 +1754,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         
         if (qQuery.length > 0) {
            const items = await database.get('questions').query(...qQuery).fetch();
-           for (const item of items) await item.destroyPermanently();
+           for (const item of items) await item.markAsDeleted();
         }
       });
       setMessages(prev => [...prev, { id: `${Date.now()}-${Math.random().toString(36).substr(2, 5)}-success`, role: 'nob', text: `🧹 A pasta **${ctx.name}** foi completamente esvaziada.` }]);

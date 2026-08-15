@@ -747,7 +747,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     try {
       await database.write(async () => {
          const track = await database.get('tracks').find(id);
-         await track.destroyPermanently();
+         await track.markAsDeleted();
       });
       setTracks(prev => prev.filter(t => t.id !== id));
       if (activeTrack === id) { onSelectTrack(null); sessionStorage.removeItem('reino_activeTrack'); }
@@ -802,7 +802,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
         if (linkId) {
           await database.write(async () => {
              const link = await database.get('notebook_items').find(linkId);
-             await link.destroyPermanently();
+             await link.markAsDeleted();
           });
           setCurrentFiles(prev => prev.filter(item => item.id !== id));
         }
@@ -815,7 +815,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       await database.write(async () => {
         let table = type === 'discipline' ? 'disciplines' : type === 'topic' ? 'topics' : type === 'notebook' ? 'notebooks' : 'questions';
         const record = await database.get(table).find(id);
-        await record.destroyPermanently();
+        await record.markAsDeleted();
       });
       if (type === 'discipline' || type === 'topic' || type === 'notebook') setCurrentFolders(prev => prev.filter(item => item.id !== id));
       else setCurrentFiles(prev => prev.filter(item => item.id !== id));
@@ -836,19 +836,19 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
             const linkIds = currentFiles.filter(f => selectedIds.includes(f.id)).map(f => f._notebookLinkId).filter(Boolean);
             for (const lid of linkIds) {
                const l = await database.get('notebook_items').find(lid);
-               await l.destroyPermanently();
+               await l.markAsDeleted();
             }
          } else if (filesToDel.length > 0) {
             for (const fid of filesToDel) {
                const q = await database.get('questions').find(fid);
-               await q.destroyPermanently();
+               await q.markAsDeleted();
             }
          }
          
          for (const f of foldersToDel) {
             let table = f.type === 'discipline' ? 'disciplines' : f.type === 'topic' ? 'topics' : 'notebooks';
             const record = await database.get(table).find(f.id);
-            await record.destroyPermanently();
+            await record.markAsDeleted();
          }
       });
 
@@ -857,6 +857,64 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       setIsSelectionMode(false); setSelectedIds([]);
     } catch (err: any) { alert(`Falha local: ${err.message}`); } 
     finally { setIsProcessingAction(false); }
+  };
+
+  // === CIRURGIA: MOTOR DE ABERTURA DA SELEÇÃO GLOBAL ===
+  const handlePlaySelected = () => {
+    if (selectedIds.length === 0) return;
+
+    // Busca os arquivos selecionados mesclando a visualização atual com os resultados da pesquisa
+    // Ignorando pastas (que não possuem _itemType válido para leitura direta)
+    const selectedFileObjects = [...currentFiles, ...searchResults].filter(f => selectedIds.includes(f.id) && f._itemType);
+    
+    // Remove duplicatas caso existam
+    const uniqueFiles = Array.from(new Map(selectedFileObjects.map(f => [f.id, f])).values());
+
+    if (uniqueFiles.length === 0) {
+      return alert("Nenhum arquivo válido selecionado para abrir. Certifique-se de selecionar arquivos, não apenas pastas.");
+    }
+
+    const types = new Set(uniqueFiles.map(f => f._itemType));
+    
+    const hasMindmap = types.has('mindmap');
+    const hasNote = types.has('note');
+    const hasQuestion = types.has('question');
+    const hasFlashcard = types.has('flashcard');
+
+    // MÁGICA: Validações rigorosas de cruzamento conforme as regras de negócio
+    if (hasMindmap && (hasNote || hasQuestion || hasFlashcard)) {
+      return alert("Seleção Proibida: Mapas Mentais só podem ser abertos em conjunto com outros Mapas Mentais na mesma seleção.");
+    }
+
+    if (hasNote && (hasMindmap || hasQuestion || hasFlashcard)) {
+      return alert("Seleção Proibida: Notas de Estudo só podem ser abertas em conjunto com outras Notas de Estudo na mesma seleção.");
+    }
+
+    const idsStr = uniqueFiles.map(f => f.id).join(',');
+
+    // Roteamento Dinâmico Inteligente
+    if (hasMindmap) {
+      onQuickStart('mindmap_viewer', 'custom_list', idsStr);
+    } else if (hasNote) {
+      onQuickStart('notes_viewer', 'custom_list', idsStr);
+    } else {
+      // É uma seleção de Questões, Flashcards ou Misto dos dois!
+      // Usamos a engenharia do NOB para abrir o MixPlayer no modo Avulso (sob demanda)
+      const mixPayload = JSON.stringify({
+        currentIndex: 0,
+        queue: [{
+          isAvulso: true,
+          itemIds: idsStr,
+          discName: 'Treino da Seleção'
+        }]
+      });
+      // O Roteador mapeia 'simulado_misto' + 'smart_mix' direto para o MixPlayer
+      onQuickStart('simulado_misto', 'smart_mix', mixPayload);
+    }
+    
+    // Limpa a seleção e fecha a barra inferior
+    setIsSelectionMode(false);
+    setSelectedIds([]);
   };
 
   const handleRenameFolder = (e: React.MouseEvent, id: string, type: string, currentName: string) => {
@@ -2293,6 +2351,12 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
           <span className={`font-black text-sm md:text-lg whitespace-nowrap px-1 ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}>{selectedIds.length} <span className="font-medium text-[10px] md:text-sm text-opaco">itens</span></span>
           <div className="w-px h-5 md:h-6 bg-borda shrink-0 mx-1 md:mx-0" />
           <button onClick={handleSelectAll} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Selecionar Tudo"><List size={16}/> <span className="hidden md:inline">Selecionar Tudo</span></button>
+          
+          {/* O NOVO BOTÃO TÁTICO DE ABRIR A SELEÇÃO */}
+          <div className="w-px h-5 md:h-6 bg-borda shrink-0 mx-1 md:mx-0" />
+          <button onClick={handlePlaySelected} className={`flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 font-bold text-xs md:text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0 ${theme === 'light' ? 'text-sky-600 hover:text-sky-700' : 'text-[#00a8e1] hover:text-sky-400'}`} title="Abrir Seleção"><Play size={16} className="fill-current"/> <span className="hidden md:inline">Abrir Seleção</span></button>
+          <div className="w-px h-5 md:h-6 bg-borda shrink-0 mx-1 md:mx-0" />
+          
           <button onClick={(e) => openMoveCopyModal(e, "move")} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Mover"><ArrowRightLeft size={16}/> <span className="hidden md:inline">Mover</span></button>
           <button onClick={(e) => openMoveCopyModal(e, "copy")} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Copiar"><Copy size={16}/> <span className="hidden md:inline">Copiar</span></button>
           <button onClick={handleBulkDelete} disabled={isProcessingAction} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-red-500 hover:text-red-600 font-bold text-xs md:text-sm cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap shrink-0" title="Excluir">

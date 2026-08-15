@@ -117,14 +117,38 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     async function loadPhaseContent() {
       setIsLoading(true);
       
+      // MÁGICA: O Tradutor Universal Blindado (Com Conversor de Markdown Automático)
+      const applyMarkdown = (text: string) => {
+        if (!text || typeof text !== 'string') return text;
+        let p = text
+          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') // Transforma **negrito**
+          .replace(/\*(.*?)\*/g, '<em>$1</em>')             // Transforma *itálico*
+          .replace(/==(.*?)==/g, '<mark class="bg-yellow-200/50 text-inherit px-1 rounded">$1</mark>') // Highlight
+          .replace(/__(.*?)__/g, '<u>$1</u>');              // Sublinhado
+          
+        // Converte quebras de linha nativas para <br/>, mas só se a IA não tiver mandado HTML estruturado em <p>
+        if (!p.includes('<p>')) p = p.replace(/\n/g, '<br/>');
+        return p;
+      };
+
       const parseContent = (c: any) => {
-        if (!c) return null;
         let parsed = c;
-        try {
-          if (typeof parsed === 'string') parsed = JSON.parse(parsed);
-          if (typeof parsed === 'string') parsed = JSON.parse(parsed);
-        } catch(e) {}
-        return parsed;
+        if (typeof parsed === 'string') {
+          try { parsed = JSON.parse(parsed); } catch(e) {}
+          try { if (typeof parsed === 'string') parsed = JSON.parse(parsed); } catch(e) {}
+        }
+        
+        // Aplica o conversor de Markdown no exato milissegundo em que os dados são abertos no Player!
+        if (parsed && typeof parsed === 'object') {
+           if (parsed.front) parsed.front = applyMarkdown(parsed.front);
+           if (parsed.back) parsed.back = applyMarkdown(parsed.back);
+           if (parsed.prompt) parsed.prompt = applyMarkdown(parsed.prompt);
+           if (parsed.explanation) parsed.explanation = applyMarkdown(parsed.explanation);
+           if (parsed.options && Array.isArray(parsed.options)) {
+              parsed.options = parsed.options.map((opt: any) => ({ ...opt, text: applyMarkdown(opt.text) }));
+           }
+        }
+        return parsed || {};
       };
 
       try {
@@ -447,9 +471,18 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
      setIsFinished(true);
      if (smartMixPayload) {
          const currentMission = smartMixPayload.queue[smartMixPayload.currentIndex];
-         if (currentMission && currentMission.taskIds.length > 0) {
-             try { await supabase.from('planner_tasks').update({ is_completed: true }).in('id', currentMission.taskIds); } 
-             catch (err) {}
+         // MÁGICA: Adicionada a blindagem "currentMission.taskIds &&" para evitar crash em treinos avulsos
+         if (currentMission && currentMission.taskIds && currentMission.taskIds.length > 0) {
+             try { 
+               await database.write(async () => {
+                 const tasksToComplete = await database.get('planner_tasks').query(
+                   Q.where('id', Q.oneOf(currentMission.taskIds))
+                 ).fetch();
+                 for (const task of tasksToComplete) {
+                   await task.update((t: any) => { t.isCompleted = true; });
+                 }
+               });
+             } catch (err) {}
          }
      }
   };
@@ -467,25 +500,35 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     if (!currentItem) return;
     setIsNotebookModalOpen(true);
     try {
-      const [{ data: nData }, { data: linksData }] = await Promise.all([
-        supabase.from('notebooks').select('*').is('parent_id', null).order('name'),
-        supabase.from('notebook_items').select('notebook_id').eq('item_id', currentItem.id)
-      ]);
-      setAvailableNotebooks(nData || []); setActiveItemNotebooks((linksData || []).map(l => l.notebook_id));
-    } catch (err) {}
+      const nData = await database.get('notebooks').query(Q.where('parent_id', null), Q.sortBy('name', Q.asc)).fetch();
+      const linksData = await database.get('notebook_items').query(Q.where('item_id', currentItem.id)).fetch();
+      
+      setAvailableNotebooks(nData.map((n: any) => ({ id: n.id, name: n.name })));
+      setActiveItemNotebooks(linksData.map((l: any) => l.notebookId));
+    } catch (err) { console.error(err); }
   };
 
   const toggleNotebookLink = async (notebookId: string) => {
     setIsLinkingNotebook(true);
     try {
-      if (activeItemNotebooks.includes(notebookId)) {
-        await supabase.from('notebook_items').delete().match({ notebook_id: notebookId, item_id: currentItem.id });
-        setActiveItemNotebooks(prev => prev.filter(id => id !== notebookId));
-      } else {
-        await supabase.from('notebook_items').insert({ notebook_id: notebookId, item_id: currentItem.id });
-        setActiveItemNotebooks(prev => [...prev, notebookId]);
-      }
-    } catch (err) {}
+      const isLinked = activeItemNotebooks.includes(notebookId);
+      await database.write(async () => {
+        if (isLinked) {
+          const links = await database.get('notebook_items').query(
+            Q.where('notebook_id', notebookId), 
+            Q.where('item_id', currentItem.id)
+          ).fetch();
+          // MÁGICA: Usando o comando seguro de deleção que você acabou de aprender!
+          for (const link of links) await link.markAsDeleted();
+        } else {
+          await database.get('notebook_items').create((n: any) => {
+            n.notebookId = notebookId;
+            n.itemId = currentItem.id;
+          });
+        }
+      });
+      setActiveItemNotebooks(prev => isLinked ? prev.filter(id => id !== notebookId) : [...prev, notebookId]);
+    } catch (err) { console.error(err); }
     setIsLinkingNotebook(false);
   };
 

@@ -24,6 +24,10 @@ export default function FilterPanel({ isOpen, onClose, module, activeTrack, onSt
   const [tree, setTree] = useState<any[]>([]);
   const [poolMap, setPoolMap] = useState<Record<string, string[]>>({});
   
+  // === NOVOS ESTADOS PARA CADERNOS ===
+  const [sourceTab, setSourceTab] = useState<'track' | 'notebooks'>('track');
+  const [notebookTree, setNotebookTree] = useState<any[]>([]);
+  
   // Estados de Interface e Seleção
   const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({});
   const [checkedNodes, setCheckedNodes] = useState<Record<string, boolean>>({});
@@ -87,11 +91,13 @@ export default function FilterPanel({ isOpen, onClose, module, activeTrack, onSt
         else if (module === 'mindmap') qConditions.push(Q.where('type', 'mindmap'));
         else if (module === 'notes') qConditions.push(Q.where('type', 'note'));
 
-        const [itemsData, tracksData, discData, topData] = await Promise.all([
+        const [itemsData, tracksData, discData, topData, notebooksData, notebookItemsData] = await Promise.all([
           database.get('questions').query(...qConditions).fetch(),
           database.get('tracks').query(Q.sortBy('name', Q.asc)).fetch(),
           database.get('disciplines').query(Q.sortBy('name', Q.asc)).fetch(),
-          database.get('topics').query(Q.sortBy('name', Q.asc)).fetch()
+          database.get('topics').query(Q.sortBy('name', Q.asc)).fetch(),
+          database.get('notebooks').query(Q.sortBy('name', Q.asc)).fetch(),
+          database.get('notebook_items').query().fetch()
         ]);
 
         // Molda os dados locais para o mesmo formato que a Árvore já conhece
@@ -160,7 +166,51 @@ export default function FilterPanel({ isOpen, onClose, module, activeTrack, onSt
 
         const finalTree = Array.from(tMap.values()).filter(t => t.totalItems > 0);
 
+        // === 6. MONTADOR DA ÁRVORE DOS CADERNOS ===
+        const validItemIds = new Set(itemsData.map((q: any) => q.id));
+        const nbItemsRes = notebookItemsData.filter((ni: any) => validItemIds.has(ni.itemId));
+
+        const nbMap = new Map();
+        const subNbMap = new Map();
+
+        // MÁGICA: Converte os modelos do WatermelonDB para objetos normais ANTES de usar o Spread Operator {...n}
+        const parsedNotebooks = notebooksData.map((n: any) => ({ id: n.id, name: n.name, parentId: n.parentId }));
+
+        parsedNotebooks.forEach((n: any) => {
+          if (n.parentId) subNbMap.set(n.id, { ...n, type: 'subnotebook', items: [], children: [], totalItems: 0 });
+          else nbMap.set(n.id, { ...n, type: 'notebook', items: [], children: [], totalItems: 0 });
+        });
+
+        nbItemsRes.forEach((ni: any) => {
+          if (subNbMap.has(ni.notebookId)) subNbMap.get(ni.notebookId).items.push(ni.itemId);
+          else if (nbMap.has(ni.notebookId)) nbMap.get(ni.notebookId).items.push(ni.itemId);
+        });
+
+        subNbMap.forEach(sub => {
+          if (sub.items.length > 0) {
+            sub.totalItems = sub.items.length;
+            tempPoolMap[sub.id] = [...sub.items];
+            const parent = nbMap.get(sub.parentId);
+            if (parent) parent.children.push(sub);
+          }
+        });
+
+        nbMap.forEach(nb => {
+          if (nb.items.length > 0) {
+            const vId = `v_${nb.id}`;
+            nb.children.unshift({ id: vId, name: 'Na Raiz do Caderno', type: 'subnotebook', items: nb.items, children: [], totalItems: nb.items.length });
+            tempPoolMap[vId] = [...nb.items];
+          }
+          let allNbItems: string[] = [];
+          nb.children.forEach((c: any) => { allNbItems = allNbItems.concat(tempPoolMap[c.id]); });
+          nb.totalItems = allNbItems.length;
+          if (nb.totalItems > 0) tempPoolMap[nb.id] = allNbItems;
+        });
+
+        const finalNotebookTree = Array.from(nbMap.values()).filter(nb => nb.totalItems > 0);
+
         setTree(finalTree);
+        setNotebookTree(finalNotebookTree);
         setPoolMap(tempPoolMap);
         setCheckedNodes({});
         setExpandedNodes({});
@@ -199,6 +249,22 @@ export default function FilterPanel({ isOpen, onClose, module, activeTrack, onSt
       return null;
     }).filter(Boolean);
   }, [tree, searchQuery]);
+
+  const filteredNotebookTree = useMemo(() => {
+    if (!searchQuery.trim()) return notebookTree;
+    const lowerQuery = searchQuery.toLowerCase();
+
+    return notebookTree.map(nb => {
+      const filteredSubs = nb.children.filter((sub: any) =>
+        sub.name.toLowerCase().includes(lowerQuery)
+      );
+      const nbMatches = nb.name.toLowerCase().includes(lowerQuery);
+
+      if (nbMatches) return nb;
+      if (filteredSubs.length > 0) return { ...nb, children: filteredSubs };
+      return null;
+    }).filter(Boolean);
+  }, [notebookTree, searchQuery]);
 
   if (!isOpen) return null;
 
@@ -374,99 +440,170 @@ export default function FilterPanel({ isOpen, onClose, module, activeTrack, onSt
                   </div>
                 )}
 
-                {/* ÁRVORE DE NAVEGAÇÃO DE PASTAS */}
+                {/* ÁRVORE DE NAVEGAÇÃO DE PASTAS E CADERNOS */}
                 <div>
-                   <h3 className="text-sm font-bold text-texto mb-4 flex items-center gap-2 transition-colors"><FolderTree size={16} className={brandText}/> Navegue e Marque as Pastas</h3>
+                   <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-sm font-bold text-texto flex items-center gap-2 transition-colors"><FolderTree size={16} className={brandText}/> Diretórios Fontes</h3>
+                      
+                      {/* TOGGLE TABS (Trilhas vs Cadernos) */}
+                      <div className={`flex p-1 rounded-lg border shadow-sm transition-colors ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                         <button onClick={() => { setSourceTab('track'); setSearchQuery(''); }} className={`px-3 py-1.5 rounded-md text-[10px] md:text-xs font-bold transition-all cursor-pointer ${sourceTab === 'track' ? brandLightBg + ' shadow-sm' : 'text-opaco hover:text-texto'}`}>Sua Trilha</button>
+                         <button onClick={() => { setSourceTab('notebooks'); setSearchQuery(''); }} className={`px-3 py-1.5 rounded-md text-[10px] md:text-xs font-bold transition-all cursor-pointer ${sourceTab === 'notebooks' ? brandLightBg + ' shadow-sm' : 'text-opaco hover:text-texto'}`}>Cadernos</button>
+                      </div>
+                   </div>
                    
                    {/* BARRA DE PESQUISA */}
                    <div className="relative mb-4">
                      <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-opaco transition-colors" />
                      <input
                        type="text"
-                       placeholder="Pesquisar pasta ou assunto..."
+                       placeholder={sourceTab === 'track' ? "Pesquisar disciplina ou assunto..." : "Pesquisar caderno ou subpasta..."}
                        value={searchQuery}
                        onChange={e => setSearchQuery(e.target.value)}
                        className={`w-full border rounded-lg py-2.5 pl-9 pr-3 text-texto text-sm focus:outline-none transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-fundo border-borda'} ${brandBorderFocus}`}
                      />
                    </div>
 
-                   {filteredTree.length === 0 && (
-                     <div className="text-center text-opaco py-6 text-sm transition-colors">Nenhuma pasta encontrada com esse nome.</div>
+                   {sourceTab === 'track' ? (
+                     filteredTree.length === 0 && (
+                       <div className="text-center text-opaco py-6 text-sm transition-colors">Nenhuma pasta encontrada com esse nome.</div>
+                     )
+                   ) : (
+                     filteredNotebookTree.length === 0 && (
+                       <div className="text-center text-opaco py-6 text-sm transition-colors">Nenhum caderno encontrado com esse nome.</div>
+                     )
                    )}
 
                    <div className="flex flex-col gap-3">
-                     {filteredTree.map(track => {
-                        const isTrackExpanded = expandedNodes[track.id] || isSearching;
+                     {sourceTab === 'track' ? (
+                       /* --- RENDERIZAÇÃO DA TRILHA --- */
+                       filteredTree.map(track => {
+                          const isTrackExpanded = expandedNodes[track.id] || isSearching;
 
-                        return (
-                          <div key={track.id} className="flex flex-col gap-2">
-                             
-                             {/* TRILHA */}
-                             <button onClick={() => toggleExpand(track.id)} className={`flex items-center gap-2 font-black text-sm uppercase tracking-wider transition-colors cursor-pointer text-texto ${isLight ? 'hover:text-sky-600' : 'hover:text-[#00a8e1]'}`}>
-                                <ChevronRight size={16} className={`transition-transform ${isTrackExpanded ? brandText : 'text-opaco'}`} />
-                                {track.name} <span className="text-opaco text-xs font-bold bg-hover px-2 py-0.5 rounded transition-colors">({track.totalItems})</span>
-                             </button>
-  
-                             {/* DISCIPLINAS */}
-                             {isTrackExpanded && (
-                                <div className="pl-6 flex flex-col gap-3 mt-1 mb-4 animate-in fade-in slide-in-from-top-2">
-                                   {track.children.map((disc: any) => {
-                                     const isDiscChecked = checkedNodes[disc.id];
-                                     const isDiscExpanded = expandedNodes[disc.id] || isSearching;
-  
-                                     return (
-                                       <div key={disc.id} className={`border rounded-xl overflow-hidden transition-all shadow-sm ${isLight ? 'bg-white' : 'bg-fundo'} ${isDiscChecked ? brandBorderLight : 'border-borda hover:border-borda-forte'}`}>
-                                          
-                                          <div className={`flex justify-between items-center p-3 pr-4 transition-colors ${isDiscChecked ? brandLightBg : 'hover:bg-hover'}`}>
-                                             <button onClick={() => toggleExpand(disc.id)} className="flex items-center gap-2 flex-1 text-sm font-bold text-texto text-left cursor-pointer transition-colors">
-                                                {disc.children.length > 0 && <ChevronRight size={14} className={`transition-transform ${isDiscExpanded ? 'rotate-90' : 'text-opaco'}`} />}
-                                                {disc.name} <span className={`text-xs ${brandText}`}>({disc.totalItems})</span>
-                                             </button>
-                                             <button onClick={() => toggleCheck(disc.id)} className={`w-5 h-5 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${isDiscChecked ? `${brandBg} ${brandBorder} text-white shadow-sm` : 'border-borda-forte bg-black/5 text-transparent'}`}>
-                                                <CheckSquare size={14} className="fill-current" />
-                                             </button>
-                                          </div>
-  
-                                          {/* Qtd Manual para a Disciplina */}
-                                          {isDiscChecked && distMode === 'manual' && (
-                                             <div className={`px-4 py-3 border-t flex items-center gap-3 transition-colors ${isLight ? 'bg-black/5 border-borda' : 'bg-black/10 border-borda'}`}>
-                                                <span className={`text-xs font-bold ${brandText}`}>Quantos usar desta pasta?</span>
-                                                <input type="number" placeholder={`Máx: ${disc.totalItems}`} value={manualQuantities[disc.id] || ''} onChange={e => setManualQuantities(prev => ({...prev, [disc.id]: e.target.value}))} className={`w-full border rounded-lg p-2 text-texto text-xs focus:outline-none transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'} ${brandBorderFocus}`} />
-                                             </div>
-                                          )}
-  
-                                          {/* TÓPICOS (Assuntos) */}
-                                          {isDiscExpanded && !isDiscChecked && (
-                                             <div className={`p-3 border-t flex flex-col gap-2 transition-colors ${isLight ? 'bg-fundo/50 border-borda' : 'bg-black/20 border-borda'}`}>
-                                                {disc.children.map((topic: any) => (
-                                                   <div key={topic.id} className="flex flex-col border-l-2 border-borda pl-3 py-1">
-                                                      <div className="flex justify-between items-center">
-                                                         <span className="text-sm text-texto transition-colors">{topic.name} <span className="text-opaco text-[10px] ml-1 transition-colors">({topic.totalItems} unid.)</span></span>
-                                                         <button onClick={() => toggleCheck(topic.id)} className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${checkedNodes[topic.id] ? `${brandBg} ${brandBorder} text-white` : 'border-borda-forte bg-transparent text-transparent'}`}>
-                                                            <CheckSquare size={12} className="fill-current" />
-                                                         </button>
-                                                      </div>
-                                                      
-                                                      {/* Qtd Manual para o Tópico específico */}
-                                                      {checkedNodes[topic.id] && distMode === 'manual' && (
-                                                         <div className="mt-2 flex items-center gap-2 animate-in fade-in slide-in-from-top-1">
-                                                            <span className="text-[10px] text-opaco uppercase font-bold transition-colors">Qtd:</span>
-                                                            <input type="number" placeholder={`Tudo (${topic.totalItems})`} value={manualQuantities[topic.id] || ''} onChange={e => setManualQuantities(prev => ({...prev, [topic.id]: e.target.value}))} className={`w-24 border rounded p-1 text-texto text-xs focus:outline-none transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'} ${brandBorderFocus}`} />
-                                                         </div>
-                                                      )}
-                                                   </div>
-                                                ))}
-                                             </div>
-                                          )}
-  
-                                       </div>
-                                     );
-                                   })}
-                                </div>
-                             )}
-                          </div>
-                        );
-                     })}
+                          return (
+                            <div key={track.id} className="flex flex-col gap-2">
+                               
+                               {/* TRILHA */}
+                               <button onClick={() => toggleExpand(track.id)} className={`flex items-center gap-2 font-black text-sm uppercase tracking-wider transition-colors cursor-pointer text-texto ${isLight ? 'hover:text-sky-600' : 'hover:text-[#00a8e1]'}`}>
+                                  <ChevronRight size={16} className={`transition-transform ${isTrackExpanded ? brandText : 'text-opaco'}`} />
+                                  {track.name} <span className="text-opaco text-xs font-bold bg-hover px-2 py-0.5 rounded transition-colors">({track.totalItems})</span>
+                               </button>
+    
+                               {/* DISCIPLINAS */}
+                               {isTrackExpanded && (
+                                  <div className="pl-6 flex flex-col gap-3 mt-1 mb-4 animate-in fade-in slide-in-from-top-2">
+                                     {track.children.map((disc: any) => {
+                                       const isDiscChecked = checkedNodes[disc.id];
+                                       const isDiscExpanded = expandedNodes[disc.id] || isSearching;
+    
+                                       return (
+                                         <div key={disc.id} className={`border rounded-xl overflow-hidden transition-all shadow-sm ${isLight ? 'bg-white' : 'bg-fundo'} ${isDiscChecked ? brandBorderLight : 'border-borda hover:border-borda-forte'}`}>
+                                            
+                                            <div className={`flex justify-between items-center p-3 pr-4 transition-colors ${isDiscChecked ? brandLightBg : 'hover:bg-hover'}`}>
+                                               <button onClick={() => toggleExpand(disc.id)} className="flex items-center gap-2 flex-1 text-sm font-bold text-texto text-left cursor-pointer transition-colors">
+                                                  {disc.children.length > 0 && <ChevronRight size={14} className={`transition-transform ${isDiscExpanded ? 'rotate-90' : 'text-opaco'}`} />}
+                                                  {disc.name} <span className={`text-xs ${brandText}`}>({disc.totalItems})</span>
+                                               </button>
+                                               <button onClick={() => toggleCheck(disc.id)} className={`w-5 h-5 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${isDiscChecked ? `${brandBg} ${brandBorder} text-white shadow-sm` : 'border-borda-forte bg-black/5 text-transparent'}`}>
+                                                  <CheckSquare size={14} className="fill-current" />
+                                               </button>
+                                            </div>
+    
+                                            {/* Qtd Manual para a Disciplina */}
+                                            {isDiscChecked && distMode === 'manual' && (
+                                               <div className={`px-4 py-3 border-t flex items-center gap-3 transition-colors ${isLight ? 'bg-black/5 border-borda' : 'bg-black/10 border-borda'}`}>
+                                                  <span className={`text-xs font-bold ${brandText}`}>Quantos usar desta pasta?</span>
+                                                  <input type="number" placeholder={`Máx: ${disc.totalItems}`} value={manualQuantities[disc.id] || ''} onChange={e => setManualQuantities(prev => ({...prev, [disc.id]: e.target.value}))} className={`w-full border rounded-lg p-2 text-texto text-xs focus:outline-none transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'} ${brandBorderFocus}`} />
+                                               </div>
+                                            )}
+    
+                                            {/* TÓPICOS (Assuntos) */}
+                                            {isDiscExpanded && !isDiscChecked && (
+                                               <div className={`p-3 border-t flex flex-col gap-2 transition-colors ${isLight ? 'bg-fundo/50 border-borda' : 'bg-black/20 border-borda'}`}>
+                                                  {disc.children.map((topic: any) => (
+                                                     <div key={topic.id} className="flex flex-col border-l-2 border-borda pl-3 py-1">
+                                                        <div className="flex justify-between items-center">
+                                                           <span className="text-sm text-texto transition-colors">{topic.name} <span className="text-opaco text-[10px] ml-1 transition-colors">({topic.totalItems} unid.)</span></span>
+                                                           <button onClick={() => toggleCheck(topic.id)} className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${checkedNodes[topic.id] ? `${brandBg} ${brandBorder} text-white` : 'border-borda-forte bg-transparent text-transparent'}`}>
+                                                              <CheckSquare size={12} className="fill-current" />
+                                                           </button>
+                                                        </div>
+                                                        
+                                                        {/* Qtd Manual para o Tópico específico */}
+                                                        {checkedNodes[topic.id] && distMode === 'manual' && (
+                                                           <div className="mt-2 flex items-center gap-2 animate-in fade-in slide-in-from-top-1">
+                                                              <span className="text-[10px] text-opaco uppercase font-bold transition-colors">Qtd:</span>
+                                                              <input type="number" placeholder={`Tudo (${topic.totalItems})`} value={manualQuantities[topic.id] || ''} onChange={e => setManualQuantities(prev => ({...prev, [topic.id]: e.target.value}))} className={`w-24 border rounded p-1 text-texto text-xs focus:outline-none transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'} ${brandBorderFocus}`} />
+                                                           </div>
+                                                        )}
+                                                     </div>
+                                                  ))}
+                                               </div>
+                                            )}
+    
+                                         </div>
+                                       );
+                                     })}
+                                  </div>
+                               )}
+                            </div>
+                          );
+                       })
+                     ) : (
+                       /* --- RENDERIZAÇÃO DOS CADERNOS --- */
+                       filteredNotebookTree.map(nb => {
+                          const isNbChecked = checkedNodes[nb.id];
+                          const isNbExpanded = expandedNodes[nb.id] || isSearching;
+
+                          return (
+                            <div key={nb.id} className={`border rounded-xl overflow-hidden transition-all shadow-sm ${isLight ? 'bg-white' : 'bg-fundo'} ${isNbChecked ? brandBorderLight : 'border-borda hover:border-borda-forte'}`}>
+                               
+                               <div className={`flex justify-between items-center p-3 pr-4 transition-colors ${isNbChecked ? brandLightBg : 'hover:bg-hover'}`}>
+                                  <button onClick={() => toggleExpand(nb.id)} className="flex items-center gap-2 flex-1 text-sm font-bold text-texto text-left cursor-pointer transition-colors">
+                                     {nb.children.length > 0 && <ChevronRight size={14} className={`transition-transform ${isNbExpanded ? 'rotate-90' : 'text-opaco'}`} />}
+                                     {nb.name} <span className={`text-xs ${brandText}`}>({nb.totalItems})</span>
+                                  </button>
+                                  <button onClick={() => toggleCheck(nb.id)} className={`w-5 h-5 rounded border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${isNbChecked ? `${brandBg} ${brandBorder} text-white shadow-sm` : 'border-borda-forte bg-black/5 text-transparent'}`}>
+                                     <CheckSquare size={14} className="fill-current" />
+                                  </button>
+                               </div>
+
+                               {/* Qtd Manual para o Caderno */}
+                               {isNbChecked && distMode === 'manual' && (
+                                  <div className={`px-4 py-3 border-t flex items-center gap-3 transition-colors ${isLight ? 'bg-black/5 border-borda' : 'bg-black/10 border-borda'}`}>
+                                     <span className={`text-xs font-bold ${brandText}`}>Quantos usar deste caderno?</span>
+                                     <input type="number" placeholder={`Máx: ${nb.totalItems}`} value={manualQuantities[nb.id] || ''} onChange={e => setManualQuantities(prev => ({...prev, [nb.id]: e.target.value}))} className={`w-full border rounded-lg p-2 text-texto text-xs focus:outline-none transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'} ${brandBorderFocus}`} />
+                                  </div>
+                               )}
+
+                               {/* SUB-CADERNOS (Itens) */}
+                               {isNbExpanded && !isNbChecked && (
+                                  <div className={`p-3 border-t flex flex-col gap-2 transition-colors ${isLight ? 'bg-fundo/50 border-borda' : 'bg-black/20 border-borda'}`}>
+                                     {nb.children.map((sub: any) => (
+                                        <div key={sub.id} className="flex flex-col border-l-2 border-borda pl-3 py-1">
+                                           <div className="flex justify-between items-center">
+                                              <span className="text-sm text-texto transition-colors">{sub.name} <span className="text-opaco text-[10px] ml-1 transition-colors">({sub.totalItems} unid.)</span></span>
+                                              <button onClick={() => toggleCheck(sub.id)} className={`w-4 h-4 rounded-[4px] border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${checkedNodes[sub.id] ? `${brandBg} ${brandBorder} text-white` : 'border-borda-forte bg-transparent text-transparent'}`}>
+                                                 <CheckSquare size={12} className="fill-current" />
+                                              </button>
+                                           </div>
+                                           
+                                           {/* Qtd Manual para o Sub-Caderno específico */}
+                                           {checkedNodes[sub.id] && distMode === 'manual' && (
+                                              <div className="mt-2 flex items-center gap-2 animate-in fade-in slide-in-from-top-1">
+                                                 <span className="text-[10px] text-opaco uppercase font-bold transition-colors">Qtd:</span>
+                                                 <input type="number" placeholder={`Tudo (${sub.totalItems})`} value={manualQuantities[sub.id] || ''} onChange={e => setManualQuantities(prev => ({...prev, [sub.id]: e.target.value}))} className={`w-24 border rounded p-1 text-texto text-xs focus:outline-none transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'} ${brandBorderFocus}`} />
+                                              </div>
+                                           )}
+                                        </div>
+                                     ))}
+                                  </div>
+                               )}
+
+                            </div>
+                          );
+                       })
+                     )}
                    </div>
                 </div>
 
