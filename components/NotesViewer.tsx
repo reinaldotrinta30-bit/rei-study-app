@@ -698,10 +698,12 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
       setEdgesData([]);
     }
     
-    // MÁGICA 1: Restaurando a animação premium. O delay de 400ms garante que o mobile já girou a tela antes de calcular o zoom!
-    setTimeout(() => {
-      fitView({ duration: 800, padding: 0.2 });
-    }, 400);
+    // MÁGICA 1: Restaurando a animação premium. O delay garante que a DOM (e o mobile) já estabilizaram antes do zoom!
+        setTimeout(() => {
+          window.requestAnimationFrame(() => {
+            fitView({ duration: 800, padding: 0.2 });
+          });
+        }, 400);
     
     viewportHistory.current = []; 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1015,6 +1017,13 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
       >
         <ReactFlow 
           nodes={nodesData} edges={edgesData} onNodesChange={onNodesChange} nodeTypes={nodeTypes} 
+          fitView
+          fitViewOptions={{ duration: 800, padding: 0.2 }}
+          onInit={(instance) => {
+            window.requestAnimationFrame(() => {
+              instance.fitView({ duration: 800, padding: 0.2 });
+            });
+          }}
           panOnDrag={!isLocked && interactionMode === 'pan'}
           selectionOnDrag={!isLocked && (interactionMode === 'select' || interactionMode === 'focus')} 
           selectionMode={SelectionMode.Partial} 
