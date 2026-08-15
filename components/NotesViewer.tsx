@@ -698,7 +698,10 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
       setEdgesData([]);
     }
     
+    // Duplo gatilho de FitView: garante a centralização no Desktop (rápido) e no Mobile após o giro completo da tela!
     setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 100);
+    setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 500);
+    
     viewportHistory.current = []; 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentNote?.id, theme, fitView, saveViewport]);
@@ -1347,11 +1350,26 @@ export default function NotesViewer({ config, onExit, onEdit }: any) {
     </div>
   );
 
+  const handleEmptyStateExit = async () => {
+    // MÁGICA: Força a tela a voltar para retrato imediatamente antes da desmontagem
+    try {
+      const { ScreenOrientation } = await import('@capacitor/screen-orientation');
+      await ScreenOrientation.lock({ orientation: 'portrait-primary' });
+      setTimeout(() => ScreenOrientation.unlock(), 1000);
+    } catch (err) {
+      if (window.screen && window.screen.orientation) {
+         try { await (window.screen.orientation as any).lock('portrait-primary'); } catch (e) {}
+      }
+    }
+    document.body.classList.remove('global-modal-open');
+    handleHeaderBack();
+  };
+
   if (notes.length === 0) return (
     <div className={`h-screen w-screen flex flex-col items-center justify-center font-bold gap-4 transition-colors ${theme === 'light' ? 'bg-fundo text-opaco' : 'bg-[#0f171e] text-[#8197a4]'}`}>
       <Inbox size={48} className="opacity-50" />
       <p>Nenhuma nota encontrada nesta seleção.</p>
-      <button onClick={handleHeaderBack} className={`px-6 py-2 rounded-xl transition-colors cursor-pointer text-white ${theme === 'light' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-md' : 'bg-emerald-500 hover:bg-emerald-400'}`}>Voltar</button>
+      <button onClick={handleEmptyStateExit} className={`px-6 py-2 rounded-xl transition-colors cursor-pointer text-white ${theme === 'light' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-md' : 'bg-emerald-500 hover:bg-emerald-400'}`}>Voltar</button>
     </div>
   );
 
