@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import * as xlsx from 'xlsx';
 import mammoth from 'mammoth';
+import pdfParse from 'pdf-parse'; // <--- OBRIGAMOS O SERVIDOR A CARREGAR A BIBLIOTECA
 
 import { createClient } from '@supabase/supabase-js';
 
@@ -236,8 +237,7 @@ export async function POST(req: Request) {
 
           // Identifica e processa de acordo com o formato
           if (file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf')) {
-            const pdfParse = require('pdf-parse'); // <--- Importação dinâmica segura!
-            const data = await pdfParse(buffer);
+            const data = await pdfParse(buffer); // A biblioteca já foi carregada no topo!
             textoDoArquivo = data.text;
           }
           else if (file.type.includes('wordprocessingml') || file.name.toLowerCase().endsWith('.docx')) {
