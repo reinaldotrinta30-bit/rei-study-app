@@ -485,7 +485,6 @@ const nodeTypes = { richTextNode: RichTextNode };
 const NoteCanvasContent = ({ fileId, onExit }: any) => {
   const [isLocked, setIsLocked] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const isViewportHandled = useRef(false); // <--- O GUARDIÃO DA CÂMERA
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
@@ -572,6 +571,38 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
   }, [handleSafeClose]);
 
   const { screenToFlowPosition, getNodes, getEdges, setNodes: setRFNodes, fitView, getViewport, setViewport, zoomIn, zoomOut } = useReactFlow();
+  
+  // === GUARDIÃO DA CÂMERA (Executa no nascimento do componente) ===
+  const sharedViewportRef = useRef<any>(null);
+  
+  useEffect(() => {
+    // 1. Resgata a câmera da sessão imediatamente antes que o React Strict Mode apague
+    const raw = sessionStorage.getItem('reino_shared_viewport');
+    if (raw) {
+      try { sharedViewportRef.current = JSON.parse(raw); } catch(e){}
+      sessionStorage.removeItem('reino_shared_viewport');
+    }
+  }, []);
+
+  const applyCamera = useCallback((delay = 300) => {
+    setTimeout(() => {
+      window.requestAnimationFrame(() => {
+        // 2. Se o usuário clicou no "Editar" da nota, usamos as coordenadas exatas!
+        if (sharedViewportRef.current) {
+          setViewport({ 
+            x: sharedViewportRef.current.x, 
+            y: sharedViewportRef.current.y, 
+            zoom: sharedViewportRef.current.zoom 
+          });
+        } else {
+          // 3. Se ele clicou nos 3 pontinhos do Dashboard, não tem cache, então aplica o Auto-Zoom
+          fitView({ duration: 800, padding: 0.2 });
+        }
+      });
+    }, delay);
+  }, [setViewport, fitView]);
+  // ================================================================
+
   const [noteTitle, setNoteTitle] = useState('Carregando...');
   const [isLoading, setIsLoading] = useState(true);
   const [nodes, setNodes] = useState<any[]>([]);
@@ -739,35 +770,8 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
           }]);
         }
         
-        // MÁGICA 4: Blindagem Absoluta da Câmera (Evita que o React Strict Mode destrua o enquadramento)
-        if (!isViewportHandled.current) {
-          isViewportHandled.current = true;
-          const sharedViewport = sessionStorage.getItem('reino_shared_viewport');
-          
-          if (sharedViewport) {
-            try {
-              const vp = JSON.parse(sharedViewport);
-              
-              // O requestAnimationFrame garante que o ReactFlow já pintou as dimensões reais na tela
-              setTimeout(() => {
-                window.requestAnimationFrame(() => {
-                  setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom });
-                });
-              }, 150);
-              
-              // Limpamos o cache apenas 2 segundos depois, garantindo que nenhum re-render 
-              // acidental caia no "else" e dispare o fitView por engano!
-              setTimeout(() => sessionStorage.removeItem('reino_shared_viewport'), 2000);
-            } catch(e) {}
-          } else {
-            // MÁGICA 5: Abertura normal (pelos 3 pontinhos), aplica o auto-zoom enquadrando todo o conteúdo
-            setTimeout(() => {
-              window.requestAnimationFrame(() => {
-                fitView({ duration: 800, padding: 0.2 });
-              });
-            }, 300);
-          }
-        }
+        // MÁGICA 4: Roteamento da Câmera Blindado
+        applyCamera(400); // 400ms para garantir que as caixas da nota já foram desenhadas na tela!
         
       } catch (err) { console.error("Erro ao carregar nota de estudo offline:", err); } 
       finally { setIsLoading(false); }
@@ -784,11 +788,7 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
         const handleOrientationChange = (e: MediaQueryListEvent | MediaQueryList) => {
           if (e.matches) {
             // A tela oficializou o modo paisagem e o OrientationLock abriu as portas!
-            setTimeout(() => {
-              window.requestAnimationFrame(() => {
-                fitView({ duration: 800, padding: 0.2 });
-              });
-            }, 300); // Pequeno fôlego apenas para o navegador desenhar os pixels finais
+            applyCamera(300); // Se ele herdou a câmera, ele mantém! Se não, ele dá o auto-zoom.
           }
         };
 
