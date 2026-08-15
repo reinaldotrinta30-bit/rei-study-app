@@ -879,7 +879,11 @@ const ViewerCanvasContent = ({ currentMap, onExit, onEdit, slideProps, toggleAtt
             
             {onEdit && (
               <button 
-                onClick={() => onEdit(currentMap.id, slideProps.currentIndex)} 
+                onClick={() => {
+                  // MÁGICA 3: Salva a posição exata da câmera antes de abrir o editor
+                  sessionStorage.setItem('reino_shared_viewport', JSON.stringify(getViewport()));
+                  onEdit(currentMap.id, slideProps.currentIndex);
+                }} 
                 className={`px-3 lg:px-5 py-1.5 lg:py-2 border rounded-lg text-xs lg:text-sm font-bold flex items-center gap-1.5 lg:gap-2 transition-all shadow-sm cursor-pointer ${theme === 'light' ? 'bg-amber-50 text-amber-600 border-amber-200 hover:bg-amber-100 hover:border-amber-300' : 'bg-yellow-500/10 border-yellow-500/50 hover:bg-yellow-500 text-yellow-500 hover:text-white shadow-lg'}`}
               >
                 <Edit2 size={16} className="w-4 h-4 lg:w-4 lg:h-4" /> <span className="hidden lg:inline">Editar</span>

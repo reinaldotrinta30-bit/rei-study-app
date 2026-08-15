@@ -406,6 +406,54 @@ const FlowContent = ({ config, onExit }: any) => {
   }, []);
 
   const { screenToFlowPosition, getNodes, getEdges, setNodes: setRFNodes, fitView, getViewport, setViewport, zoomIn, zoomOut } = useReactFlow();
+
+
+const { screenToFlowPosition, getNodes, getEdges, setNodes: setRFNodes, fitView, getViewport, setViewport, zoomIn, zoomOut } = useReactFlow();
+  
+  // === GUARDIÃO DA CÂMERA (Executa no nascimento do componente) ===
+  const sharedViewportRef = useRef<any>(null);
+  
+  useEffect(() => {
+    // Resgata a câmera da sessão imediatamente antes que o React Strict Mode apague
+    const raw = sessionStorage.getItem('reino_shared_viewport');
+    if (raw) {
+      try { sharedViewportRef.current = JSON.parse(raw); } catch(e){}
+      sessionStorage.removeItem('reino_shared_viewport');
+    }
+  }, []);
+
+  const applyCamera = useCallback((delay = 300) => {
+    setTimeout(() => {
+      window.requestAnimationFrame(() => {
+        // Se o usuário clicou no "Editar" do mapa visualizador, usamos as coordenadas exatas!
+        if (sharedViewportRef.current) {
+          setViewport({ 
+            x: sharedViewportRef.current.x, 
+            y: sharedViewportRef.current.y, 
+            zoom: sharedViewportRef.current.zoom 
+          });
+        } else {
+          // Se não tiver cache (Dashboard), aplica o Auto-Zoom de alta performance
+          fitView({ duration: 500, padding: 0.2 });
+        }
+      });
+    }, delay);
+  }, [setViewport, fitView]);
+
+  // === CORREÇÃO MOBILE: GATILHO INTELIGENTE DE ROTAÇÃO ===
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(orientation: landscape)");
+    const handleOrientationChange = (e: MediaQueryListEvent | MediaQueryList) => {
+      if (e.matches) applyCamera(150); // Mantém a câmera herdada ou auto-enquadra
+    };
+    handleOrientationChange(mediaQuery);
+    mediaQuery.addEventListener('change', handleOrientationChange);
+    return () => mediaQuery.removeEventListener('change', handleOrientationChange);
+  }, [applyCamera]);
+  // ================================================================
+
+  const viewportHistory = useRef<any[]>([]);
+
   const viewportHistory = useRef<any[]>([]);
   const lastRightClickTime = useRef<number>(0);
   const saveViewport = useCallback(() => viewportHistory.current.push(getViewport()), [getViewport]);
@@ -926,7 +974,8 @@ const FlowContent = ({ config, onExit }: any) => {
                       if (content.edgeStyle) setEdgeStyle(content.edgeStyle);
                     }
                     setIsLoading(false);
-                    setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 150);
+                    // MÁGICA: Roteamento da Câmera Blindado
+        applyCamera(150);
                     return; 
                   }
                }
@@ -934,7 +983,8 @@ const FlowContent = ({ config, onExit }: any) => {
           }
           setNodes([{ id: 'root', type: 'custom', position: { x: 250, y: 250 }, data: { label: 'Sem recomendações hoje', color: 'gray', shape: 'rounded-2xl', fontSize: 16, saveViewport: () => saveViewportRef.current() }, style: { width: 250, height: 80 } }]);
           setIsLoading(false);
-          setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 150);
+          // MÁGICA: Roteamento da Câmera Blindado
+          applyCamera(150);
           return;
         }
 
@@ -959,7 +1009,8 @@ const FlowContent = ({ config, onExit }: any) => {
           }
         }
         
-        setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 150);
+        // MÁGICA: Roteamento da Câmera Blindado
+        applyCamera(150);
         
       } catch (err) {
         console.error("Erro ao carregar mapa mental offline:", err);
