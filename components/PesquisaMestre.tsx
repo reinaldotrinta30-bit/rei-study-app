@@ -580,7 +580,7 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   // MOTOR DE CHAT E INTENT ROUTER (O Cérebro Autônomo Multi-Ações do NOB)
   // =========================================================================
   const handleSendMessage = async () => {
-    if (!inputText.trim() || isTyping) return;
+    if (!inputText.trim() && attachments.length === 0 || isTyping) return;
     
     const userText = inputText.trim();
     const newMsg: Message = { id: Date.now().toString(), role: 'user', text: userText };
@@ -589,6 +589,9 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
     setMessages(currentMessages);
     setInputText('');
     setIsTyping(true);
+    
+    // MÁGICA: Congelamos os arquivos anexados nesta variável antes do React limpar a tela!
+    const currentAttachments = [...attachments];
     
     // FEEDBACK VISUAL DE ARQUIVO
     if (attachments.length > 0) {
@@ -847,12 +850,12 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 case 'manage_container': await handleManageContainer(action.action, action.c_type, action.id, action.new_name); break;
 
                 // Fase 1 (Fábrica de Arquivos)
-                case 'extract_literal': await handleExtractLiteral(action.qty, effectiveContext, action.instructions); break;
-                case 'flashcards': await handleGenerateFlashcards(action.theme, action.qty, effectiveContext, action.origem); break;
-                case 'multiple_choice': await handleGenerateMultipleChoice(action.theme, action.qty, effectiveContext, action.origem); break;
-                case 'true_false': await handleGenerateTrueFalse(action.theme, action.qty, effectiveContext, action.origem); break;
-                case 'mindmap': await handleGenerateMindMap(action.theme, effectiveContext, action.origem); break;
-                case 'note': await handleGenerateNote(action.theme, effectiveContext, action.origem); break;
+                case 'extract_literal': await handleExtractLiteral(action.qty, effectiveContext, action.instructions, currentAttachments); break;
+                case 'flashcards': await handleGenerateFlashcards(action.theme, action.qty, effectiveContext, action.origem, currentAttachments); break;
+                case 'multiple_choice': await handleGenerateMultipleChoice(action.theme, action.qty, effectiveContext, action.origem, currentAttachments); break;
+                case 'true_false': await handleGenerateTrueFalse(action.theme, action.qty, effectiveContext, action.origem, currentAttachments); break;
+                case 'mindmap': await handleGenerateMindMap(action.theme, effectiveContext, action.origem, currentAttachments); break;
+                case 'note': await handleGenerateNote(action.theme, effectiveContext, action.origem, currentAttachments); break;
                 // Fase 2
                 case 'delete_item': await handleDeleteItem(action.item_id); break;
                 case 'clear_folder': await handleClearFolder(effectiveContext); break;
@@ -888,7 +891,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA UNIVERSAL: EXTRATOR LITERAL DE PDF (MISTO)
   // ============================================================================
-  const handleExtractLiteral = async (qty: number, ctxOverride?: ContextData, instructions: string = '') => {
+  const handleExtractLiteral = async (qty: number, ctxOverride?: ContextData, instructions: string = '', fileAttachments: any[] = []) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -900,18 +903,27 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     setIsActionMenuOpen(false); setInputText(''); setIsTyping(true);
 
     const msgs: Message[] = [];
-    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Scanner Iniciado:** Extraindo fielmente **${quantidadeFinal} questão(ões)** para **${ctx.name}**. Processando formatos mistos e regras de seleção...` });
+    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Scanner Iniciado:** Lendo o arquivo e transcrevendo literalmente as **${quantidadeFinal} questão(ões)** para **${ctx.name}**. Aguarde...` });
     setMessages(prev => [...prev, ...msgs]);
 
     try {
-      const secretPrompt = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO AVANÇADO E FIEL. 
-      Sua única missão é ler o documento anexo e TRANSCREVER de forma estrita ${quantidadeFinal} questões que já existem nele.
-      Obedeça a esta regra do usuário para a seleção das questões: "${instructions}".
+      // A ISCA DE RAG (Força o motor do Supabase a achar as questões no PDF grande)
+      const secretPrompt = `[BUSCA RAG: "assinale a alternativa correta", "a)", "b)", "c)", "d)", "certo", "errado", "julgue o item", "gabarito"]
       
-      O documento pode conter questões de Múltipla Escolha e Certo/Errado misturadas. 
-      Identifique o formato de cada uma e extraia EXATAMENTE como estão escritas (não invente alternativas, não mude o texto).
-      
-      Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois. O JSON deve seguir estritamente esta estrutura:
+      ATENÇÃO: MODO DE EXTRAÇÃO LITERAL RESTRITA (SCANNER).
+      Você é um extrator de dados automatizado. Sua ÚNICA função é ler o documento anexo e COPIAR fielmente as questões presentes nele, palavra por palavra.
+      NÃO CRIE, NÃO INVENTE, NÃO ADAPTE NENHUMA QUESTÃO.
+      Apenas TRANSCREVA exatamente o que está no texto do arquivo anexado.
+
+      Quantidade solicitada para extração: ${quantidadeFinal} questões.
+      Filtro/Regra do usuário: "${instructions || 'Extraia as questões exatamente na ordem em que aparecem no documento.'}"
+
+      - Se o documento contiver questões de Múltipla Escolha, copie o enunciado e as alternativas EXATAMENTE como estão no texto.
+      - Se contiver questões de Certo/Errado, copie o enunciado EXATAMENTE como está.
+      - Se NÃO houver justificativa ou gabarito, deixe o campo "justificativa" vazio e deduza a resposta mais coerente, ou use 'A' / 'C'.
+      - Se não houver a quantidade solicitada, extraia apenas o que encontrar. NUNCA invente questões para completar a cota.
+
+      Retorne EXCLUSIVAMENTE um bloco de código em formato JSON. O JSON deve seguir estritamente esta estrutura:
       \`\`\`json
       {
         "tipo_importacao": "extracao_mista",
@@ -919,9 +931,9 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           {
             "formato": "multipla_escolha",
             "enunciado": "Texto exato da questão...",
-            "alternativas": ["A) texto", "B) texto", "C) texto", "D) texto"],
-            "gabarito": "B",
-            "justificativa": "Comentário exato (se houver no pdf, senão vazio)"
+            "alternativas": ["A) texto", "B) texto", "C) texto", "D) texto", "E) texto"],
+            "gabarito": "A",
+            "justificativa": "Comentário exato (se houver, senão vazio)"
           },
           {
             "formato": "certo_errado",
@@ -936,12 +948,13 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       const apiUrl = 'https://rei-study-app.vercel.app';
       const response = await fetch(`${apiUrl}/api/nob`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: [{ role: 'user', text: secretPrompt }], contextName: ctx.name, provider: selectedProvider, files: attachments })
+        // MÁGICA: O anexo blindado agora é enviado com sucesso!
+        body: JSON.stringify({ messages: [{ role: 'user', text: secretPrompt }], contextName: ctx.name, provider: selectedProvider, files: fileAttachments })
       });
 
       const rawText = await response.text();
       let data;
-      try { data = JSON.parse(rawText); } catch (e) { throw new Error("Falha no servidor. O arquivo pode ser muito grande ou a formatação falhou."); }
+      try { data = JSON.parse(rawText); } catch (e) { throw new Error("Falha no servidor ao decodificar a extração."); }
       if (!data.success) throw new Error(data.error);
 
       let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
@@ -962,7 +975,12 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
 
            if (item.formato === 'multipla_escolha') {
              type = 'multiple_choice';
-             contentObj.options = (item.alternativas || []).map((alt: string) => ({ id: alt.charAt(0).toUpperCase(), text: alt.substring(3).trim() }));
+             // Engenharia Avançada de quebra de alternativas à prova de falhas (Aceita "A)", "a -", etc)
+             contentObj.options = (item.alternativas || []).map((alt: string) => {
+               const match = alt.match(/^([A-Ea-e])[\)\-\.]?\s*(.*)/);
+               if (match) return { id: match[1].toUpperCase(), text: match[2].trim() };
+               return { id: alt.charAt(0).toUpperCase(), text: alt.substring(3).trim() || alt };
+             });
              contentObj.correct_answer = [(item.gabarito || 'A').toUpperCase().charAt(0)];
            } else {
              type = 'true_false';
@@ -973,7 +991,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
            const record = await database.get('questions').create((q: any) => {
              q.disciplineId = targetDisciplineId; q.topicId = targetTopicId; q.type = type;
              q.content = JSON.stringify(contentObj);
-             q.metadata = JSON.stringify({ source: `Nob IA Scanner (${selectedProvider})`, imported_at: new Date().toISOString() });
+             q.metadata = JSON.stringify({ source: `Scanner NOB`, imported_at: new Date().toISOString() });
            });
            insertedIds.push(record.id);
         }
@@ -984,7 +1002,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
 
       setMessages(prev => [...prev, { 
         id: Date.now().toString(), role: 'nob', 
-        text: `✅ **Extração Concluída!** O Scanner leu o arquivo e importou **${insertedIds.length} questões literais** (respeitando as regras e os formatos originais) para a pasta **${ctx.name}**. O que deseja fazer agora?`,
+        text: `✅ **Extração Concluída!** O Scanner leu o documento anexo e transcreveu fielmente **${insertedIds.length} questões** para a pasta **${ctx.name}**. O que deseja fazer agora?`,
         actions: [
           { type: 'play_avulso', payload: { itemIds: insertedIds.join(','), category: 'questions' } },
           { type: 'view_folder', payload: { context: ctx } }
@@ -998,7 +1016,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE CONTEÚDO (Modo Agente Autônomo)
   // ============================================================================
-  const handleGenerateFlashcards = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string) => {
+  const handleGenerateFlashcards = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string, fileAttachments: any[] = []) => {
     const ctx = ctxOverride || activeContext;
     
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -1063,7 +1081,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           messages: [{ role: 'user', text: secretPrompt }],
           contextName: ctx.name,
           provider: selectedProvider,
-          files: attachments
+          files: fileAttachments
         })
       });
 
@@ -1146,7 +1164,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE QUESTÕES: MÚLTIPLA ESCOLHA
   // ============================================================================
-  const handleGenerateMultipleChoice = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string) => {
+  const handleGenerateMultipleChoice = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string, fileAttachments: any[] = []) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -1214,7 +1232,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           messages: [{ role: 'user', text: secretPrompt }],
           contextName: ctx.name,
           provider: selectedProvider,
-          files: attachments // <--- MÁGICA: Agora a Fábrica envia o PDF para a IA!
+          files: fileAttachments // <--- MÁGICA: Agora a Fábrica envia o PDF para a IA!
         })
       });
 
@@ -1308,7 +1326,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE QUESTÕES: CERTO OU ERRADO
   // ============================================================================
-  const handleGenerateTrueFalse = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string) => {
+  const handleGenerateTrueFalse = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string, fileAttachments: any[] = []) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -1374,7 +1392,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           messages: [{ role: 'user', text: secretPrompt }],
           contextName: ctx.name,
           provider: selectedProvider,
-          files: attachments
+          files: fileAttachments
         })
       });
 
@@ -1462,7 +1480,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE CONTEÚDO: MAPA MENTAL
   // ============================================================================
-  const handleGenerateMindMap = async (temaOverride?: string, ctxOverride?: ContextData, origemOverride?: string) => {
+  const handleGenerateMindMap = async (temaOverride?: string, ctxOverride?: ContextData, origemOverride?: string, fileAttachments: any[] = []) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -1519,7 +1537,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           messages: [{ role: 'user', text: secretPrompt }],
           contextName: ctx.name,
           provider: selectedProvider,
-          files: attachments
+          files: fileAttachments
         })
       });
 
@@ -1579,7 +1597,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE CONTEÚDO: NOTA DE ESTUDO (RESUMO)
   // ============================================================================
-  const handleGenerateNote = async (temaOverride?: string, ctxOverride?: ContextData, origemOverride?: string) => {
+  const handleGenerateNote = async (temaOverride?: string, ctxOverride?: ContextData, origemOverride?: string, fileAttachments: any[] = []) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -1632,7 +1650,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           messages: [{ role: 'user', text: secretPrompt }],
           contextName: ctx.name,
           provider: selectedProvider,
-          files: attachments
+          files: fileAttachments
         })
       });
 
