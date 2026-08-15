@@ -65,7 +65,8 @@ export async function syncDatabase() {
         supabase.from('study_plans').select('*').gt('updated_at', lastPulledISO),
         supabase.from('flashcard_reviews').select('*').gt('updated_at', lastPulledISO), 
         supabase.from('question_attempts').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('user_stats').select('*').gt('updated_at', lastPulledISO) 
+        supabase.from('user_stats').select('*').gt('updated_at', lastPulledISO), 
+        supabase.from('user_behavior_metrics').select('*').gt('updated_at', lastPulledISO) // <--- E ESTA LINHA
       ]);
 
       // Tradutor Seguro: Converte datas e empacota objetos apenas se a coluna existir!
@@ -111,7 +112,8 @@ export async function syncDatabase() {
           study_plans: categorize(study_plans || []),
           flashcard_reviews: categorize(flashcard_reviews || []),
           question_attempts: categorize(question_attempts || []),
-          user_stats: categorize(user_stats || [])
+          user_stats: categorize(user_stats || []),
+          user_behavior_metrics: categorize(user_behavior_metrics || []) // <--- AQUI TAMBÉM
         },
         timestamp: Date.now(),
       };
