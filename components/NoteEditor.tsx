@@ -743,7 +743,8 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
         if (sharedViewport) {
           try {
             const vp = JSON.parse(sharedViewport);
-            setTimeout(() => setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom }), 100);
+            // O fôlego de 500ms é vital para que os nós terminem de ser desenhados no DOM antes da câmera agir
+            setTimeout(() => setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom }), 500);
             sessionStorage.removeItem('reino_shared_viewport');
           } catch(e) {}
         } else {

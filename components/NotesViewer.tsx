@@ -1015,9 +1015,7 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
       >
         <ReactFlow 
           nodes={nodesData} edges={edgesData} onNodesChange={onNodesChange} nodeTypes={nodeTypes} 
-          fitView
-          fitViewOptions={{ duration: 800, padding: 0.2 }}
-          panOnDrag={!isLocked && interactionMode === 'pan'} 
+          panOnDrag={!isLocked && interactionMode === 'pan'}
           selectionOnDrag={!isLocked && (interactionMode === 'select' || interactionMode === 'focus')} 
           selectionMode={SelectionMode.Partial} 
           nodesDraggable={!isLocked && interactionMode === 'pan'} 
