@@ -771,7 +771,7 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
         }
         
         // MÁGICA 4: Roteamento da Câmera Blindado
-        applyCamera(400); // 400ms para garantir que as caixas da nota já foram desenhadas na tela!
+        applyCamera(250); // 400ms para garantir que as caixas da nota já foram desenhadas na tela!
         
       } catch (err) { console.error("Erro ao carregar nota de estudo offline:", err); } 
       finally { setIsLoading(false); }

@@ -721,7 +721,7 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
               window.requestAnimationFrame(() => {
                 fitView({ duration: 800, padding: 0.2 });
               });
-            }, 300); // Pequeno fôlego apenas para o navegador desenhar os pixels finais
+            }, 250); // Pequeno fôlego apenas para o navegador desenhar os pixels finais
           }
         };
 
