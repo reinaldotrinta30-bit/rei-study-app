@@ -698,7 +698,7 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
       setEdgesData([]);
     }
     
-    // Duplo gatilho de FitView: garante a centralização no Desktop (rápido) e no Mobile após o giro completo da tela!
+    // MÁGICA 1: Duplo gatilho de FitView garante centralização no Desktop (rápido) e no Mobile após o giro
     setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 100);
     setTimeout(() => fitView({ duration: 800, padding: 0.2 }), 500);
     
@@ -984,7 +984,11 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
             
             {onEdit && (
               <button 
-                onClick={() => onEdit(currentNote.id, slideProps.currentIndex)} 
+                onClick={() => {
+                  // MÁGICA 3: Salva a posição exata da câmera antes de abrir o editor
+                  sessionStorage.setItem('reino_shared_viewport', JSON.stringify(getViewport()));
+                  onEdit(currentNote.id, slideProps.currentIndex);
+                }} 
                 className={`px-3 lg:px-5 py-1.5 lg:py-2 border rounded-lg text-xs lg:text-sm font-bold flex items-center gap-1.5 lg:gap-2 transition-all shadow-sm cursor-pointer ${theme === 'light' ? 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100 hover:border-emerald-300' : 'bg-emerald-500/10 border-emerald-500/50 hover:bg-emerald-500 text-emerald-500 hover:text-white shadow-lg'}`}
               >
                 <Edit2 size={16} className="w-4 h-4 lg:w-4 lg:h-4" /> <span className="hidden lg:inline">Editar</span>
@@ -1351,7 +1355,7 @@ export default function NotesViewer({ config, onExit, onEdit }: any) {
   );
 
   const handleEmptyStateExit = async () => {
-    // MÁGICA: Força a tela a voltar para retrato imediatamente antes da desmontagem
+    // MÁGICA 2: Força a tela a voltar para retrato imediatamente antes da desmontagem
     try {
       const { ScreenOrientation } = await import('@capacitor/screen-orientation');
       await ScreenOrientation.lock({ orientation: 'portrait-primary' });
