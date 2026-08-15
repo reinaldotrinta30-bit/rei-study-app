@@ -214,21 +214,23 @@ export async function POST(req: Request) {
     let arquivosExtraidos = "";
 
     // =======================================================================
-    // MOTOR DE LEITURA MULTIMODAL (Processa Base64 para Texto)
+    // MOTOR DE LEITURA MULTIMODAL E EXTRAÇÃO (Com RAG e Escudo Anti-Alucinação)
     // =======================================================================
     if (files && files.length > 0) {
-      console.log(`📎 [NOB] Extraindo texto de ${files.length} arquivo(s) anexado(s)...`);
-      let geminiNativeParts: any[] = []; // O Cofre Multimodal
+      console.log(`📎 [NOB] Processando ${files.length} arquivo(s) anexado(s)...`);
+      let geminiNativeParts: any[] = []; 
       
       for (const file of files) {
-        // PREPARAÇÃO NATIVA PARA O GEMINI LER PDFs COMO IMAGEM/OCR
+        // Remove o cabeçalho Base64 com segurança
         const base64Data = file.base64.includes(',') ? file.base64.split(',')[1] : file.base64;
+        
+        // 1. COFRE MULTIMODAL (Visão Nativa Exclusiva do Gemini)
         if (file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf')) {
             geminiNativeParts.push({ inlineData: { mimeType: "application/pdf", data: base64Data } });
         }
+
+        // 2. EXTRATOR DE TEXTO PURO E RAG
         try {
-          // Remove o cabeçalho 'data:application/pdf;base64,'
-          const base64Data = file.base64.includes(',') ? file.base64.split(',')[1] : file.base64;
           const buffer = Buffer.from(base64Data, 'base64');
           let textoDoArquivo = "";
 
@@ -253,10 +255,10 @@ export async function POST(req: Request) {
             textoDoArquivo = buffer.toString('utf-8');
           }
 
-          if (textoDoArquivo.trim()) {
+          // A MÁGICA DO ROTEAMENTO ACONTECE AQUI
+          if (textoDoArquivo && textoDoArquivo.trim().length > 0) {
             // ===================================================================
             // INGESTÃO RAG (MEMÓRIA INFINITA DE 120 DIAS)
-            // Corta o arquivo em pedaços e salva no banco vetorial do Supabase
             // ===================================================================
             try {
               const geminiKey = process.env.GEMINI_API_KEY?.trim();
@@ -285,22 +287,38 @@ export async function POST(req: Request) {
               console.error(`❌ [NOB] Erro ao vetorizar o arquivo ${file.name}:`, vecErr);
             }
 
-            // Limitamos a extração para não explodir a janela de contexto da IA (Aprox. 20.000 caracteres por arquivo)
-            const textoLimitado = textoDoArquivo.substring(0, 20000);
+            // Limitamos a extração para não explodir a janela de contexto da IA
+            // Ajustado para 40.000 para dar margem a leitura do Groq/OpenAI
+            const textoLimitado = textoDoArquivo.substring(0, 40000);
             arquivosExtraidos += `\n\n--- INÍCIO DO ARQUIVO: ${file.name} ---\n${textoLimitado}\n--- FIM DO ARQUIVO ---`;
+          
+          } else if (file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf')) {
+            // ===================================================================
+            // ESCUDO ANTI-ALUCINAÇÃO PARA GROQ/OPENAI
+            // O PDF foi lido, mas retornou vazio (Escaneado/Imagem/Protegido)
+            // ===================================================================
+            arquivosExtraidos += `\n\n--- INÍCIO DO ARQUIVO: ${file.name} ---\n[AVISO CRÍTICO DE SISTEMA: O extrator de texto falhou ao ler este PDF. Isso ocorre porque o arquivo é uma imagem escaneada, corrompido ou protegido contra cópia. Como você (Groq/OpenAI) não possui visão computacional nativa, INFORME AO USUÁRIO QUE VOCÊ NÃO CONSEGUE LER ESTE ARQUIVO NESTE MOTOR E PEÇA PARA ELE MUDAR PARA O 'GEMINI FLASH' (PADRÃO), QUE POSSUI LEITURA DE PDF NATIVA E OCR. NÃO INVENTE DADOS.]\n--- FIM DO ARQUIVO ---`;
+            console.log(`⚠️ [NOB] PDF Escaneado detectado (${file.name}). Aviso de fallback injetado.`);
           }
+
         } catch (e) {
           console.error(`❌ [NOB] Erro ao processar o arquivo ${file.name}:`, e);
+          arquivosExtraidos += `\n\n[ERRO DE SISTEMA: Falha ao tentar extrair o texto do arquivo ${file.name}]\n`;
         }
       }
 
-      // Se conseguimos extrair texto ou criar os pacotes nativos, acoplamos na última mensagem
-      if (arquivosExtraidos || geminiNativeParts.length > 0) {
+      // =======================================================================
+      // INJEÇÃO DOS DADOS NA ÚLTIMA MENSAGEM DO USUÁRIO
+      // =======================================================================
+      if (arquivosExtraidos.trim().length > 0 || geminiNativeParts.length > 0) {
         const lastMsgIndex = processedMessages.length - 1;
-        if (arquivosExtraidos) {
+        
+        // Passa o texto purificado (ou o alerta de erro) para as IAs
+        if (arquivosExtraidos.trim().length > 0) {
             processedMessages[lastMsgIndex].text += `\n\n[ATENÇÃO IA: O usuário anexou os seguintes documentos para a sua base de conhecimento. Use os dados abaixo para responder a pergunta ou gerar os materiais solicitados:\n${arquivosExtraidos}\n]`;
         }
-        // ENGATA O MOTOR DE VISÃO E LEITURA PROFUNDA!
+        
+        // Engata o motor visual supremo se estivermos usando Gemini Flash
         if (geminiNativeParts.length > 0) {
             processedMessages[lastMsgIndex].fileParts = geminiNativeParts;
         }
