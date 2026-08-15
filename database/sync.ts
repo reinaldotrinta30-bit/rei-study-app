@@ -52,7 +52,8 @@ export async function syncDatabase() {
         { data: tracks }, { data: disciplines }, { data: topics },
         { data: questions }, { data: flashcards }, { data: notebooks },
         { data: notebook_items }, { data: planner_tasks }, { data: study_plans },
-        { data: flashcard_reviews }, { data: question_attempts }, { data: user_stats }
+        { data: flashcard_reviews }, { data: question_attempts }, { data: user_stats },
+        { data: user_behavior_metrics } // <--- AGORA A VARIÁVEL ESTÁ DECLARADA AQUI EM CIMA!
       ] = await Promise.all([
         supabase.from('tracks').select('*').gt('updated_at', lastPulledISO),
         supabase.from('disciplines').select('*').gt('updated_at', lastPulledISO),
@@ -65,8 +66,8 @@ export async function syncDatabase() {
         supabase.from('study_plans').select('*').gt('updated_at', lastPulledISO),
         supabase.from('flashcard_reviews').select('*').gt('updated_at', lastPulledISO), 
         supabase.from('question_attempts').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('user_stats').select('*').gt('updated_at', lastPulledISO), 
-        supabase.from('user_behavior_metrics').select('*').gt('updated_at', lastPulledISO) // <--- E ESTA LINHA
+        supabase.from('user_stats').select('*').gt('updated_at', lastPulledISO),
+        supabase.from('user_behavior_metrics').select('*').gt('updated_at', lastPulledISO)
       ]);
 
       // Tradutor Seguro: Converte datas e empacota objetos apenas se a coluna existir!
@@ -92,9 +93,11 @@ export async function syncDatabase() {
       const categorize = (records: any[]) => {
         const formatted = format(records);
         if (!lastPulledAt) return { created: formatted, updated: [], deleted: [] };
+        // Como o sendCreatedAsUpdated está ativo, podemos mandar tudo como 'updated' 
+        // para o WatermelonDB decidir o que inserir ou atualizar localmente sem reclamar.
         return {
-          created: formatted.filter(r => r.created_at > lastPulledAt),
-          updated: formatted.filter(r => r.created_at <= lastPulledAt),
+          created: [],
+          updated: formatted,
           deleted: []
         };
       };
