@@ -761,25 +761,32 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileId, theme]);
 
-  // === CORREÇÃO MOBILE: GATILHO DE ROTAÇÃO (ORIENTATION LOCK) ===
-  // Garante que quando o usuário deitar a tela e a trava sumir, o quadro se ajuste perfeitamente
-  useEffect(() => {
-    const handleResize = () => {
-      setTimeout(() => {
-        window.requestAnimationFrame(() => {
-          fitView({ duration: 800, padding: 0.2 });
-        });
-      }, 350); // Fôlego cirúrgico para a animação do celular deitar terminar
-    };
+  // === CORREÇÃO MOBILE: GATILHO INTELIGENTE DE ROTAÇÃO (ORIENTATION LOCK) ===
+      // Só dispara o enquadramento quando o celular confirmar que está deitado e o bloqueio sumir
+      useEffect(() => {
+        const mediaQuery = window.matchMedia("(orientation: landscape)");
 
-    window.addEventListener('resize', handleResize);
-    window.addEventListener('orientationchange', handleResize);
+        const handleOrientationChange = (e: MediaQueryListEvent | MediaQueryList) => {
+          if (e.matches) {
+            // A tela oficializou o modo paisagem e o OrientationLock abriu as portas!
+            setTimeout(() => {
+              window.requestAnimationFrame(() => {
+                fitView({ duration: 800, padding: 0.2 });
+              });
+            }, 300); // Pequeno fôlego apenas para o navegador desenhar os pixels finais
+          }
+        };
 
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('orientationchange', handleResize);
-    };
-  }, [fitView]);
+        // Verifica a posição atual logo que o componente monta
+        handleOrientationChange(mediaQuery);
+
+        // Fica vigiando a mudança exata de orientação
+        mediaQuery.addEventListener('change', handleOrientationChange);
+
+        return () => {
+          mediaQuery.removeEventListener('change', handleOrientationChange);
+        };
+      }, [fitView]);
 
   useEffect(() => {
     const closeMenu = () => setShowLayoutMenu(false);
