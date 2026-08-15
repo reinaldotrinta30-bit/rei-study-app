@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import * as xlsx from 'xlsx';
 import mammoth from 'mammoth';
-import pdfParse from 'pdf-parse'; // <--- OBRIGAMOS O SERVIDOR A CARREGAR A BIBLIOTECA
+const pdfParse = require('pdf-parse'); // <--- Carregamento estático padrão CommonJS
 
 import { createClient } from '@supabase/supabase-js';
 
