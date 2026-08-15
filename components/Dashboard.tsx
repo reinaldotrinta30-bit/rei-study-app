@@ -1967,7 +1967,24 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                                         <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4" />
                                         <button onClick={(e) => handleLocate(e, file)} className={`w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm font-bold hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}><MapPin size={16} /> Ir para a Pasta</button>
                                         <div className="h-px bg-borda my-1 md:my-1" />
-                                        <button onClick={(e) => { e.stopPropagation(); setActiveMenu(null); onOpenModule('studio', { mode: 'edit', type: file._itemType, fileId: file.id, fileData: file }); }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer"><Edit2 size={16} /> Editar</button>
+                                        <button onClick={(e) => { 
+  e.stopPropagation(); 
+  setActiveMenu(null); 
+  
+  // LIMPEZA CIRÚRGICA: Zera a câmera para forçar o enquadramento total!
+  sessionStorage.removeItem('reino_shared_viewport');
+  
+  // ROTEAMENTO INTELIGENTE: Manda para o editor correto dependendo do tipo do arquivo
+  if (file._itemType === 'mindmap') {
+      onQuickStart('mindmap_editor', 'file', file.id); 
+  } else if (file._itemType === 'note') {
+      onQuickStart('editor_notes', 'file', file.id);
+  } else {
+      onOpenModule('studio', { mode: 'edit', type: file._itemType, fileId: file.id, fileData: file }); 
+  }
+}} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer">
+  <Edit2 size={16} /> Editar
+</button>
                                         <button onClick={(e) => { handleDelete(e, file.id, 'file', file._itemType); }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-xl md:rounded-lg transition-colors text-left cursor-pointer"><Trash2 size={16} /> Excluir</button>
                                       </div>
                                     </>
@@ -2222,18 +2239,21 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                                         <button onClick={(e) => handleLocate(e, file)} className={`w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm font-bold hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}><MapPin size={16} /> Ir para a Pasta</button>
                                         <div className="h-px bg-borda my-1 md:my-1" />
                                         <button onClick={(e) => { 
-                                          e.stopPropagation(); 
-                                          setActiveMenu(null); 
-                                          if (file._itemType === 'mindmap') {
-                                              onQuickStart('mindmap_editor', 'file', file.id); 
-                                          } else if (file._itemType === 'note') {
-                                              onQuickStart('editor_notes', 'file', file.id);
-                                          } else {
-                                              onOpenModule('studio', { mode: 'edit', type: file._itemType, fileId: file.id, fileData: file }); 
-                                          }
-                                        }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer">
-                                          <Edit2 size={16} /> Editar
-                                        </button>
+  e.stopPropagation(); 
+  setActiveMenu(null); 
+  // LIMPEZA CIRÚRGICA: Se abrir direto pelos 3 pontinhos, zera a câmera para forçar o enquadramento total!
+  sessionStorage.removeItem('reino_shared_viewport');
+  
+  if (file._itemType === 'mindmap') {
+      onQuickStart('mindmap_editor', 'file', file.id); 
+  } else if (file._itemType === 'note') {
+      onQuickStart('editor_notes', 'file', file.id);
+  } else {
+      onOpenModule('studio', { mode: 'edit', type: file._itemType, fileId: file.id, fileData: file }); 
+  }
+}} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer">
+  <Edit2 size={16} /> Editar
+</button>
                                         <button onClick={(e) => openMoveCopyModal(e, "move", file)} className="w-full flex md:hidden items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left"><ArrowRightLeft size={16} /> Mover</button>
                                         <button onClick={(e) => openMoveCopyModal(e, "copy", file)} className="w-full flex md:hidden items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left"><Copy size={16} /> Copiar</button>
                                         <div className="h-px bg-borda my-1" />

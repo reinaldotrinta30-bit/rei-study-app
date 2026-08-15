@@ -743,15 +743,21 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
         if (sharedViewport) {
           try {
             const vp = JSON.parse(sharedViewport);
-            // O fôlego de 500ms é vital para que os nós terminem de ser desenhados no DOM antes da câmera agir
-            setTimeout(() => setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom }), 500);
+            // Usamos o requestAnimationFrame aninhado para garantir que a tela já desenhou o TipTap!
+            setTimeout(() => {
+              window.requestAnimationFrame(() => {
+                setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom });
+              });
+            }, 100);
             sessionStorage.removeItem('reino_shared_viewport');
           } catch(e) {}
         } else {
-          // MÁGICA 5: Se foi aberto direto pelos 3 pontinhos, restaura a animação premium de auto-zoom
+          // MÁGICA 5: Se foi aberto direto pelos 3 pontinhos, restaura a animação premium de auto-zoom total
           setTimeout(() => {
-            fitView({ duration: 800, padding: 0.2 });
-          }, 400);
+            window.requestAnimationFrame(() => {
+              fitView({ duration: 800, padding: 0.2 });
+            });
+          }, 300); // 300ms dá o tempo exato pro TipTap ser calculado antes do zoom final!
         }
         
       } catch (err) { console.error("Erro ao carregar nota de estudo offline:", err); } 
