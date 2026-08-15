@@ -235,12 +235,13 @@ export async function POST(req: Request) {
           let textoDoArquivo = "";
 
           // Identifica e processa de acordo com o formato
-          if (file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf')) {
-            // MÁGICA: Importação dinâmica isolada do Turbopack
-            const pdfParseLib = (await import('pdf-parse')).default || await import('pdf-parse');
-            const data = await pdfParseLib(buffer);
-            textoDoArquivo = data.text;
-          }
+ if (file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf')) {
+ // MÁGICA: O 'as any' cega o TypeScript temporariamente para ele não barrar o build da Vercel
+ const pdfModule = await import('pdf-parse') as any;
+ const pdfParseLib = pdfModule.default || pdfModule;
+ const data = await pdfParseLib(buffer);
+ textoDoArquivo = data.text;
+ }
           else if (file.type.includes('wordprocessingml') || file.name.toLowerCase().endsWith('.docx')) {
             const data = await mammoth.extractRawText({ buffer });
             textoDoArquivo = data.value;
