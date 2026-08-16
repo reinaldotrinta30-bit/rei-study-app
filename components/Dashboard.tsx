@@ -1553,22 +1553,25 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
         </nav>
       </aside>
 
-      {/* BOTTOM TAB BAR (MOBILE) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-superficie/90 backdrop-blur-xl border-t border-borda z-[100] transition-colors duration-300 pb-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+      {/* BOTTOM TAB BAR (MOBILE) - ELEGANTE & SLIM (Efeito Vidro com Linha Azul) */}
+      <nav 
+        className="md:hidden fixed bottom-0 left-0 right-0 rounded-t-3xl bg-superficie/80 backdrop-blur-2xl border-t z-[100] transition-colors duration-300 pb-2 pt-1" 
+        style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))', borderColor: theme === 'light' ? 'rgba(2, 132, 199, 0.3)' : 'rgba(0, 168, 225, 0.3)' }}
+      >
          
-         {/* BOTÃO PLAY FIXO NO CENTRO (SMART PLAY) */}
-         <div className="absolute left-1/2 -translate-x-1/2 -top-5 z-20 pointer-events-auto">
+         {/* BOTÃO PLAY FIXO NO CENTRO (COM RECORTE DE ENCAIXE SUTIL) */}
+         <div className="absolute left-1/2 -translate-x-1/2 -top-5 z-20 pointer-events-auto p-1 bg-fundo/80 backdrop-blur-xl rounded-full shadow-sm">
             <button 
               onClick={handleSmartPlay} 
-              className={`w-14 h-14 rounded-full flex items-center justify-center shadow-lg transition-transform hover:scale-105 border-4 cursor-pointer ${theme === 'light' ? 'bg-sky-600 text-white border-fundo shadow-sky-600/30' : 'bg-[#00a8e1] text-white border-fundo shadow-[#00a8e1]/30'}`}
+              className={`w-12 h-12 rounded-full flex items-center justify-center shadow-md transition-transform hover:scale-105 cursor-pointer ${theme === 'light' ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white'}`}
               title="Iniciar Mix Diário"
             >
-               <Play size={28} className="fill-current ml-1" />
+               <Play size={24} className="fill-current ml-1" />
             </button>
          </div>
 
          {/* CARROSSEL INTELIGENTE (Contínuo com lacunas fantasma alinhadas ao centro) */}
-         <div className="flex w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory pt-2 relative z-10 pointer-events-auto">
+         <div className="flex w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory relative z-10 pointer-events-auto">
            
            <button onClick={() => { onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : 'text-opaco hover:text-texto'}`}>
               <LayoutGrid size={20} />
@@ -1720,7 +1723,10 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   <div className={`text-white font-bold text-[10px] uppercase px-3 py-1.5 rounded-full tracking-widest inline-flex items-center gap-2 mb-4 shadow-lg ${theme === 'light' ? 'bg-sky-600 shadow-sky-600/20' : 'bg-[#00a8e1] shadow-[#00a8e1]/20'}`}>
                     <Crown size={14} /> Nível {userProfile?.patenta || 'Iniciante'}
                   </div>
-                  <h1 className="text-3xl md:text-5xl font-black mb-3 text-texto drop-shadow-sm tracking-tight transition-colors duration-300">QG Estratégico.</h1>
+                  <h1 className="text-3xl md:text-5xl font-black mb-3 text-texto drop-shadow-sm tracking-tight transition-colors duration-300 flex items-center gap-3 md:gap-4">
+  <Crown className="w-8 h-8 md:w-12 md:h-12 text-texto" strokeWidth={2.5} />
+  QG Real
+</h1>
                   <p className="text-base md:text-lg text-opaco font-medium leading-relaxed max-w-[450px] transition-colors duration-300">Selecione uma Trilha no menu ou acesse uma das suas ferramentas para continuar evoluindo.</p>
                   
                   {/* PÍLULAS DE ESTATÍSTICAS E BOTÃO SMART MIX DESKTOP */}

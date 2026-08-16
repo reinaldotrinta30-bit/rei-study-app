@@ -610,44 +610,57 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
         </div>
       </main>
 
-      {/* BOTTOM TAB BAR (CÓPIA ESPELHADA DO DASHBOARD PARA MOBILE) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-superficie/90 backdrop-blur-xl border-t border-borda z-[100] transition-colors duration-300 pb-5" style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
-         {/* BOTÃO PLAY FIXO NO CENTRO */}
-         <div className="absolute left-1/2 -translate-x-1/2 -top-5 z-20 pointer-events-auto">
-            <button onClick={() => handleNavigate('play')} className={`w-14 h-14 rounded-full flex items-center justify-center shadow-lg transition-transform hover:scale-105 border-4 cursor-pointer ${isLight ? 'bg-sky-600 text-white border-fundo shadow-sky-600/30' : 'bg-[#00a8e1] text-white border-fundo shadow-[#00a8e1]/30'}`}>
-               <Play size={28} className="fill-current ml-1" />
+      {/* BOTTOM TAB BAR (ATUALIZADA: SLIM & ELEGANTE MODO iOS) */}
+      <nav 
+        className="md:hidden fixed bottom-0 left-0 right-0 rounded-t-3xl bg-superficie/80 backdrop-blur-2xl border-t z-[100] transition-colors duration-300 pb-2 pt-1" 
+        style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))', borderColor: isLight ? 'rgba(2, 132, 199, 0.3)' : 'rgba(0, 168, 225, 0.3)' }}
+      >
+         
+         <div className="absolute left-1/2 -translate-x-1/2 -top-5 z-20 pointer-events-auto p-1 bg-fundo/80 backdrop-blur-xl rounded-full shadow-sm">
+            <button 
+              onClick={() => handleNavigate('play')} 
+              className={`w-12 h-12 rounded-full flex items-center justify-center shadow-md transition-transform hover:scale-105 cursor-pointer ${isLight ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white'}`}
+              title="Iniciar Mix Diário"
+            >
+               <Play size={24} className="fill-current ml-1" />
             </button>
          </div>
-         {/* CARROSSEL INTELIGENTE */}
-         <div className="flex w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory pt-2 relative z-10 pointer-events-auto">
-           {/* PÁGINA 1 */}
-           <div className="w-full shrink-0 snap-center flex justify-between items-center">
-             <button onClick={() => handleNavigate('home')} className="w-[20%] flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors">
-                <LayoutGrid size={20} /> <span className="text-[9px] font-bold">Início</span>
-             </button>
-             <button onClick={() => {}} className={`w-[20%] flex flex-col items-center gap-1 p-2 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
-                <CalendarDays size={20} /> <span className="text-[9px] font-bold">Agenda</span>
-             </button>
-             <div className="w-[20%] pointer-events-none opacity-0"></div>
-             <button onClick={() => handleNavigate('notebooks')} className="w-[20%] flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors">
-                <FolderOpen size={20} /> <span className="text-[9px] font-bold">Cadernos</span>
-             </button>
-             <button onClick={() => handleNavigate('attention')} className="w-[20%] flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors">
-                <AlertCircle size={20} /> <span className="text-[9px] font-bold">Atenção</span>
-             </button>
-           </div>
-           {/* PÁGINA 2 */}
-           <div className="w-full shrink-0 snap-center flex justify-between items-center">
-             <button onClick={() => handleNavigate('create')} className="w-[20%] flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors cursor-pointer">
-                <Plus size={20} /> <span className="text-[9px] font-bold">Criar</span>
-             </button>
-             <button onClick={() => handleNavigate('import')} className="w-[20%] flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors cursor-pointer">
-                <FileText size={20} /> <span className="text-[9px] font-bold">Importar</span>
-             </button>
-             <div className="w-[20%] pointer-events-none opacity-0"></div>
-             <div className="w-[20%] pointer-events-none opacity-0"></div>
-             <div className="w-[20%] pointer-events-none opacity-0"></div>
-           </div>
+
+         <div className="flex w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory relative z-10 pointer-events-auto">
+           
+           <button onClick={() => handleNavigate('home')} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors text-opaco hover:text-texto`}>
+              <LayoutGrid size={20} />
+              <span className="text-[9px] font-bold">Início</span>
+           </button>
+           
+           <button onClick={() => {}} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+              <CalendarDays size={20} />
+              <span className="text-[9px] font-bold">Agenda</span>
+           </button>
+           
+           <div className="w-[20%] shrink-0 snap-center pointer-events-none opacity-0"></div>
+           
+           <button onClick={() => handleNavigate('notebooks')} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors text-opaco hover:text-texto`}>
+              <FolderOpen size={20} />
+              <span className="text-[9px] font-bold">Cadernos</span>
+           </button>
+
+           <button onClick={() => handleNavigate('attention')} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors text-opaco hover:text-texto`}>
+              <AlertCircle size={20} />
+              <span className="text-[9px] font-bold">Atenção</span>
+           </button>
+
+           <div className="w-[20%] shrink-0 snap-center pointer-events-none opacity-0"></div>
+
+           <button onClick={() => handleNavigate('create')} className="w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors cursor-pointer">
+              <Plus size={20} />
+              <span className="text-[9px] font-bold">Criar</span>
+           </button>
+
+           <button onClick={() => handleNavigate('import')} className="w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors cursor-pointer">
+              <FileText size={20} />
+              <span className="text-[9px] font-bold">Importar</span>
+           </button>
          </div>
       </nav>
 
