@@ -962,14 +962,213 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   };
 
   const executeMoveCopy = async () => {
-    if (destPath.length === 0 && destMode === 'tracks') return alert("Navegue e selecione uma Disciplina ou Assunto.");
+    // 1. Validações Iniciais
+    if (destMode === 'tracks' && destPath.length === 0) {
+      return alert("Navegue e selecione uma Trilha, Disciplina ou Assunto de destino.");
+    }
+
+    const isCrossEnvironment = (isNotebookMode && destMode === 'tracks') || (!isNotebookMode && destMode === 'notebooks');
+    const hasFolders = moveCopyModal.items.some(i => ['discipline', 'topic', 'notebook'].includes(i.type));
+
+    if (moveCopyModal.action === 'move' && isCrossEnvironment && hasFolders) {
+       return alert("Restrição do Sistema: Não é possível MOVER pastas inteiras entre Trilhas e Cadernos devido à hierarquia de dados. Porém, você pode usar a opção de COPIAR as pastas.");
+    }
+
     setIsProcessingAction(true);
-    // Nota: Como o app se tornou Local First, as migrações em massa pesadas
-    // serão tratadas diretamente pela camada do RxDB/Estúdio em futuras atualizações.
-    alert("Função de movimentação pausada durante a migração para o motor Offline.");
-    setIsProcessingAction(false);
-    setMoveCopyModal({isOpen: false, action: 'move', items: []});
-    setIsSelectionMode(false); setSelectedIds([]);
+    
+    try {
+      await database.write(async () => {
+         const targetFolder = destPath.length > 0 ? destPath[destPath.length - 1] : null;
+
+         // =========================================================
+         // MOTOR DE DEEP COPY (Clona tudo fisicamente bit a bit)
+         // =========================================================
+         const deepCopyTopic = async (sourceTopicId: string, sourceName: string, targetParentId: string | null, targetDisciplineId: string | null) => {
+            const newTopic = await database.get('topics').create((t: any) => {
+                t.name = sourceName; t._raw.name = sourceName;
+                t.disciplineId = targetDisciplineId; t._raw.discipline_id = targetDisciplineId;
+                t.parentId = targetParentId; t._raw.parent_id = targetParentId;
+            });
+            
+            const files = await database.get('questions').query(Q.where('topic_id', sourceTopicId)).fetch();
+            for (const f of files) {
+                await database.get('questions').create((q: any) => {
+                    q.type = f._raw.type; q._raw.type = f._raw.type;
+                    q.content = f._raw.content; q._raw.content = f._raw.content;
+                    q.name = f._raw.name; q._raw.name = f._raw.name;
+                    q.metadata = f._raw.metadata; q._raw.metadata = f._raw.metadata;
+                    q.disciplineId = targetDisciplineId; q._raw.discipline_id = targetDisciplineId;
+                    q.topicId = newTopic.id; q._raw.topic_id = newTopic.id;
+                });
+            }
+
+            const fcFiles = await database.get('flashcards').query(Q.where('topic_id', sourceTopicId)).fetch();
+            for (const f of fcFiles) {
+                await database.get('flashcards').create((fc: any) => {
+                    fc.front = f._raw.front; fc._raw.front = f._raw.front;
+                    fc.back = f._raw.back; fc._raw.back = f._raw.back;
+                    fc.disciplineId = targetDisciplineId; fc._raw.discipline_id = targetDisciplineId;
+                    fc.topicId = newTopic.id; fc._raw.topic_id = newTopic.id;
+                });
+            }
+            
+            const subTopics = await database.get('topics').query(Q.where('parent_id', sourceTopicId)).fetch();
+            for (const st of subTopics) {
+                await deepCopyTopic(st.id, st._raw.name, newTopic.id, targetDisciplineId);
+            }
+         };
+
+         // =========================================================
+         // MOTOR DE DEEP MOVE (Atualiza o DNA de todos os filhos)
+         // =========================================================
+         const deepMoveTopic = async (topicId: string, newDisciplineId: string | null) => {
+            const files = await database.get('questions').query(Q.where('topic_id', topicId)).fetch();
+            for (const f of files) { 
+                await f.update((q: any) => { q.disciplineId = newDisciplineId; q._raw.discipline_id = newDisciplineId; }); 
+            }
+            const fcFiles = await database.get('flashcards').query(Q.where('topic_id', topicId)).fetch();
+            for (const f of fcFiles) { 
+                await f.update((fc: any) => { fc.disciplineId = newDisciplineId; fc._raw.discipline_id = newDisciplineId; }); 
+            }
+            const subTopics = await database.get('topics').query(Q.where('parent_id', topicId)).fetch();
+            for (const st of subTopics) {
+                await st.update((t: any) => { t.disciplineId = newDisciplineId; t._raw.discipline_id = newDisciplineId; });
+                await deepMoveTopic(st.id, newDisciplineId); // Arrasta a linhagem inteira!
+            }
+         };
+
+         const deepCopyNotebook = async (sourceNbId: string, sourceName: string, targetParentId: string | null) => {
+            const newNb = await database.get('notebooks').create((n: any) => { 
+                n.name = sourceName; n._raw.name = sourceName;
+                n.parentId = targetParentId; n._raw.parent_id = targetParentId; 
+            });
+            const links = await database.get('notebook_items').query(Q.where('notebook_id', sourceNbId)).fetch();
+            for (const l of links) {
+                await database.get('notebook_items').create((ni: any) => { 
+                    ni.notebookId = newNb.id; ni._raw.notebook_id = newNb.id;
+                    ni.itemId = l._raw.item_id; ni._raw.item_id = l._raw.item_id; 
+                });
+            }
+            const subNbs = await database.get('notebooks').query(Q.where('parent_id', sourceNbId)).fetch();
+            for (const sn of subNbs) { await deepCopyNotebook(sn.id, sn._raw.name, newNb.id); }
+         };
+
+         // =========================================================
+         // PROCESSAMENTO DOS ITENS SELECIONADOS PELO USUÁRIO
+         // =========================================================
+         for (const item of moveCopyModal.items) {
+           const isFolder = ['discipline', 'topic', 'notebook'].includes(item.type);
+           const targetDiscId = targetFolder?.type === 'discipline' ? targetFolder.id : targetFolder?.discipline_id;
+           const targetTopId = targetFolder?.type === 'topic' ? targetFolder.id : null;
+           
+           if (moveCopyModal.action === 'copy') {
+             if (!isFolder) {
+               // COPIAR ARQUIVO SOLTO
+               if (destMode === 'notebooks') {
+                  const targetNotebookId = targetFolder ? targetFolder.id : null;
+                  if (targetNotebookId) {
+                     const existingLinks = await database.get('notebook_items').query(Q.where('notebook_id', targetNotebookId), Q.where('item_id', item.id)).fetch();
+                     if (existingLinks.length === 0) {
+                        await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetNotebookId; ni._raw.notebook_id = targetNotebookId; ni.itemId = item.id; ni._raw.item_id = item.id; });
+                     }
+                  }
+               } else {
+                  if (targetFolder?.type === 'track') throw new Error("Você precisa entrar em uma Disciplina ou Assunto para colar o arquivo.");
+                  const original = await database.get('questions').find(item.id).catch(()=>null);
+                  if (original) {
+                      await database.get('questions').create((q: any) => {
+                         q.type = original._raw.type; q._raw.type = original._raw.type;
+                         q.content = original._raw.content; q._raw.content = original._raw.content;
+                         q.name = original._raw.name; q._raw.name = original._raw.name;
+                         q.metadata = original._raw.metadata; q._raw.metadata = original._raw.metadata;
+                         q.disciplineId = targetDiscId; q._raw.discipline_id = targetDiscId;
+                         q.topicId = targetTopId; q._raw.topic_id = targetTopId;
+                      });
+                  }
+               }
+             } else {
+               // COPIAR PASTA INTEIRA
+               if (destMode === 'notebooks') {
+                  await deepCopyNotebook(item.id, item.name, targetFolder ? targetFolder.id : null);
+               } else {
+                  if (targetFolder?.type === 'track') {
+                      const newDisc = await database.get('disciplines').create((d: any) => { d.name = item.name; d._raw.name = item.name; d.trackId = targetFolder.id; d._raw.track_id = targetFolder.id; });
+                      const files = await database.get('questions').query(Q.where(item.type === 'discipline' ? 'discipline_id' : 'topic_id', item.id), Q.where('topic_id', null)).fetch();
+                      for (const f of files) {
+                          await database.get('questions').create((q: any) => {
+                              q.type = f._raw.type; q._raw.type = f._raw.type; q.content = f._raw.content; q._raw.content = f._raw.content;
+                              q.name = f._raw.name; q._raw.name = f._raw.name; q.metadata = f._raw.metadata; q._raw.metadata = f._raw.metadata;
+                              q.disciplineId = newDisc.id; q._raw.discipline_id = newDisc.id; q.topicId = null; q._raw.topic_id = null;
+                          });
+                      }
+                      const subTopics = item.type === 'discipline' ? await database.get('topics').query(Q.where('discipline_id', item.id), Q.where('parent_id', null)).fetch() : await database.get('topics').query(Q.where('parent_id', item.id)).fetch();
+                      for (const st of subTopics) { await deepCopyTopic(st.id, st._raw.name, null, newDisc.id); }
+                  } else {
+                      await deepCopyTopic(item.id, item.name, targetTopId, targetDiscId);
+                  }
+               }
+             }
+           } 
+           else if (moveCopyModal.action === 'move') {
+             if (!isFolder) {
+               // MOVER ARQUIVO SOLTO
+               if (destMode === 'notebooks') {
+                  if (isNotebookMode && item._notebookLinkId) {
+                      const link = await database.get('notebook_items').find(item._notebookLinkId);
+                      await link.update((l: any) => { l.notebookId = targetFolder?.id; l._raw.notebook_id = targetFolder?.id; });
+                  } else if (targetFolder) {
+                      const q = await database.get('questions').find(item.id);
+                      await q.update((r: any) => { r.disciplineId = null; r._raw.discipline_id = null; r.topicId = null; r._raw.topic_id = null; });
+                      await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetFolder.id; ni._raw.notebook_id = targetFolder.id; ni.itemId = item.id; ni._raw.item_id = item.id; });
+                  }
+               } else {
+                  if (targetFolder?.type === 'track') throw new Error("Você precisa entrar em uma Disciplina ou Assunto para soltar o arquivo.");
+                  if (isNotebookMode && item._notebookLinkId) {
+                      const link = await database.get('notebook_items').find(item._notebookLinkId);
+                      await link.markAsDeleted();
+                  }
+                  const q = await database.get('questions').find(item.id);
+                  await q.update((r: any) => { r.disciplineId = targetDiscId; r._raw.discipline_id = targetDiscId; r.topicId = targetTopId; r._raw.topic_id = targetTopId; });
+               }
+             } else {
+               // MOVER PASTA INTEIRA
+               if (destMode === 'notebooks' && isNotebookMode) {
+                  const nb = await database.get('notebooks').find(item.id);
+                  await nb.update((r: any) => { r.parentId = targetFolder ? targetFolder.id : null; r._raw.parent_id = targetFolder ? targetFolder.id : null; });
+               } else if (destMode === 'tracks' && !isNotebookMode) {
+                  if (item.type === 'topic') {
+                     if (targetFolder?.type === 'track') throw new Error("Um Assunto não pode ser solto na raiz da Trilha. Selecione uma Disciplina.");
+                     const topic = await database.get('topics').find(item.id);
+                     await topic.update((r: any) => { 
+                         r.disciplineId = targetDiscId; r._raw.discipline_id = targetDiscId;
+                         r.parentId = targetTopId; r._raw.parent_id = targetTopId;
+                     });
+                     
+                     // === A MÁGICA DO DEEP MOVE ===
+                     // Se você moveu a pasta para outra Disciplina, atualizamos a disciplina de TODOS os arquivos e subpastas internos!
+                     await deepMoveTopic(item.id, targetDiscId);
+                     
+                  } else if (item.type === 'discipline') {
+                     throw new Error("Não é possível mover uma Disciplina inteira, apenas copiá-la.");
+                  }
+               }
+             }
+           }
+         }
+      });
+
+      // Aguarda 600ms para garantir que o SQLite grave o Deep Copy / Move recursivo antes do reload
+      setTimeout(() => {
+          window.location.reload(); 
+      }, 600);
+      
+    } catch (err: any) {
+      alert("Erro na operação: " + err.message);
+    } finally {
+      setIsProcessingAction(false);
+      setMoveCopyModal({isOpen: false, action: 'move', items: []});
+      setIsSelectionMode(false); setSelectedIds([]);
+    }
   };
 
   useEffect(() => {

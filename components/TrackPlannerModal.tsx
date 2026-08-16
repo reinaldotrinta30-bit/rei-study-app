@@ -534,7 +534,7 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
          });
       }
 
-      setProgressMsg('Plano Atualizado com Sucesso!');
+      setProgressMsg('Plano Atualizado!');
       
       // MÁGICA FINAL: Direciona suavemente para a ABA GRADE ao invés de fechar a tela!
       setTimeout(() => { 
