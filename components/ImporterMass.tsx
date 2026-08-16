@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ArrowLeft, Database, Code2, Loader2, CheckCircle2, AlertTriangle, Crown, ChevronRight, Folder, FolderOpen, Wand2, X, Copy, FileText, BrainCircuit, BookOpen } from 'lucide-react';
+import { ArrowLeft, Database, Code2, Loader2, CheckCircle2, AlertTriangle, Crown, ChevronRight, Folder, FolderOpen, Wand2, X, Copy, FileText, BrainCircuit, BookOpen, Paperclip } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
@@ -82,6 +82,29 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
   const [pbIneditas, setPbIneditas] = useState(true);
   const [pbAnos, setPbAnos] = useState('2022 a 2024');
   const [isCopied, setIsCopied] = useState(false);
+
+  // === ESTADOS DO MOTOR DO NOB INTEGRADO ===
+  const [isGeneratingNOB, setIsGeneratingNOB] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState<'gemini' | 'gemini_lite' | 'openai' | 'groq'>('gemini');
+  const [attachments, setAttachments] = useState<{name: string, type: string, base64: string}[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64 = event.target?.result as string;
+        setAttachments(prev => [...prev, { name: file.name, type: file.type, base64 }]);
+      };
+      reader.readAsDataURL(file);
+    });
+    if (e.target) e.target.value = '';
+  };
+
+  const removeAttachment = (index: number) => {
+    setAttachments(prev => prev.filter((_, i) => i !== index));
+  };
 
   // MÁGICA: FUNÇÃO DE SAÍDA SEGURA E DO ESCUDO PROTETOR
   const handleSafeClose = useCallback(() => {
@@ -192,33 +215,41 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
     let p = `Atue como um examinador e especialista em concursos públicos e aprendizado de alto nível.\n\n`;
 
     if (pbOrigem === 'extrair_pdf') {
-      p += `Estou enviando em anexo (ou colado na próxima mensagem) um material contendo questões de prova. Sua tarefa é EXTRAIR essas questões do documento e formatá-las.\n`;
+      p += `Estou enviando em anexo (ou colado na próxima mensagem) um material. Sua tarefa é EXTRAIR as informações deste documento e formatá-las.\n`;
+      p += `🚨 ATENÇÃO MÁXIMA (REGRA DE EXTRAÇÃO): Extraia APENAS o que existir no documento. Se eu pedir ${pbQuantidade} itens mas só existirem 6 no texto, retorne APENAS os 6. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar questões para tentar atingir a meta.\n`;
     } else if (pbOrigem === 'gerar_pdf') {
-      p += `Estou enviando em anexo (ou colado na próxima mensagem) um material de estudo teórico. Leia o documento com máxima atenção. O conteúdo gerado deve ser extraído e embasado EXCLUSIVAMENTE neste material anexado.\n`;
+      p += `Estou enviando em anexo um material de estudo. Leia com máxima atenção. O conteúdo gerado deve ser embasado EXCLUSIVAMENTE neste material anexado, produzindo até ${pbQuantidade} itens.\n`;
     }
 
     if (pbTipo === 'mapa_mental') {
       p += `Crie ${pbQuantidade} mapa(s) mental(is) aprofundado(s) e muito bem estruturado(s) sobre o tema: ${pbAssunto || '[INSERIR TEMA]'}.\n`;
-      if (pbBanca) p += `Foque na abordagem, jurisprudência e doutrina mais cobradas pela banca ${pbBanca}.\n`;
+      if (pbBanca) p += `Foque na abordagem da banca ${pbBanca}.\n`;
     } else if (pbTipo === 'nota_estudo') {
-      p += `Crie ${pbQuantidade} resumo(s) teórico(s) elegante(s), aprofundado(s) e estruturado(s) em formato de "Nota de Estudo" (Página de Livro) sobre o tema: ${pbAssunto || '[INSERIR TEMA]'}.\n`;
-      p += `O conteúdo DEVE SER ENVIADO EM HTML limpo (usando <h2>, <h3>, <ul>, <li>, <strong>, <blockquote>) para ser renderizado num editor Rich Text da minha plataforma.\n`;
-      if (pbBanca) p += `Foque na abordagem, jurisprudência e doutrina mais cobradas pela banca ${pbBanca}.\n`;
+      p += `Crie ${pbQuantidade} resumo(s) teórico(s) elegante(s), aprofundado(s) e estruturado(s) em formato de "Nota de Estudo" sobre o tema: ${pbAssunto || '[INSERIR TEMA]'}.\n`;
+      p += `O conteúdo DEVE SER ENVIADO EM HTML limpo (<h2>, <h3>, <ul>, <li>, <strong>, <blockquote>).\n`;
+      if (pbBanca) p += `Foque na abordagem da banca ${pbBanca}.\n`;
+    } else if (pbTipo === 'qualquer') {
+      p += `Extraia ou gere até ${pbQuantidade} itens mistos em seus formatos originais (Múltipla Escolha, Certo/Errado ou Flashcards) sobre o tema: ${pbAssunto || '[INSERIR TEMA]'}.\n`;
+      p += `Para questões de Certo/Errado, é OBRIGATÓRIO incluir TODO o texto de comando e contexto que antecede a assertiva, removendo apenas a numeração.\n`;
     } else {
       const qType = pbTipo === 'certo_errado' ? 'do tipo CERTO ou ERRADO' : pbTipo === 'multipla_escolha' ? 'de múltipla escolha (com 5 alternativas: A, B, C, D, E)' : 'flashcards curtos e diretos (pergunta e resposta)';
       
       if (pbOrigem === 'extrair_pdf') {
-        p += `Formate as questões extraídas rigorosamente no modelo ${qType}.\n`;
+        p += `Varra o material e extraia rigorosamente APENAS itens que já estejam no formato ${qType}.\n`;
       } else {
-        const ineditaText = pbIneditas ? 'INÉDITAS' : `reais de provas passadas (focando nos anos de ${pbAnos})`;
+        const ineditaText = (pbOrigem === 'tema_livre' && !pbIneditas) ? `reais de provas passadas (focando nos anos de ${pbAnos})` : 'INÉDITAS';
         p += `Crie ${pbQuantidade} ${pbTipo === 'flashcard' ? 'flashcards' : 'questões'} ${ineditaText} ${qType} sobre o tema: ${pbAssunto || '[INSERIR TEMA]'}.\n`;
       }
       
       if (pbBanca && pbTipo !== 'flashcard' && pbOrigem !== 'extrair_pdf') p += `Siga rigorosamente o estilo de cobrança, vocabulário e pegadinhas típicas da banca ${pbBanca}.\n`;
       if (pbDificuldade !== 'Qualquer' && pbOrigem !== 'extrair_pdf') p += `Nível de dificuldade exigido: ${pbDificuldade}.\n`;
+      
+      if (pbTipo === 'certo_errado') {
+        p += `Nas questões de Certo/Errado, é OBRIGATÓRIO incluir TODO o texto de comando e contexto que antecede a assertiva (Ex: "Acerca da lei X, julgue o item. Assertiva..."), removendo apenas a numeração da questão.\n`;
+      }
     }
 
-    if (pbOrigem !== 'extrair_pdf' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo') {
+    if (pbOrigem === 'tema_livre' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbTipo !== 'qualquer') {
       if (pbFoco === 'Lei Seca') p += `\nFoque na "Letra da Lei" (Lei Seca), explorando prazos, exceções e trocas de palavras clássicas de bancas.\n`;
       if (pbFoco === 'Jurisprudência') p += `\nFoque na jurisprudência predominante e nas súmulas dos tribunais superiores (STF/STJ) sobre o tema.\n`;
       if (pbFoco === 'Casos Práticos') p += `\nCrie as questões utilizando Situações Hipotéticas (Casos Práticos) para que o candidato aplique a teoria no caso concreto.\n`;
@@ -226,8 +257,10 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
 
     p += `\nRegra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois, sem introduções ou explicações. O JSON deve seguir estritamente esta estrutura e nomes de chaves:\n\n`;
 
-    if (pbTipo === 'certo_errado') {
-      p += `\`\`\`json\n{\n  "tipo_importacao": "certo_errado",\n  "dados": [\n    {\n      "pergunta": "Texto da afirmativa aqui.",\n      "resposta": "Certo",\n      "justificativa": "Breve comentário com o embasamento legal ou teórico."\n    }\n  ]\n}\n\`\`\``;
+    if (pbTipo === 'qualquer') {
+      p += `\`\`\`json\n{\n  "tipo_importacao": "extracao_mista",\n  "dados": [\n    {\n      "formato": "multipla_escolha",\n      "enunciado": "Texto da questão...",\n      "alternativas": ["A) ...", "B) ...", "C) ...", "D) ...", "E) ..."],\n      "gabarito": "C",\n      "justificativa": "Comentário"\n    },\n    {\n      "formato": "certo_errado",\n      "enunciado": "Comando Completo + Assertiva...",\n      "resposta": "Certo",\n      "justificativa": "Comentário"\n    },\n    {\n      "formato": "flashcard",\n      "frente": "Pergunta",\n      "verso": "Resposta"\n    }\n  ]\n}\n\`\`\``;
+    } else if (pbTipo === 'certo_errado') {
+      p += `\`\`\`json\n{\n  "tipo_importacao": "certo_errado",\n  "dados": [\n    {\n      "pergunta": "Comando Completo + Texto da afirmativa aqui.",\n      "resposta": "Certo",\n      "justificativa": "Breve comentário com o embasamento legal ou teórico."\n    }\n  ]\n}\n\`\`\``;
     } else if (pbTipo === 'multipla_escolha') {
       p += `\`\`\`json\n{\n  "tipo_importacao": "multipla_escolha",\n  "dados": [\n    {\n      "enunciado": "Texto da questão",\n      "alternativas": ["A) ...", "B) ...", "C) ...", "D) ...", "E) ..."],\n      "gabarito": "C",\n      "justificativa": "Comentário com o embasamento"\n    }\n  ]\n}\n\`\`\``;
     } else if (pbTipo === 'flashcard') {
@@ -246,10 +279,10 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
     setTimeout(() => setIsCopied(false), 2000);
   };
 
-  // === CIRURGIA 2: Injetor de Massa Local com Stringify ===
-  const handleImport = async () => {
-    setStatus({ tipo: 'idle', msg: '' });
-    
+  // =========================================================================
+  // MOTOR CENTRAL DE INJEÇÃO (Usado pelo NOB e pela Cola Manual)
+  // =========================================================================
+  const executeInjection = async (jsonString: string) => {
     let targetDisciplineId = null;
     let targetTopicId = null;
     let targetNotebookId = null;
@@ -260,159 +293,172 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
       targetDisciplineId = disciplineNode ? disciplineNode.id : null;
       targetTopicId = topicNode ? topicNode.id : null;
 
-      if (!targetDisciplineId) {
-        setStatus({ tipo: 'error', msg: 'Erro crítico: Navegue e entre em uma Disciplina antes de importar.' });
-        return;
-      }
+      if (!targetDisciplineId) throw new Error('Navegue e entre em uma Disciplina na "Base de Destino" antes de gerar ou importar.');
     } else {
       const notebookNode = destPath.length > 0 ? destPath[destPath.length - 1] : null;
       targetNotebookId = notebookNode ? notebookNode.id : null;
 
-      if (!targetNotebookId) {
-        setStatus({ tipo: 'error', msg: 'Erro crítico: Navegue e entre em um Caderno antes de importar.' });
-        return;
-      }
+      if (!targetNotebookId) throw new Error('Navegue e entre em um Caderno na "Base de Destino" antes de gerar ou importar.');
     }
 
-    if (!jsonText.trim()) {
-      setStatus({ tipo: 'error', msg: 'Cole o código JSON gerado pela IA antes de continuar.' });
-      return;
-    }
-
-    setLoading(true);
-
+    let objetoJson;
     try {
-      let objetoJson;
-      try {
-        objetoJson = JSON.parse(jsonText);
-      } catch (erro) {
-        throw new Error('Erro de Sintaxe: O texto colado não é um formato JSON válido. Peça para a IA gerar sem formatação extra (apenas as chaves e colchetes).');
-      }
+      objetoJson = JSON.parse(jsonString);
+    } catch (erro) {
+      throw new Error('Erro de Sintaxe: O texto colado não é um formato JSON válido. Peça para a IA gerar sem formatação extra.');
+    }
 
-      if (!objetoJson.tipo_importacao || !objetoJson.dados) {
-        throw new Error('Estrutura Inválida: O JSON precisa ter as chaves "tipo_importacao" e "dados".');
-      }
+    if (!objetoJson.tipo_importacao || !objetoJson.dados) {
+      throw new Error('Estrutura Inválida: O JSON precisa ter as chaves "tipo_importacao" e "dados".');
+    }
 
-      const tipo = objetoJson.tipo_importacao;
-      let arrayDados = Array.isArray(objetoJson.dados) ? objetoJson.dados : [objetoJson.dados];
-      
-      let payloadParaSalvar: any[] = [];
+    const tipo = objetoJson.tipo_importacao;
+    let arrayDados = Array.isArray(objetoJson.dados) ? objetoJson.dados : [objetoJson.dados];
+    let payloadParaSalvar: any[] = [];
 
-      if (tipo === 'flashcard') {
-        payloadParaSalvar = arrayDados.map((item: any) => ({
-          discipline_id: targetDisciplineId,
-          topic_id: targetTopicId,
-          type: 'flashcard',
-          content: JSON.stringify({ type: 'flashcard', front: item.frente, back: item.verso }),
+    if (tipo === 'flashcard') {
+      payloadParaSalvar = arrayDados.map((item: any) => ({
+        discipline_id: targetDisciplineId, topic_id: targetTopicId, type: 'flashcard',
+        content: JSON.stringify({ type: 'flashcard', front: item.frente, back: item.verso }),
+        metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
+      }));
+    } else if (tipo === 'certo_errado') {
+      payloadParaSalvar = arrayDados.map((item: any) => ({
+        discipline_id: targetDisciplineId, topic_id: targetTopicId, type: 'true_false',
+        content: JSON.stringify({ prompt: item.pergunta, options: [ { id: 'C', text: 'Certo' }, { id: 'E', text: 'Errado' } ], correct_answer: [item.resposta.toUpperCase().startsWith('C') ? 'C' : 'E'], explanation: item.justificativa || '' }),
+        metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
+      }));
+    } else if (tipo === 'multipla_escolha') {
+      payloadParaSalvar = arrayDados.map((item: any) => {
+        const opcoesMapeadas = item.alternativas.map((alt: string) => ({ id: alt.charAt(0).toUpperCase(), text: alt.substring(3).trim() }));
+        return {
+          discipline_id: targetDisciplineId, topic_id: targetTopicId, type: 'multiple_choice',
+          content: JSON.stringify({ prompt: item.enunciado, options: opcoesMapeadas, correct_answer: [item.gabarito.toUpperCase()], explanation: item.justificativa || '' }),
           metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
-        }));
-      } 
-      else if (tipo === 'certo_errado') {
-        payloadParaSalvar = arrayDados.map((item: any) => ({
-          discipline_id: targetDisciplineId,
-          topic_id: targetTopicId,
-          type: 'true_false',
-          content: JSON.stringify({
-            prompt: item.pergunta,
-            options: [ { id: 'C', text: 'Certo' }, { id: 'E', text: 'Errado' } ],
-            correct_answer: [item.resposta.toUpperCase().startsWith('C') ? 'C' : 'E'],
-            explanation: item.justificativa || ''
-          }),
+        };
+      });
+    } else if (tipo === 'mapa_mental') {
+      payloadParaSalvar = arrayDados.map((item: any) => {
+        const { nodes, edges } = convertMindMapJsonToNodes(item.tema_central, item.ramos);
+        return {
+          discipline_id: targetDisciplineId, topic_id: targetTopicId, name: item.tema_central, type: 'mindmap',
+          content: JSON.stringify({ prompt: item.tema_central, nodes: nodes, edges: edges, edgeStyle: 'smoothstep' }),
           metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
-        }));
+        };
+      });
+    } else if (tipo === 'nota_estudo') {
+      payloadParaSalvar = arrayDados.map((item: any) => {
+        return {
+          discipline_id: targetDisciplineId, topic_id: targetTopicId, name: item.titulo, type: 'note',
+          content: JSON.stringify({ title: item.titulo, rawText: item.html }),
+          metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
+        };
+      });
+    } else if (tipo === 'extracao_mista') {
+      payloadParaSalvar = arrayDados.map((item: any) => {
+         if (item.formato === 'multipla_escolha') {
+            const opcoesMapeadas = (item.alternativas || []).map((alt: string) => {
+              const match = alt.match(/^([A-Ea-e])[\)\-\.]?\s*(.*)/);
+              if (match) return { id: match[1].toUpperCase(), text: match[2].trim() };
+              return { id: alt.charAt(0).toUpperCase(), text: alt.substring(3).trim() || alt };
+            });
+            return {
+              discipline_id: targetDisciplineId, topic_id: targetTopicId, type: 'multiple_choice',
+              content: JSON.stringify({ prompt: item.enunciado, options: opcoesMapeadas, correct_answer: [(item.gabarito || 'A').toUpperCase().charAt(0)], explanation: item.justificativa || '' }),
+              metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
+            };
+         } else if (item.formato === 'flashcard') {
+            return {
+              discipline_id: targetDisciplineId, topic_id: targetTopicId, type: 'flashcard',
+              content: JSON.stringify({ type: 'flashcard', front: item.frente || item.enunciado, back: item.verso || item.resposta }),
+              metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
+            };
+         } else {
+            return {
+              discipline_id: targetDisciplineId, topic_id: targetTopicId, type: 'true_false',
+              content: JSON.stringify({ prompt: item.enunciado || item.pergunta, options: [ { id: 'C', text: 'Certo' }, { id: 'E', text: 'Errado' } ], correct_answer: [(item.resposta || 'C').toUpperCase().startsWith('C') ? 'C' : 'E'], explanation: item.justificativa || '' }),
+              metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
+            };
+         }
+      });  
+    } else {
+      throw new Error(`Tipo de importação "${tipo}" desconhecido pelo sistema.`);
+    }
+
+    const insertedIds: string[] = [];
+    await database.write(async () => {
+      for (const p of payloadParaSalvar) {
+         const record = await database.get('questions').create((q: any) => {
+           q.disciplineId = p.discipline_id; q.topicId = p.topic_id; q.type = p.type;
+           if (p.name) q.name = p.name;
+           q.content = p.content; q.metadata = p.metadata;
+         });
+         insertedIds.push(record.id);
       }
-      else if (tipo === 'multipla_escolha') {
-        payloadParaSalvar = arrayDados.map((item: any) => {
-          const opcoesMapeadas = item.alternativas.map((alt: string) => ({
-            id: alt.charAt(0).toUpperCase(),
-            text: alt.substring(3).trim()
-          }));
-          return {
-            discipline_id: targetDisciplineId,
-            topic_id: targetTopicId,
-            type: 'multiple_choice',
-            content: JSON.stringify({
-              prompt: item.enunciado,
-              options: opcoesMapeadas,
-              correct_answer: [item.gabarito.toUpperCase()],
-              explanation: item.justificativa || ''
-            }),
-            metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
-          };
-        });
+      if (destMode === 'notebooks' && targetNotebookId && insertedIds.length > 0) {
+        for (const id of insertedIds) { await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetNotebookId; ni.itemId = id; }); }
       }
-      else if (tipo === 'mapa_mental') {
-        payloadParaSalvar = arrayDados.map((item: any) => {
-          const { nodes, edges } = convertMindMapJsonToNodes(item.tema_central, item.ramos);
-          return {
-            discipline_id: targetDisciplineId,
-            topic_id: targetTopicId,
-            name: item.tema_central,
-            type: 'mindmap',
-            content: JSON.stringify({
-              prompt: item.tema_central,
-              nodes: nodes,
-              edges: edges,
-              edgeStyle: 'smoothstep'
-            }),
-            metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
-          };
-        });
-      } else if (tipo === 'nota_estudo') {
-        payloadParaSalvar = arrayDados.map((item: any) => {
-          return {
-            discipline_id: targetDisciplineId,
-            topic_id: targetTopicId,
-            name: item.titulo,
-            type: 'note',
-            content: JSON.stringify({
-              title: item.titulo,
-              rawText: item.html
-            }),
-            metadata: JSON.stringify({ source: 'Importação IA', imported_at: new Date().toISOString() })
-          };
-        });
-      } else {
-        throw new Error(`Tipo de importação "${tipo}" desconhecido pelo sistema.`);
+    });
+
+    return insertedIds.length;
+  };
+
+  // === O GATILHO DIRETO DO NOB ===
+  const handleGenerateWithNOB = async () => {
+    if (destPath.length === 0) {
+      alert("Atenção: Selecione a Base de Destino (Disciplina ou Caderno) na tela principal antes de gerar!"); return;
+    }
+    if ((pbOrigem === 'extrair_pdf' || pbOrigem === 'gerar_pdf') && attachments.length === 0) {
+      alert("Atenção: Você selecionou uma opção que requer PDF, mas não anexou nenhum arquivo no clipe."); return;
+    }
+
+    setIsGeneratingNOB(true);
+    try {
+      let finalPrompt = generatePrompt();
+      if (attachments.length > 0) {
+         const fileNames = attachments.map(a => a.name).join(', ');
+         finalPrompt += `\n\n[O usuário anexou os seguintes arquivos para análise: ${fileNames}. Analise-os e extraia/gere o conteúdo solicitado.]`;
       }
 
-      // Executa a escrita em massa na RAM local
-      const insertedIds: string[] = [];
-      await database.write(async () => {
-        for (const p of payloadParaSalvar) {
-           const record = await database.get('questions').create((q: any) => {
-             q.disciplineId = p.discipline_id;
-             q.topicId = p.topic_id;
-             q.type = p.type;
-             if (p.name) q.name = p.name;
-             q.content = p.content;
-             q.metadata = p.metadata;
-           });
-           insertedIds.push(record.id);
-        }
-
-        // Se for Caderno, gera os links matemáticos locais na tabela notebook_items
-        if (destMode === 'notebooks' && targetNotebookId && insertedIds.length > 0) {
-          for (const id of insertedIds) {
-             await database.get('notebook_items').create((ni: any) => {
-               ni.notebookId = targetNotebookId;
-               ni.itemId = id;
-             });
-          }
-        }
+      const apiUrl = 'https://rei-study-app.vercel.app';
+      const response = await fetch(`${apiUrl}/api/nob`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ role: 'user', text: finalPrompt }], contextName: 'Importador em Massa', provider: selectedProvider, files: attachments })
       });
 
-      setStatus({ tipo: 'success', msg: `Sucesso! ${payloadParaSalvar.length} itens foram injetados na sua base local.` });
+      const rawText = await response.text();
+      let data;
+      try { data = JSON.parse(rawText); } catch (e) { throw new Error("A IA falhou ao processar a requisição ou o arquivo era muito pesado."); }
+      if (!data.success) throw new Error(data.error);
+
+      let jsonExtracted = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      const count = await executeInjection(jsonExtracted);
+
+      setStatus({ tipo: 'success', msg: `✅ Fantástico! O NOB fabricou e injetou ${count} itens na sua pasta de destino.` });
+      setIsPromptBuilderOpen(false); 
+      setAttachments([]); 
+      setJsonText("");
+
+    } catch (err: any) { alert(`⚠️ Falha na Geração: ${err.message}`); } 
+    finally { setIsGeneratingNOB(false); }
+  };
+
+  // === IMPORTAÇÃO MANUAL CLÁSSICA ===
+  const handleImport = async () => {
+    if (!jsonText.trim()) { setStatus({ tipo: 'error', msg: 'Cole o código JSON gerado pela IA antes de continuar.' }); return; }
+    setLoading(true);
+    try {
+      const count = await executeInjection(jsonText);
+      setStatus({ tipo: 'success', msg: `Sucesso! ${count} itens foram injetados na sua base local.` });
       setJsonText(""); 
-    } catch (erro: any) {
-      setStatus({ tipo: 'error', msg: erro.message });
-    } finally {
-      setLoading(false);
-    }
+    } catch (erro: any) { setStatus({ tipo: 'error', msg: erro.message }); } 
+    finally { setLoading(false); }
   };
 
   return (
     <div className="fixed inset-0 z-[99999] flex flex-col h-[100dvh] w-screen bg-fundo text-texto font-sans overflow-hidden animate-in fade-in zoom-in-95 duration-200 transition-colors">
+
+      <input type="file" multiple ref={fileInputRef} className="hidden" onChange={handleFileSelect} accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" />
       
       {/* HEADER ELEVADO COM DEGRADÊ */}
       <header className={`flex justify-between items-center p-4 md:p-6 border-b z-10 shadow-sm shrink-0 relative transition-colors duration-300 ${isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent border-sky-200/60' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'}`}>
@@ -555,8 +601,14 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
           {/* ============================================================== */}
           {isPromptBuilderOpen && (
             <div className="hidden md:flex bg-superficie p-8 rounded-3xl border border-borda shadow-md flex-col transition-colors animate-in fade-in slide-in-from-bottom-4">
-              <h2 className="text-2xl font-black mb-6 flex items-center gap-3 text-texto border-b border-borda pb-5">
-                <Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} /> Estúdio de Prompts
+              <h2 className="text-2xl font-black mb-6 flex items-center justify-between text-texto border-b border-borda pb-5">
+                <span className="flex items-center gap-3"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} /> Estúdio de Prompts</span>
+                <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className={`bg-fundo border border-borda rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none cursor-pointer text-opaco hover:text-texto`}>
+                   <option value="gemini">Gemini Flash (Padrão)</option>
+                   <option value="gemini_lite">Gemini Flash Lite (Rápido)</option>
+                   <option value="openai">ChatGPT (OpenAI)</option>
+                   <option value="groq">DeepSeek / Llama (Groq)</option>
+                </select>
               </h2>
 
               <div className="grid grid-cols-2 gap-8">
@@ -565,11 +617,36 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                   <div className="bg-fundo p-5 rounded-2xl border border-borda flex flex-col gap-3 shadow-sm">
                     <label className={`text-xs font-bold uppercase tracking-wider flex items-center gap-2 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Base da Inteligência</label>
                     <select value={pbOrigem} onChange={(e) => setPbOrigem(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
-                      <option value="tema_livre">Modo Livre (qualquer referência)</option>
+                      <option value="tema_livre">Referência Livre</option>
                       <option value="extrair_pdf">Extrair de PDF</option>
                       <option value="gerar_pdf">Usar PDF como Base</option>
                     </select>
                   </div>
+
+                  {/* ZONA DE ANEXO DE ARQUIVOS */}
+                    {(pbOrigem === 'extrair_pdf' || pbOrigem === 'gerar_pdf') && (
+                      <div className="mt-2 bg-superficie p-3 md:p-4 rounded-xl border border-dashed border-borda flex flex-col gap-2">
+                        <div className="flex justify-between items-center">
+                          <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider">Material de Base (PDF, DOC)</label>
+                          <button onClick={() => fileInputRef.current?.click()} className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] md:text-xs font-bold transition-colors cursor-pointer ${isLight ? 'bg-sky-100 text-sky-700 hover:bg-sky-200' : 'bg-[#00a8e1]/10 text-[#00a8e1] hover:bg-[#00a8e1]/20'}`}>
+                            <Paperclip size={14}/> Anexar
+                          </button>
+                        </div>
+                        {attachments.length > 0 && (
+                          <div className="flex flex-wrap gap-2 mt-2">
+                            {attachments.map((file, idx) => (
+                              <div key={idx} className={`flex items-center gap-2 px-2 py-1 rounded-md text-[10px] md:text-xs font-medium border shadow-sm ${isLight ? 'bg-white border-borda text-sky-700' : 'bg-fundo border-white/10 text-[#00a8e1]'}`}>
+                                <span className="truncate max-w-[150px]">{file.name}</span>
+                                <button onClick={() => removeAttachment(idx)} className="text-opaco hover:text-red-500 transition-colors cursor-pointer"><X size={12}/></button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {attachments.length === 0 && (
+                          <p className="text-[10px] md:text-xs text-opaco mt-1">Anexe um arquivo de referência para operar neste modo.</p>
+                        )}
+                      </div>
+                    )}
 
                   <div className="flex flex-col gap-4">
                     <div className="flex flex-col gap-2">
@@ -580,7 +657,8 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                         <option value="flashcard">Flashcards</option>
                         <option value="mapa_mental">Mapa Mental (Tópicos)</option>
                         <option value="nota_estudo">Nota de Estudo (Resumo)</option>
-                      </select>
+                    <option value="qualquer">Qualquer Formato (Misto)</option>
+                  </select>
                     </div>
 
                     <div className="flex flex-col gap-2">
@@ -589,7 +667,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                     </div>
 
                     {/* MOVIDO PARA A ESQUERDA: Origem das Questões */}
-                    {pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' && (
+                    {pbOrigem === 'tema_livre' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbTipo !== 'qualquer' && (
                       <div className="flex flex-col gap-3 mt-1 bg-fundo p-4 rounded-2xl border border-borda shadow-sm">
                         <label className="text-xs font-bold text-opaco uppercase tracking-wider">Origem das Questões</label>
                         <div className="flex items-center gap-4">
@@ -614,7 +692,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                     <div className="bg-fundo p-5 rounded-2xl border border-borda flex flex-col gap-3 shadow-sm">
                       <label className={`text-xs font-bold uppercase tracking-wider flex items-center gap-2 ${isLight ? 'text-amber-600' : 'text-yellow-500'}`}><FileText size={16}/> 2. Foco da Cobrança</label>
                       <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer shadow-sm ${isLight ? 'focus:border-amber-500' : 'focus:border-yellow-500'}`}>
-                        <option value="Geral">Misto (Lei, Doutrina e Jurisprudência)</option>
+                        <option value="Geral">Modo Geral</option>
                         <option value="Lei Seca">Lei Seca (Prazos e pegadinhas)</option>
                         <option value="Jurisprudência">Jurisprudência (Súmulas STF/STJ)</option>
                         <option value="Casos Práticos">Casos Práticos (Situações Hipotéticas)</option>
@@ -627,7 +705,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                       <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Quantidade</label>
                       <input type="number" min="1" max="100" value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none text-center font-bold ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
                     </div>
-                    {pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' && (
+                    {pbOrigem === 'tema_livre' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbTipo !== 'qualquer' && (
                       <div className="flex flex-col gap-2">
                         <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Dificuldade</label>
                         <select value={pbDificuldade} onChange={(e) => setPbDificuldade(e.target.value)} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
@@ -657,13 +735,21 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                 </div>
               </div>
 
-              {/* BOTÃO COPIAR (Desktop) */}
-              <div className="mt-8 flex justify-end shrink-0 border-t border-borda pt-6">
+              {/* === PAINEL DE BOTÕES DUPLO DO ESTÚDIO (Desktop) === */}
+              <div className="mt-8 flex justify-end shrink-0 border-t border-borda pt-6 gap-3">
                 <button 
                   onClick={handleCopyPrompt}
-                  className={`px-8 py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-600 text-white shadow-emerald-600/30' : 'bg-green-500 text-white shadow-green-500/20') : (isLight ? 'bg-sky-600 text-white hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20')}`}
+                  className={`px-6 py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-green-500/20 text-green-400 border-green-500/30') : (isLight ? 'bg-white text-opaco hover:text-sky-600 border border-borda shadow-sm' : 'bg-transparent text-opaco border border-borda hover:text-[#00a8e1] hover:border-[#00a8e1]/50')} border`}
                 >
                   {isCopied ? <><CheckCircle2 size={18}/> Copiado!</> : <><Copy size={18}/> Copiar Prompt</>}
+                </button>
+
+                <button 
+                  onClick={handleGenerateWithNOB}
+                  disabled={isGeneratingNOB}
+                  className={`px-8 py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
+                >
+                  {isGeneratingNOB ? <><Loader2 className="animate-spin" size={18}/> Processando...</> : <><BrainCircuit size={18}/> Gerar Direto com NOB</>}
                 </button>
               </div>
             </div>
@@ -690,14 +776,42 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
 
             <div className="flex-1 overflow-y-auto p-4 md:p-6 hide-scrollbar md:custom-scrollbar flex flex-col gap-6">
               
-              {/* BLOCO 1: O MODO DE AÇÃO */}
+              {/* BLOCO 1: O MODO DE AÇÃO (Com Provider e Anexos) */}
               <div className="bg-fundo p-4 md:p-5 rounded-2xl border border-borda flex flex-col gap-3 transition-colors shadow-sm">
-                <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Base da Inteligência</label>
+                <div className="flex justify-between items-center">
+                   <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Base da Inteligência</label>
+                   <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className={`bg-transparent text-[10px] font-bold text-opaco focus:outline-none cursor-pointer`}>
+                      <option value="gemini" className="bg-superficie">Gemini Flash</option>
+                      <option value="gemini_lite" className="bg-superficie">Gemini Lite</option>
+                      <option value="openai" className="bg-superficie">ChatGPT</option>
+                   </select>
+                </div>
                 <select value={pbOrigem} onChange={(e) => setPbOrigem(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
-                  <option value="tema_livre">Modo Livre (qualquer referência)</option>
+                  <option value="tema_livre">Referência Livre</option>
                   <option value="extrair_pdf">Extrair de PDF</option>
                   <option value="gerar_pdf">Usar PDF como Base</option>
                 </select>
+
+                {(pbOrigem === 'extrair_pdf' || pbOrigem === 'gerar_pdf') && (
+                  <div className="mt-2 bg-superficie p-3 rounded-xl border border-dashed border-borda flex flex-col gap-2">
+                    <div className="flex justify-between items-center">
+                      <label className="text-[10px] font-bold text-opaco uppercase tracking-wider">PDF de Referência</label>
+                      <button onClick={() => fileInputRef.current?.click()} className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${isLight ? 'bg-sky-100 text-sky-700 hover:bg-sky-200' : 'bg-[#00a8e1]/10 text-[#00a8e1] hover:bg-[#00a8e1]/20'}`}>
+                        <Paperclip size={14}/> Anexar
+                      </button>
+                    </div>
+                    {attachments.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {attachments.map((file, idx) => (
+                          <div key={idx} className={`flex items-center gap-2 px-2 py-1 rounded-md text-[10px] font-medium border shadow-sm ${isLight ? 'bg-white border-borda text-sky-700' : 'bg-fundo border-white/10 text-[#00a8e1]'}`}>
+                            <span className="truncate max-w-[120px]">{file.name}</span>
+                            <button onClick={() => removeAttachment(idx)} className="text-opaco hover:text-red-500 transition-colors cursor-pointer"><X size={12}/></button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* BLOCO 2: FORMATO E ASSUNTO */}
@@ -710,6 +824,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                     <option value="flashcard">Flashcards</option>
                     <option value="mapa_mental">Mapa Mental (Tópicos)</option>
                     <option value="nota_estudo">Nota de Estudo (Resumo)</option>
+                    <option value="qualquer">Qualquer Formato (Misto)</option>
                   </select>
                 </div>
 
@@ -724,7 +839,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                 <div className="bg-fundo p-4 md:p-5 rounded-2xl border border-borda flex flex-col gap-3 transition-colors shadow-sm">
                   <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${isLight ? 'text-amber-600' : 'text-yellow-500'}`}><FileText size={16}/> 2. Foco da Cobrança</label>
                   <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-amber-500' : 'focus:border-yellow-500'}`}>
-                    <option value="Geral">Misto (Lei, Doutrina e Jurisprudência)</option>
+                    <option value="Geral">Modo Geral</option>
                     <option value="Lei Seca">Lei Seca (Prazos e pegadinhas)</option>
                     <option value="Jurisprudência">Jurisprudência (Súmulas STF/STJ)</option>
                     <option value="Casos Práticos">Casos Práticos (Situações Hipotéticas)</option>
@@ -785,12 +900,20 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
 
             </div>
 
-            <div className="p-4 md:p-6 border-t border-borda bg-superficie md:bg-fundo transition-colors pb-safe shrink-0">
+            <div className="p-4 md:p-6 border-t border-borda bg-superficie md:bg-fundo transition-colors pb-safe shrink-0 flex flex-col gap-3">
               <button 
                 onClick={handleCopyPrompt}
-                className={`w-full py-3.5 md:py-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-600 text-white shadow-emerald-600/30' : 'bg-green-500 text-white shadow-green-500/20') : (isLight ? 'bg-sky-600 text-white hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20')}`}
+                className={`w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-green-500/20 text-green-400 border-green-500/30') : (isLight ? 'bg-white text-opaco hover:text-sky-600 border border-borda shadow-sm' : 'bg-transparent text-opaco border border-borda hover:text-[#00a8e1] hover:border-[#00a8e1]/50')} border`}
               >
                 {isCopied ? <><CheckCircle2 size={18}/> Copiado!</> : <><Copy size={18}/> Copiar Prompt</>}
+              </button>
+
+              <button 
+                onClick={handleGenerateWithNOB}
+                disabled={isGeneratingNOB}
+                className={`w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
+              >
+                {isGeneratingNOB ? <><Loader2 className="animate-spin" size={18}/> Processando...</> : <><BrainCircuit size={18}/> Gerar Direto com NOB</>}
               </button>
             </div>
 

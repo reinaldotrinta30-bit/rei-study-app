@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Calendar, BookOpen, Play, ChevronRight, CheckCircle2, Loader2, CalendarDays, Settings, ListTodo, Trash2, Plus, RefreshCw, Filter, ChevronDown, List, FolderTree, Wand2, Copy, Code2, ArrowRightLeft, Repeat, RotateCcw  } from 'lucide-react';
+import { X, Calendar, BookOpen, Play, ChevronRight, CheckCircle2, Loader2, CalendarDays, Settings, ListTodo, Trash2, Plus, RefreshCw, Filter, ChevronDown, List, FolderTree, Wand2, Copy, Code2, ArrowRightLeft, Repeat, RotateCcw, BrainCircuit, Paperclip  } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
@@ -76,6 +76,29 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
   const [pbFoco, setPbFoco] = useState('completo');
   const [pbDisciplinasEspecificas, setPbDisciplinasEspecificas] = useState('');
   const [isCopied, setIsCopied] = useState(false);
+
+  // === ESTADOS DO MOTOR DO NOB INTEGRADO NO EDITAL ===
+  const [isGeneratingNOB, setIsGeneratingNOB] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState<'gemini' | 'gemini_lite' | 'openai' | 'groq'>('gemini');
+  const [attachments, setAttachments] = useState<{name: string, type: string, base64: string}[]>([]);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64 = event.target?.result as string;
+        setAttachments(prev => [...prev, { name: file.name, type: file.type, base64 }]);
+      };
+      reader.readAsDataURL(file);
+    });
+    if (e.target) e.target.value = '';
+  };
+
+  const removeAttachment = (index: number) => {
+    setAttachments(prev => prev.filter((_, i) => i !== index));
+  };
 
   // === ESTADOS DA RECORRÊNCIA FLEXÍVEL ===
   const [recurrenceConfig, setRecurrenceConfig] = useState<{ global: number, globalMode: 'consecutive'|'interleaved', exceptions: Record<string, number>, exceptionModes: Record<string, 'consecutive'|'interleaved'> }>({ global: 2, globalMode: 'consecutive', exceptions: {}, exceptionModes: {} });
@@ -170,6 +193,44 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
     navigator.clipboard.writeText(generateSyllabusPrompt());
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  const handleGenerateWithNOB = async () => {
+    if (pbModo === 'anexo' && attachments.length === 0) {
+      alert("Atenção: Você selecionou a opção de anexar o edital, mas não incluiu nenhum arquivo no clipe.");
+      return;
+    }
+    setIsGeneratingNOB(true);
+    try {
+      let finalPrompt = generateSyllabusPrompt();
+      if (attachments.length > 0) {
+         const fileNames = attachments.map(a => a.name).join(', ');
+         finalPrompt += `\n\n[O usuário anexou os seguintes arquivos de edital: ${fileNames}. Leia este documento com máxima atenção para extrair a estrutura solicitada.]`;
+      }
+
+      const apiUrl = 'https://rei-study-app.vercel.app';
+      const response = await fetch(`${apiUrl}/api/nob`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ role: 'user', text: finalPrompt }], contextName: 'Estruturador de Edital', provider: selectedProvider, files: attachments })
+      });
+
+      const rawText = await response.text();
+      let data;
+      try { data = JSON.parse(rawText); } catch (e) { throw new Error("A IA falhou ao processar a requisição ou o edital era muito pesado."); }
+      if (!data.success) throw new Error(data.error);
+
+      // Limpeza tática do retorno para garantir que ele só jogue a hierarquia limpa na caixa
+      let extractedText = data.text.replace(/```text/g, '').replace(/```/g, '').trim();
+
+      setRawStructure(extractedText);
+      setIsPromptBuilderOpen(false);
+      setAttachments([]);
+      setStep(2); // Muda para o passo 2 automaticamente onde a caixa de texto está!
+    } catch (err: any) {
+      alert(`⚠️ Falha no Mapeamento: ${err.message}`);
+    } finally {
+      setIsGeneratingNOB(false);
+    }
   };
 
   useEffect(() => {
@@ -872,6 +933,7 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
 
   return (
     <div className="fixed inset-0 z-[9999] flex justify-center items-end md:items-center">
+      <input type="file" multiple ref={fileInputRef} className="hidden" onChange={handleFileSelect} accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" />
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300" onClick={handleSafeClose} />
       
       <div className="relative w-full h-[100dvh] md:h-[90vh] md:max-w-[1100px] bg-superficie shadow-[0_20px_60px_rgba(0,0,0,0.4)] md:border border-borda rounded-none md:rounded-3xl flex flex-col animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 overflow-hidden transition-colors">
@@ -1189,8 +1251,16 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
             <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
             
             <div className="p-4 md:p-6 border-b border-borda flex justify-between items-center transition-colors max-md:pt-2 max-md:border-none shrink-0">
-              <h3 className="text-base md:text-xl font-black flex items-center gap-2 text-texto"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={24}/> Estruturador de Edital Premium</h3>
-              <button onClick={() => setIsPromptBuilderOpen(false)} className="text-opaco hover:text-texto bg-hover rounded-full transition-colors cursor-pointer p-2"><X size={20}/></button>
+              <h3 className="text-base md:text-xl font-black flex items-center gap-2 text-texto"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={24}/> Estruturador de Edital</h3>
+              <div className="flex items-center gap-3">
+                <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className={`hidden md:block bg-fundo border border-borda rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none cursor-pointer text-opaco hover:text-texto`}>
+                   <option value="gemini">Gemini Flash (Padrão)</option>
+                   <option value="gemini_lite">Gemini Flash Lite (Rápido)</option>
+                   <option value="openai">ChatGPT (OpenAI)</option>
+                   <option value="groq">DeepSeek / Llama (Groq)</option>
+                </select>
+                <button onClick={() => setIsPromptBuilderOpen(false)} className="text-opaco hover:text-texto bg-hover rounded-full transition-colors cursor-pointer p-2"><X size={20}/></button>
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
@@ -1214,11 +1284,43 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
                   {/* Origem e Foco */}
                   <div className={`p-4 md:p-5 rounded-2xl border flex flex-col gap-4 transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-fundo border-borda'}`}>
                     <div>
-                      <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 mb-3 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Origem do Edital</label>
+                      <div className="flex justify-between items-center mb-3">
+                        <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Origem do Edital</label>
+                        <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className={`md:hidden bg-transparent text-[10px] font-bold text-opaco focus:outline-none cursor-pointer`}>
+                          <option value="gemini">Gemini Flash</option>
+                          <option value="gemini_lite">Gemini Lite</option>
+                          <option value="openai">ChatGPT</option>
+                          <option value="groq">DeepSeek/Llama</option>
+                        </select>
+                      </div>
                       <select value={pbModo} onChange={(e) => setPbModo(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
-                        <option value="anexo">Vou colar o edital para ela</option>
-                        <option value="ia">A IA deve buscar o edital sozinha</option>
+                        <option value="anexo">Vou anexar o Edital</option>
+                        <option value="ia">A IA deve buscar o Edital</option>
                       </select>
+
+                      {pbModo === 'anexo' && (
+                        <div className="mt-3 bg-superficie p-3 rounded-xl border border-dashed border-borda flex flex-col gap-2">
+                          <div className="flex justify-between items-center">
+                            <label className="text-[10px] font-bold text-opaco uppercase tracking-wider">Edital de Referência (PDF, DOC)</label>
+                            <button onClick={() => fileInputRef.current?.click()} className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${isLight ? 'bg-sky-100 text-sky-700 hover:bg-sky-200' : 'bg-[#00a8e1]/10 text-[#00a8e1] hover:bg-[#00a8e1]/20'}`}>
+                              <Paperclip size={14}/> Anexar
+                            </button>
+                          </div>
+                          {attachments.length > 0 && (
+                            <div className="flex flex-wrap gap-2 mt-2">
+                              {attachments.map((file, idx) => (
+                                <div key={idx} className={`flex items-center gap-2 px-2 py-1 rounded-md text-[10px] font-medium border shadow-sm ${isLight ? 'bg-white border-borda text-sky-700' : 'bg-fundo border-white/10 text-[#00a8e1]'}`}>
+                                  <span className="truncate max-w-[120px]">{file.name}</span>
+                                  <button onClick={() => removeAttachment(idx)} className="text-opaco hover:text-red-500 transition-colors cursor-pointer"><X size={12}/></button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {attachments.length === 0 && (
+                            <p className="text-[10px] text-opaco mt-1">Anexe o arquivo do edital para o NOB mapear a estrutura.</p>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="w-full h-px bg-borda"></div>
                     <div>
@@ -1243,12 +1345,20 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
                     {generateSyllabusPrompt()}
                   </div>
 
-                  <div className="mt-4 md:mt-6 shrink-0">
+                  <div className="mt-4 md:mt-6 shrink-0 flex flex-col md:flex-row gap-3">
                     <button 
                       onClick={handleCopyPrompt}
-                      className={`w-full py-3.5 md:py-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-600 text-white shadow-emerald-600/30' : 'bg-green-500 text-white shadow-green-500/20') : (isLight ? 'bg-sky-600 text-white hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20')}`}
+                      className={`w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-green-500/20 text-green-400 border-green-500/30') : (isLight ? 'bg-white text-opaco hover:text-sky-600 border border-borda shadow-sm' : 'bg-transparent text-opaco border border-borda hover:text-[#00a8e1] hover:border-[#00a8e1]/50')} border`}
                     >
-                      {isCopied ? <><CheckCircle2 size={18}/> Pronto para usar na sua IA!</> : <><Copy size={18}/> Copiar Prompt Completo</>}
+                      {isCopied ? <><CheckCircle2 size={18}/> Copiado!</> : <><Copy size={18}/> Copiar Prompt</>}
+                    </button>
+
+                    <button 
+                      onClick={handleGenerateWithNOB}
+                      disabled={isGeneratingNOB}
+                      className={`w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
+                    >
+                      {isGeneratingNOB ? <><Loader2 className="animate-spin" size={18}/> Processando Edital...</> : <><BrainCircuit size={18}/> Mapear Direto com NOB</>}
                     </button>
                   </div>
                 </div>

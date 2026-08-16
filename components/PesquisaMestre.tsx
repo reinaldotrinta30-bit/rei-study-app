@@ -908,20 +908,18 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
 
     try {
       // A ISCA DE RAG (Força o motor do Supabase a achar as questões no PDF grande)
-      const secretPrompt = `[BUSCA RAG: "assinale a alternativa correta", "a)", "b)", "c)", "d)", "certo", "errado", "julgue o item", "gabarito"]
+     const secretPrompt = `[BUSCA RAG: "assinale a alternativa correta", "a)", "b)", "c)", "d)", "certo", "errado", "julgue o item", "gabarito"]
       
-      ATENÇÃO: MODO DE EXTRAÇÃO LITERAL RESTRITA (SCANNER).
-      Você é um extrator de dados automatizado. Sua ÚNICA função é ler o documento anexo e COPIAR fielmente as questões presentes nele, palavra por palavra.
-      NÃO CRIE, NÃO INVENTE, NÃO ADAPTE NENHUMA QUESTÃO.
-      Apenas TRANSCREVA exatamente o que está no texto do arquivo anexado.
+      ATENÇÃO: MODO DE EXTRAÇÃO MISTA RESTRITA (SCANNER).
+      Você é um extrator de dados automatizado. Sua ÚNICA função é ler o documento anexo e COPIAR fielmente os itens presentes nele.
+      NÃO CRIE, NÃO INVENTE, NÃO ADAPTE NADA.
+      
+      Quantidade máxima solicitada: ${quantidadeFinal} itens.
+      Filtro do usuário: "${instructions}"
 
-      Quantidade solicitada para extração: ${quantidadeFinal} questões.
-      Filtro/Regra do usuário: "${instructions || 'Extraia as questões exatamente na ordem em que aparecem no documento.'}"
-
-      - Se o documento contiver questões de Múltipla Escolha, copie o enunciado e as alternativas EXATAMENTE como estão no texto.
-      - Se contiver questões de Certo/Errado, copie o enunciado EXATAMENTE como está.
-      - Se NÃO houver justificativa ou gabarito, deixe o campo "justificativa" vazio e deduza a resposta mais coerente, ou use 'A' / 'C'.
-      - Se não houver a quantidade solicitada, extraia apenas o que encontrar. NUNCA invente questões para completar a cota.
+      🚨 REGRA DE QUANTIDADE ABSOLUTA: Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} mas só existirem 4 no texto, retorne APENAS as 4. É ESTRITAMENTE PROIBIDO inventar questões para completar a cota.
+      
+      🚨 REGRA DE COMANDO (CERTO/ERRADO): Se o item for de Certo/Errado, você é OBRIGADO a incluir TODO o texto de comando e contexto que antecede a assertiva (Ex: "A respeito dos atos administrativos, julgue o item a seguir. Assertiva..."), removendo apenas a numeração da questão.
 
       Retorne EXCLUSIVAMENTE um bloco de código em formato JSON. O JSON deve seguir estritamente esta estrutura:
       \`\`\`json
@@ -930,16 +928,21 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         "dados": [
           {
             "formato": "multipla_escolha",
-            "enunciado": "Texto exato da questão...",
+            "enunciado": "Texto exato...",
             "alternativas": ["A) texto", "B) texto", "C) texto", "D) texto", "E) texto"],
             "gabarito": "A",
-            "justificativa": "Comentário exato (se houver, senão vazio)"
+            "justificativa": "Comentário exato (se houver)"
           },
           {
             "formato": "certo_errado",
-            "enunciado": "Texto exato da assertiva...",
+            "enunciado": "Comando + Texto exato da assertiva...",
             "resposta": "Certo",
-            "justificativa": "Comentário exato (se houver, senão vazio)"
+            "justificativa": "Comentário exato"
+          },
+          {
+            "formato": "flashcard",
+            "frente": "Pergunta",
+            "verso": "Resposta"
           }
         ]
       }
@@ -975,13 +978,15 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
 
            if (item.formato === 'multipla_escolha') {
              type = 'multiple_choice';
-             // Engenharia Avançada de quebra de alternativas à prova de falhas (Aceita "A)", "a -", etc)
              contentObj.options = (item.alternativas || []).map((alt: string) => {
                const match = alt.match(/^([A-Ea-e])[\)\-\.]?\s*(.*)/);
                if (match) return { id: match[1].toUpperCase(), text: match[2].trim() };
                return { id: alt.charAt(0).toUpperCase(), text: alt.substring(3).trim() || alt };
              });
              contentObj.correct_answer = [(item.gabarito || 'A').toUpperCase().charAt(0)];
+           } else if (item.formato === 'flashcard') {
+             type = 'flashcard';
+             contentObj = { type: 'flashcard', front: item.frente || item.enunciado, back: item.verso || item.resposta };
            } else {
              type = 'true_false';
              contentObj.options = [ { id: 'C', text: 'Certo' }, { id: 'E', text: 'Errado' } ];
@@ -1005,7 +1010,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         text: `✅ **Extração Concluída!** O Scanner leu o documento anexo e transcreveu fielmente **${insertedIds.length} questões** para a pasta **${ctx.name}**. O que deseja fazer agora?`,
         actions: [
           { type: 'play_avulso', payload: { itemIds: insertedIds.join(','), category: 'questions' } },
-          { type: 'view_folder', payload: { context: ctx } }
+          { type: 'view_folder', payload: { context: ctx, module: 'question' } }
         ]
       }]);
     } catch (error: any) {
@@ -1051,7 +1056,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
 
     let comportamentIA = "Crie flashcards curtos, diretos e de alto nível usando sua base de conhecimento.";
     if (origemOverride === 'extrair_pdf') {
-       comportamentIA = "ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Sua única missão é ler o documento fornecido na base e TRANSCREVER as informações para o formato JSON de flashcards (Frente e Verso). NÃO invente dados novos, NÃO altere o sentido original.";
+       comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Sua única missão é ler o documento fornecido na base e TRANSCREVER as informações para o formato JSON de flashcards (Frente e Verso). NÃO altere o sentido original.`;
     } else if (origemOverride === 'gerar_pdf') {
        comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar flashcards novos inspirados nele. Não copie grandes blocos literalmente e não use fontes externas.";
     }
@@ -1150,7 +1155,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         text: `✅ **Operação Concluída!** Foram fabricados e injetados **${insertedIds.length} flashcards** diretamente na pasta **${ctx.name}**. O que deseja fazer agora?`,
         actions: [
           { type: 'play_avulso', payload: { itemIds: insertedIds.join(','), category: 'flashcard' } },
-          { type: 'view_folder', payload: { context: ctx } }
+          { type: 'view_folder', payload: { context: ctx, module: 'flashcard' } }
         ]
       }]);
 
@@ -1203,9 +1208,9 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     setMessages(prev => [...prev, ...msgs]);
 
     // Ajuste dinâmico do comportamento da IA com base na Origem
-    let comportamentIA = "Crie questões inéditas usando sua base de conhecimento ampla.";
+   let comportamentIA = "Crie questões inéditas usando sua base de conhecimento ampla.";
     if (origemOverride === 'extrair_pdf') {
-       comportamentIA = "ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Sua única missão é ler o documento fornecido na base e TRANSCREVER as questões que já existem lá para o formato JSON. NÃO invente alternativas novas, NÃO altere o texto original.";
+       comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Sua única missão é ler o documento fornecido na base e TRANSCREVER as questões que já existem lá para o formato JSON. NÃO invente alternativas novas, NÃO altere o texto original.`;
     } else if (origemOverride === 'gerar_pdf') {
        comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar questões novas inspiradas nele. Não copie literalmente e não use fontes externas.";
     }
@@ -1317,7 +1322,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         text: `✅ **Operação Concluída!** Foram criadas e injetadas **${insertedIds.length} questões de múltipla escolha** na pasta **${ctx.name}**. O que deseja fazer agora?`,
         actions: [
           { type: 'play_avulso', payload: { itemIds: insertedIds.join(','), category: 'questions' } },
-          { type: 'view_folder', payload: { context: ctx } }
+          { type: 'view_folder', payload: { context: ctx, module: 'question' } }
         ]
       }]);
 
@@ -1369,9 +1374,9 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Elaborando **${quantidadeFinal} item(ns) de Certo ou Errado** para **${ctx.name}**. Aguarde...` });
     setMessages(prev => [...prev, ...msgs]);
 
-    let comportamentIA = "Crie assertivas inéditas usando sua base de conhecimento ampla.";
+    let comportamentIA = "Crie assertivas inéditas usando sua base de conhecimento ampla. Nas questões, é OBRIGATÓRIO incluir TODO o texto de comando e contexto que antecede a assertiva, removendo apenas a numeração.";
     if (origemOverride === 'extrair_pdf') {
-       comportamentIA = "ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Sua única missão é ler o documento fornecido na base e TRANSCREVER as afirmações ou questões de certo/errado que já existem lá para o formato JSON. NÃO invente assertivas novas.";
+       comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Lembre-se: é OBRIGATÓRIO incluir TODO o comando e contexto que antecede a assertiva (Ex: 'Com base na lei X, julgue o item. Assertiva...'), removendo apenas a numeração.`;
     } else if (origemOverride === 'gerar_pdf') {
        comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar assertivas novas inspiradas nele. Não use fontes externas.";
     }
@@ -1474,7 +1479,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         text: `✅ **Operação Concluída!** Foram criadas e injetadas **${insertedIds.length} assertivas (Certo/Errado)** na pasta **${ctx.name}**. O que deseja fazer agora?`,
         actions: [
           { type: 'play_avulso', payload: { itemIds: insertedIds.join(','), category: 'questions' } },
-          { type: 'view_folder', payload: { context: ctx } }
+          { type: 'view_folder', payload: { context: ctx, module: 'question' } }
         ]
       }]);
 
@@ -1599,7 +1604,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         role: 'nob', 
         text: `✅ **Mapa Construído!** Um mapa mental estruturado foi injetado na pasta **${ctx.name}**. O que deseja fazer agora?`,
         actions: [
-          { type: 'view_folder', payload: { context: ctx } }
+          { type: 'view_folder', payload: { context: ctx, module: 'mindmap' } }
         ]
       }]);
     } catch (error: any) {
@@ -1711,7 +1716,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         role: 'nob', 
         text: `✅ **Resumo Criado!** Uma Nota de Estudo completa foi injetada na pasta **${ctx.name}**. O que deseja fazer agora?`,
         actions: [
-          { type: 'view_folder', payload: { context: ctx } }
+          { type: 'view_folder', payload: { context: ctx, module: 'note' } }
         ]
       }]);
     } catch (error: any) {
@@ -2191,23 +2196,26 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       });
     } else if (action.type === 'view_folder') {
       const ctx = action.payload.context;
+      const targetModule = action.payload.module; // <--- CAPTURA O MÓDULO ALVO
+      
       if (ctx && ctx.type !== 'livre') {
-        // MÁGICA: O NOB instrui o Dashboard a navegar!
         if (ctx.type === 'notebook') {
             sessionStorage.setItem('reino_pending_navigation', 'notebooks');
             sessionStorage.setItem('reino_folderPath', JSON.stringify([ctx]));
         } else {
-            // O Dashboard precisa saber qual é a trilha principal.
-            // Para mantermos a navegação flexível, se for uma disciplina ou tópico, guardamos o rastro.
             const trackId = ctx.type === 'discipline' ? ctx.track_id : (ctx.type === 'topic' ? ctx.track_id : ctx.id);
             if (trackId) sessionStorage.setItem('reino_activeTrack', trackId);
             sessionStorage.setItem('reino_folderPath', JSON.stringify([ctx]));
         }
+        
+        // MÁGICA: Grava na sessão qual módulo o Dashboard deve abrir
+        if (targetModule) {
+            sessionStorage.setItem('reino_pending_category', targetModule);
+        }
       }
-      // Fecha a interface do NOB para revelar o Dashboard na pasta onde o material foi salvo
       handleSafeClose();
     }
-  };
+  };  
 
   // Componente Reutilizável: O Navegador de Pastas do Contexto
   const ContextNavigator = () => (
@@ -2297,6 +2305,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       case 'flashcard': handleGenerateFlashcards(ordemAvancada, pbQuantidade); break;
       case 'mapa_mental': handleGenerateMindMap(ordemAvancada); break;
       case 'nota_estudo': handleGenerateNote(ordemAvancada); break;
+      case 'qualquer': handleExtractLiteral(pbQuantidade, undefined, ordemAvancada, attachments); break;
     }
   };
 
@@ -2324,7 +2333,8 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
              <option value="flashcard">Flashcards</option>
              <option value="mapa_mental">Mapa Mental</option>
              <option value="nota_estudo">Nota de Estudo</option>
-           </select>
+              <option value="qualquer">Qualquer Formato (Misto)</option>
+             </select>
          </div>
          <div className="flex flex-col gap-1">
            <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Tema / Assunto</label>

@@ -497,7 +497,15 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   useEffect(() => { sessionStorage.setItem('reino_folderPath', JSON.stringify(folderPath)); }, [folderPath]);
 
   useEffect(() => { 
-    setSelectedCategory(null); 
+    // MÁGICA: Se o NOB deixou um bilhete pedindo para abrir um módulo, nós abrimos!
+    const pendingCategory = sessionStorage.getItem('reino_pending_category');
+    if (pendingCategory) {
+      setSelectedCategory(pendingCategory as 'question' | 'flashcard' | 'mindmap' | 'note');
+      sessionStorage.removeItem('reino_pending_category');
+    } else {
+      setSelectedCategory(null); 
+    }
+    
     setIsSelectionMode(false);
     setSelectedIds([]);
   }, [folderPath]);
@@ -985,36 +993,36 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
          // =========================================================
          const deepCopyTopic = async (sourceTopicId: string, sourceName: string, targetParentId: string | null, targetDisciplineId: string | null) => {
             const newTopic = await database.get('topics').create((t: any) => {
-                t.name = sourceName; t._raw.name = sourceName;
-                t.disciplineId = targetDisciplineId; t._raw.discipline_id = targetDisciplineId;
-                t.parentId = targetParentId; t._raw.parent_id = targetParentId;
+                t.name = sourceName; (t as any)._raw.name = sourceName;
+                t.disciplineId = targetDisciplineId; (t as any)._raw.discipline_id = targetDisciplineId;
+                t.parentId = targetParentId; (t as any)._raw.parent_id = targetParentId;
             });
             
             const files = await database.get('questions').query(Q.where('topic_id', sourceTopicId)).fetch();
             for (const f of files) {
                 await database.get('questions').create((q: any) => {
-                    q.type = f._raw.type; q._raw.type = f._raw.type;
-                    q.content = f._raw.content; q._raw.content = f._raw.content;
-                    q.name = f._raw.name; q._raw.name = f._raw.name;
-                    q.metadata = f._raw.metadata; q._raw.metadata = f._raw.metadata;
-                    q.disciplineId = targetDisciplineId; q._raw.discipline_id = targetDisciplineId;
-                    q.topicId = newTopic.id; q._raw.topic_id = newTopic.id;
+                    q.type = (f as any)._raw.type; (q as any)._raw.type = (f as any)._raw.type;
+                    q.content = (f as any)._raw.content; (q as any)._raw.content = (f as any)._raw.content;
+                    q.name = (f as any)._raw.name; (q as any)._raw.name = (f as any)._raw.name;
+                    q.metadata = (f as any)._raw.metadata; (q as any)._raw.metadata = (f as any)._raw.metadata;
+                    q.disciplineId = targetDisciplineId; (q as any)._raw.discipline_id = targetDisciplineId;
+                    q.topicId = newTopic.id; (q as any)._raw.topic_id = newTopic.id;
                 });
             }
 
             const fcFiles = await database.get('flashcards').query(Q.where('topic_id', sourceTopicId)).fetch();
             for (const f of fcFiles) {
                 await database.get('flashcards').create((fc: any) => {
-                    fc.front = f._raw.front; fc._raw.front = f._raw.front;
-                    fc.back = f._raw.back; fc._raw.back = f._raw.back;
-                    fc.disciplineId = targetDisciplineId; fc._raw.discipline_id = targetDisciplineId;
-                    fc.topicId = newTopic.id; fc._raw.topic_id = newTopic.id;
+                    fc.front = (f as any)._raw.front; (fc as any)._raw.front = (f as any)._raw.front;
+                    fc.back = (f as any)._raw.back; (fc as any)._raw.back = (f as any)._raw.back;
+                    fc.disciplineId = targetDisciplineId; (fc as any)._raw.discipline_id = targetDisciplineId;
+                    fc.topicId = newTopic.id; (fc as any)._raw.topic_id = newTopic.id;
                 });
             }
             
             const subTopics = await database.get('topics').query(Q.where('parent_id', sourceTopicId)).fetch();
             for (const st of subTopics) {
-                await deepCopyTopic(st.id, st._raw.name, newTopic.id, targetDisciplineId);
+                await deepCopyTopic(st.id, (st as any)._raw.name, newTopic.id, targetDisciplineId);
             }
          };
 
@@ -1024,33 +1032,33 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
          const deepMoveTopic = async (topicId: string, newDisciplineId: string | null) => {
             const files = await database.get('questions').query(Q.where('topic_id', topicId)).fetch();
             for (const f of files) { 
-                await f.update((q: any) => { q.disciplineId = newDisciplineId; q._raw.discipline_id = newDisciplineId; }); 
+                await f.update((q: any) => { q.disciplineId = newDisciplineId; (q as any)._raw.discipline_id = newDisciplineId; }); 
             }
             const fcFiles = await database.get('flashcards').query(Q.where('topic_id', topicId)).fetch();
             for (const f of fcFiles) { 
-                await f.update((fc: any) => { fc.disciplineId = newDisciplineId; fc._raw.discipline_id = newDisciplineId; }); 
+                await f.update((fc: any) => { fc.disciplineId = newDisciplineId; (fc as any)._raw.discipline_id = newDisciplineId; }); 
             }
             const subTopics = await database.get('topics').query(Q.where('parent_id', topicId)).fetch();
             for (const st of subTopics) {
-                await st.update((t: any) => { t.disciplineId = newDisciplineId; t._raw.discipline_id = newDisciplineId; });
+                await st.update((t: any) => { t.disciplineId = newDisciplineId; (t as any)._raw.discipline_id = newDisciplineId; });
                 await deepMoveTopic(st.id, newDisciplineId); // Arrasta a linhagem inteira!
             }
          };
 
          const deepCopyNotebook = async (sourceNbId: string, sourceName: string, targetParentId: string | null) => {
             const newNb = await database.get('notebooks').create((n: any) => { 
-                n.name = sourceName; n._raw.name = sourceName;
-                n.parentId = targetParentId; n._raw.parent_id = targetParentId; 
+                n.name = sourceName; (n as any)._raw.name = sourceName;
+                n.parentId = targetParentId; (n as any)._raw.parent_id = targetParentId; 
             });
             const links = await database.get('notebook_items').query(Q.where('notebook_id', sourceNbId)).fetch();
             for (const l of links) {
                 await database.get('notebook_items').create((ni: any) => { 
-                    ni.notebookId = newNb.id; ni._raw.notebook_id = newNb.id;
-                    ni.itemId = l._raw.item_id; ni._raw.item_id = l._raw.item_id; 
+                    ni.notebookId = newNb.id; (ni as any)._raw.notebook_id = newNb.id;
+                    ni.itemId = (l as any)._raw.item_id; (ni as any)._raw.item_id = (l as any)._raw.item_id; 
                 });
             }
             const subNbs = await database.get('notebooks').query(Q.where('parent_id', sourceNbId)).fetch();
-            for (const sn of subNbs) { await deepCopyNotebook(sn.id, sn._raw.name, newNb.id); }
+            for (const sn of subNbs) { await deepCopyNotebook(sn.id, (sn as any)._raw.name, newNb.id); }
          };
 
          // =========================================================
@@ -1069,7 +1077,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   if (targetNotebookId) {
                      const existingLinks = await database.get('notebook_items').query(Q.where('notebook_id', targetNotebookId), Q.where('item_id', item.id)).fetch();
                      if (existingLinks.length === 0) {
-                        await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetNotebookId; ni._raw.notebook_id = targetNotebookId; ni.itemId = item.id; ni._raw.item_id = item.id; });
+                        await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetNotebookId; (ni as any)._raw.notebook_id = targetNotebookId; ni.itemId = item.id; (ni as any)._raw.item_id = item.id; });
                      }
                   }
                } else {
@@ -1077,12 +1085,12 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   const original = await database.get('questions').find(item.id).catch(()=>null);
                   if (original) {
                       await database.get('questions').create((q: any) => {
-                         q.type = original._raw.type; q._raw.type = original._raw.type;
-                         q.content = original._raw.content; q._raw.content = original._raw.content;
-                         q.name = original._raw.name; q._raw.name = original._raw.name;
-                         q.metadata = original._raw.metadata; q._raw.metadata = original._raw.metadata;
-                         q.disciplineId = targetDiscId; q._raw.discipline_id = targetDiscId;
-                         q.topicId = targetTopId; q._raw.topic_id = targetTopId;
+                         q.type = (original as any)._raw.type; (q as any)._raw.type = (original as any)._raw.type;
+                         q.content = (original as any)._raw.content; (q as any)._raw.content = (original as any)._raw.content;
+                         q.name = (original as any)._raw.name; (q as any)._raw.name = (original as any)._raw.name;
+                         q.metadata = (original as any)._raw.metadata; (q as any)._raw.metadata = (original as any)._raw.metadata;
+                         q.disciplineId = targetDiscId; (q as any)._raw.discipline_id = targetDiscId;
+                         q.topicId = targetTopId; (q as any)._raw.topic_id = targetTopId;
                       });
                   }
                }
@@ -1092,17 +1100,17 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   await deepCopyNotebook(item.id, item.name, targetFolder ? targetFolder.id : null);
                } else {
                   if (targetFolder?.type === 'track') {
-                      const newDisc = await database.get('disciplines').create((d: any) => { d.name = item.name; d._raw.name = item.name; d.trackId = targetFolder.id; d._raw.track_id = targetFolder.id; });
+                      const newDisc = await database.get('disciplines').create((d: any) => { d.name = item.name; (d as any)._raw.name = item.name; d.trackId = targetFolder.id; (d as any)._raw.track_id = targetFolder.id; });
                       const files = await database.get('questions').query(Q.where(item.type === 'discipline' ? 'discipline_id' : 'topic_id', item.id), Q.where('topic_id', null)).fetch();
                       for (const f of files) {
                           await database.get('questions').create((q: any) => {
-                              q.type = f._raw.type; q._raw.type = f._raw.type; q.content = f._raw.content; q._raw.content = f._raw.content;
-                              q.name = f._raw.name; q._raw.name = f._raw.name; q.metadata = f._raw.metadata; q._raw.metadata = f._raw.metadata;
-                              q.disciplineId = newDisc.id; q._raw.discipline_id = newDisc.id; q.topicId = null; q._raw.topic_id = null;
+                              q.type = (f as any)._raw.type; (q as any)._raw.type = (f as any)._raw.type; q.content = (f as any)._raw.content; (q as any)._raw.content = (f as any)._raw.content;
+                              q.name = (f as any)._raw.name; (q as any)._raw.name = (f as any)._raw.name; q.metadata = (f as any)._raw.metadata; (q as any)._raw.metadata = (f as any)._raw.metadata;
+                              q.disciplineId = newDisc.id; (q as any)._raw.discipline_id = newDisc.id; q.topicId = null; (q as any)._raw.topic_id = null;
                           });
                       }
                       const subTopics = item.type === 'discipline' ? await database.get('topics').query(Q.where('discipline_id', item.id), Q.where('parent_id', null)).fetch() : await database.get('topics').query(Q.where('parent_id', item.id)).fetch();
-                      for (const st of subTopics) { await deepCopyTopic(st.id, st._raw.name, null, newDisc.id); }
+                      for (const st of subTopics) { await deepCopyTopic(st.id, (st as any)._raw.name, null, newDisc.id); }
                   } else {
                       await deepCopyTopic(item.id, item.name, targetTopId, targetDiscId);
                   }
@@ -1115,11 +1123,11 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                if (destMode === 'notebooks') {
                   if (isNotebookMode && item._notebookLinkId) {
                       const link = await database.get('notebook_items').find(item._notebookLinkId);
-                      await link.update((l: any) => { l.notebookId = targetFolder?.id; l._raw.notebook_id = targetFolder?.id; });
+                      await link.update((l: any) => { l.notebookId = targetFolder?.id; (l as any)._raw.notebook_id = targetFolder?.id; });
                   } else if (targetFolder) {
                       const q = await database.get('questions').find(item.id);
-                      await q.update((r: any) => { r.disciplineId = null; r._raw.discipline_id = null; r.topicId = null; r._raw.topic_id = null; });
-                      await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetFolder.id; ni._raw.notebook_id = targetFolder.id; ni.itemId = item.id; ni._raw.item_id = item.id; });
+                      await q.update((r: any) => { r.disciplineId = null; (r as any)._raw.discipline_id = null; r.topicId = null; (r as any)._raw.topic_id = null; });
+                      await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetFolder.id; (ni as any)._raw.notebook_id = targetFolder.id; ni.itemId = item.id; (ni as any)._raw.item_id = item.id; });
                   }
                } else {
                   if (targetFolder?.type === 'track') throw new Error("Você precisa entrar em uma Disciplina ou Assunto para soltar o arquivo.");
@@ -1128,20 +1136,20 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                       await link.markAsDeleted();
                   }
                   const q = await database.get('questions').find(item.id);
-                  await q.update((r: any) => { r.disciplineId = targetDiscId; r._raw.discipline_id = targetDiscId; r.topicId = targetTopId; r._raw.topic_id = targetTopId; });
+                  await q.update((r: any) => { r.disciplineId = targetDiscId; (r as any)._raw.discipline_id = targetDiscId; r.topicId = targetTopId; (r as any)._raw.topic_id = targetTopId; });
                }
              } else {
                // MOVER PASTA INTEIRA
                if (destMode === 'notebooks' && isNotebookMode) {
                   const nb = await database.get('notebooks').find(item.id);
-                  await nb.update((r: any) => { r.parentId = targetFolder ? targetFolder.id : null; r._raw.parent_id = targetFolder ? targetFolder.id : null; });
+                  await nb.update((r: any) => { r.parentId = targetFolder ? targetFolder.id : null; (r as any)._raw.parent_id = targetFolder ? targetFolder.id : null; });
                } else if (destMode === 'tracks' && !isNotebookMode) {
                   if (item.type === 'topic') {
                      if (targetFolder?.type === 'track') throw new Error("Um Assunto não pode ser solto na raiz da Trilha. Selecione uma Disciplina.");
                      const topic = await database.get('topics').find(item.id);
                      await topic.update((r: any) => { 
-                         r.disciplineId = targetDiscId; r._raw.discipline_id = targetDiscId;
-                         r.parentId = targetTopId; r._raw.parent_id = targetTopId;
+                         r.disciplineId = targetDiscId; (r as any)._raw.discipline_id = targetDiscId;
+                         r.parentId = targetTopId; (r as any)._raw.parent_id = targetTopId;
                      });
                      
                      // === A MÁGICA DO DEEP MOVE ===
@@ -1157,10 +1165,14 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
          }
       });
 
-      // Aguarda 600ms para garantir que o SQLite grave o Deep Copy / Move recursivo antes do reload
-      setTimeout(() => {
-          window.location.reload(); 
-      }, 600);
+      // MÁGICA: Em vez de recarregar a página e perder a navegação, 
+      // nós apenas removemos os itens movidos da visão atual instantaneamente!
+      if (moveCopyModal.action === 'move') {
+         const movedIds = moveCopyModal.items.map(i => i.id);
+         setCurrentFiles(prev => prev.filter(f => !movedIds.includes(f.id)));
+         setCurrentFolders(prev => prev.filter(f => !movedIds.includes(f.id)));
+      }
+      // Se for 'copy', os itens continuam na tela atual normalmente, pois a cópia foi para o destino em background.
       
     } catch (err: any) {
       alert("Erro na operação: " + err.message);
