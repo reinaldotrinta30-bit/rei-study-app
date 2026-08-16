@@ -1683,9 +1683,23 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                 
                 <button 
                   onClick={async () => {
-                    if (window.confirm("Isso vai zerar TODAS as suas estatísticas, ELO e painéis de todas as trilhas. Os arquivos serão mantidos. Deseja continuar?")) {
-                      await SystemEngines.resetGlobalStats();
-                      window.location.reload();
+                    if (window.confirm("Isso vai zerar TODAS as suas estatísticas, ELO e painéis. Os arquivos serão mantidos. Deseja continuar?")) {
+                      try {
+                        await database.write(async () => {
+                          const stats = await database.get('user_stats').query().fetch();
+                          for (const s of stats) await s.update((r: any) => { r.globalElo = 1000; r.totalQuestionsAnswered = 0; r.totalFlashcardsReviewed = 0; });
+                          
+                          const attempts = await database.get('question_attempts').query().fetch();
+                          for (const a of attempts) await a.markAsDeleted();
+                          
+                          const reviews = await database.get('flashcard_reviews').query().fetch();
+                          for (const r of reviews) await r.markAsDeleted();
+
+                          const metrics = await database.get('user_behavior_metrics').query().fetch();
+                          for (const m of metrics) await m.markAsDeleted();
+                        });
+                        window.location.reload();
+                      } catch (err: any) { alert("Erro: " + err.message); }
                     }
                   }} 
                   className="w-full flex items-center gap-3 p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-lg transition-colors text-left cursor-pointer"
@@ -1697,9 +1711,18 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                 
                 <button 
                   onClick={async () => {
-                    if (window.confirm("ATENÇÃO EXTREMA: Isso vai apagar TODO O SEU SISTEMA. Estatísticas, Trilhas, Pastas e Arquivos. É irreversível. Deseja iniciar do zero?")) {
-                      await SystemEngines.wipeGlobalData();
-                      window.location.reload();
+                    if (window.confirm("ATENÇÃO EXTREMA: Isso vai apagar TODO O SEU SISTEMA. Estatísticas, Trilhas, Cadernos, Pastas e Arquivos. É irreversível. Deseja iniciar do zero?")) {
+                      try {
+                        await database.write(async () => {
+                          const tables = ['tracks', 'disciplines', 'topics', 'notebooks', 'notebook_items', 'questions', 'planner_tasks', 'study_plans', 'question_attempts', 'flashcard_reviews', 'user_stats', 'user_behavior_metrics'];
+                          for (const table of tables) {
+                              const records = await database.get(table).query().fetch();
+                              for (const r of records) await r.markAsDeleted();
+                          }
+                        });
+                        sessionStorage.clear();
+                        window.location.reload();
+                      } catch (err: any) { alert("Erro: " + err.message); }
                     }
                   }} 
                   className="w-full flex items-center gap-3 p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-lg transition-colors text-left cursor-pointer font-bold"
@@ -2029,7 +2052,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                        {isSearchFilterOpen && (
                          <>
                            <div className="fixed inset-0 max-md:bg-black/60 bg-transparent max-md:z-[90] z-[99998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsSearchFilterOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsSearchFilterOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsSearchFilterOpen(false); }} />
-                           <div className="absolute right-0 mt-3 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 flex flex-col gap-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-[110px] max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={(e) => e.stopPropagation()}>
+                           <div className="absolute right-0 mt-3 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 flex flex-col gap-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-[85px] max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={(e) => e.stopPropagation()}>
                              <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4 shrink-0" />
                              <span className="md:hidden text-xs uppercase font-bold text-opaco tracking-widest flex items-center gap-2 mb-3 pl-2"><Filter size={16}/> Filtrar Busca</span>
                              <span className="hidden md:block text-[10px] font-bold uppercase tracking-widest text-opaco mb-1 px-1.5">Filtrar por:</span>
@@ -2078,7 +2101,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                       {isOrganizeMenuOpen && (
                         <>
                           <div className="fixed inset-0 max-md:bg-black/60 bg-transparent max-md:z-[90] z-[99998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsOrganizeMenuOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsOrganizeMenuOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsOrganizeMenuOpen(false); }} />
-                          <div className="absolute right-0 mt-3 w-52 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 flex flex-col gap-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[60px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={e => e.stopPropagation()}>
+                          <div className="absolute right-0 mt-3 w-52 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 flex flex-col gap-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[45px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={e => e.stopPropagation()}>
                             <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4 shrink-0" />
                             <div className="flex flex-col gap-1 w-full">
                               <button onClick={() => {setSortBy('az'); setIsOrganizeMenuOpen(false);}} className={`w-full flex items-center gap-3 p-3.5 md:p-3 rounded-xl text-sm font-bold transition-colors cursor-pointer ${sortBy === 'az' ? (theme === 'light' ? 'bg-sky-100 text-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1]') : 'text-opaco hover:bg-hover hover:text-texto'}`}><ArrowDownAZ size={16}/> A-Z (Alfabética)</button>
@@ -2104,7 +2127,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                         {isAddMenuOpen && (
                           <>
                             <div className="fixed inset-0 max-md:bg-black/60 bg-transparent max-md:z-[90] z-[99998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsAddMenuOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsAddMenuOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsAddMenuOpen(false); }} />
-                            <div className="absolute right-0 mt-3 w-56 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[60px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={e => e.stopPropagation()}>
+                            <div className="absolute right-0 mt-3 w-56 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[45px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={e => e.stopPropagation()}>
                               <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4 shrink-0" />
                               <div className="flex flex-col gap-1 w-full">
                                 <button onClick={(e) => { e.stopPropagation(); setIsAddMenuOpen(false); setIsNewFolderModalOpen(true); }} className="w-full flex items-center gap-3 p-3.5 md:p-3 hover:bg-hover text-sm font-bold text-texto rounded-xl transition-colors cursor-pointer"><FolderPlus className="text-opaco" size={16}/> Nova Pasta</button>
@@ -2144,13 +2167,13 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                       </button>
                     )}
 
-                    {/* Lixeira */}
-                    {!isAttentionMode && (
+                    {/* Lixeira (Estatísticas e Exclusão Específica) */}
+                    {(!isAttentionMode && (activeTrack || (isNotebookMode && folderPath.length > 0))) && (
                       <div className="relative z-50 shrink-0">
                         <button 
                           onClick={(e) => { e.stopPropagation(); setIsDangerMenuOpen(!isDangerMenuOpen); setIsOrganizeMenuOpen(false); setIsAddMenuOpen(false); setIsSearchFilterOpen(false); }} 
                           className={`flex items-center justify-center p-2 md:w-10 md:h-10 rounded-lg transition-colors cursor-pointer border shadow-sm ${isDangerMenuOpen ? 'bg-red-50 text-red-600 border-red-200' : 'bg-superficie text-opaco border-borda hover:text-texto hover:border-borda-forte'}`}
-                          title="Zona de Perigo da Trilha"
+                          title="Zona de Perigo"
                         >
                           <Trash2 size={16}/>
                         </button>
@@ -2158,13 +2181,93 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                         {isDangerMenuOpen && (
                           <>
                             <div className="fixed inset-0 max-md:bg-black/60 bg-transparent max-md:z-[90] z-[99998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} />
-                            <div className="absolute right-0 mt-3 w-60 bg-superficie border border-borda rounded-xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[60px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={e => e.stopPropagation()}>
+                            <div className="absolute right-0 mt-3 w-60 bg-superficie border border-borda rounded-xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[45px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={e => e.stopPropagation()}>
                               <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4 shrink-0" />
                               <div className="flex flex-col gap-1 w-full">
-                                <span className="text-[10px] uppercase text-red-500 font-bold tracking-widest pl-2 mb-2 block mt-1">Apagar esta Trilha</span>
-                                <button onClick={async () => { if (!activeTrack) return; if (window.confirm("Zerar as estatísticas, ELO e painéis DESTA TRILHA? Os arquivos serão mantidos.")) { await SystemEngines.resetTrackStats(activeTrack); window.location.reload(); } }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer"><RefreshCw size={16}/> Resetar Estatísticas</button>
+                                <span className="text-[10px] uppercase text-red-500 font-bold tracking-widest pl-2 mb-2 block mt-1">Apagar {isNotebookMode ? 'este Caderno' : 'esta Trilha'}</span>
+                                <button onClick={async () => { 
+                                  const targetId = isNotebookMode ? folderPath[folderPath.length - 1].id : activeTrack;
+                                  if (!targetId) return; 
+                                  if (window.confirm(`Zerar as estatísticas, ELO e painéis d${isNotebookMode ? 'este CADERNO' : 'esta TRILHA'}? Os arquivos serão mantidos.`)) { 
+                                    try {
+                                      await database.write(async () => {
+                                         let itemIds: string[] = [];
+                                         if (isNotebookMode) {
+                                            const links = await database.get('notebook_items').query(Q.where('notebook_id', targetId)).fetch();
+                                            itemIds = links.map((l: any) => l.itemId);
+                                         } else {
+                                            const discs = await database.get('disciplines').query(Q.where('track_id', targetId)).fetch();
+                                            const discIds = discs.map((d: any) => d.id);
+                                            if (discIds.length > 0) {
+                                               const qs = await database.get('questions').query(Q.where('discipline_id', Q.oneOf(discIds))).fetch();
+                                               itemIds = qs.map((q: any) => q.id);
+                                            }
+                                         }
+                                         if (itemIds.length > 0) {
+                                            const attempts = await database.get('question_attempts').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                            for (const a of attempts) await a.markAsDeleted();
+                                            const reviews = await database.get('flashcard_reviews').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                            for (const r of reviews) await r.markAsDeleted();
+                                         }
+                                      });
+                                      window.location.reload(); 
+                                    } catch (err: any) { alert("Erro: " + err.message); }
+                                  } 
+                                }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer"><RefreshCw size={16}/> Resetar Estatísticas</button>
+                                
                                 <div className="h-px bg-borda my-1" />
-                                <button onClick={async () => { if (!activeTrack) return; if (window.confirm("ATENÇÃO: Apagar TODOS os arquivos e estatísticas DESTA TRILHA? Irreversível.")) { await SystemEngines.wipeTrackData(activeTrack); window.location.reload(); } }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-xl md:rounded-lg transition-colors text-left cursor-pointer font-bold"><AlertTriangle size={16}/> ZERAR TRILHA</button>
+                                
+                                <button onClick={async () => { 
+                                  const targetId = isNotebookMode ? folderPath[folderPath.length - 1].id : activeTrack;
+                                  if (!targetId) return; 
+                                  if (window.confirm(`ATENÇÃO: Apagar TODOS os arquivos e estatísticas d${isNotebookMode ? 'este CADERNO' : 'esta TRILHA'}? Ação irreversível.`)) { 
+                                    try {
+                                      await database.write(async () => {
+                                         if (isNotebookMode) {
+                                            const links = await database.get('notebook_items').query(Q.where('notebook_id', targetId)).fetch();
+                                            const itemIds = links.map((l: any) => l.itemId);
+                                            for (const l of links) await l.markAsDeleted();
+                                            if (itemIds.length > 0) {
+                                               const qs = await database.get('questions').query(Q.where('id', Q.oneOf(itemIds))).fetch();
+                                               for (const q of qs) await q.markAsDeleted();
+                                               const attempts = await database.get('question_attempts').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                               for (const a of attempts) await a.markAsDeleted();
+                                               const reviews = await database.get('flashcard_reviews').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                               for (const r of reviews) await r.markAsDeleted();
+                                            }
+                                            const nb = await database.get('notebooks').find(targetId);
+                                            await nb.markAsDeleted();
+                                         } else {
+                                            const discs = await database.get('disciplines').query(Q.where('track_id', targetId)).fetch();
+                                            const discIds = discs.map((d: any) => d.id);
+                                            if (discIds.length > 0) {
+                                               const topics = await database.get('topics').query(Q.where('discipline_id', Q.oneOf(discIds))).fetch();
+                                               for (const t of topics) await t.markAsDeleted();
+                                               const qs = await database.get('questions').query(Q.where('discipline_id', Q.oneOf(discIds))).fetch();
+                                               const itemIds = qs.map((q: any) => q.id);
+                                               for (const q of qs) await q.markAsDeleted();
+                                               if (itemIds.length > 0) {
+                                                  const attempts = await database.get('question_attempts').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                                  for (const a of attempts) await a.markAsDeleted();
+                                                  const reviews = await database.get('flashcard_reviews').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                                  for (const r of reviews) await r.markAsDeleted();
+                                               }
+                                            }
+                                            for (const d of discs) await d.markAsDeleted();
+                                            const plans = await database.get('study_plans').query(Q.where('track_id', targetId)).fetch();
+                                            for (const p of plans) await p.markAsDeleted();
+                                            const tasks = await database.get('planner_tasks').query(Q.where('track_id', targetId)).fetch();
+                                            for (const t of tasks) await t.markAsDeleted();
+                                            const track = await database.get('tracks').find(targetId);
+                                            await track.markAsDeleted();
+                                         }
+                                      });
+                                      sessionStorage.removeItem('reino_activeTrack');
+                                      sessionStorage.removeItem('reino_folderPath');
+                                      window.location.reload(); 
+                                    } catch (err: any) { alert("Erro: " + err.message); }
+                                  } 
+                                }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-xl md:rounded-lg transition-colors text-left cursor-pointer font-bold"><AlertTriangle size={16}/> ZERAR {isNotebookMode ? 'CADERNO' : 'TRILHA'}</button>
                               </div>
                             </div>
                           </>
@@ -2247,7 +2350,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                                   {activeMenu === file.id && (
                                     <>
                                       <div className="fixed inset-0 bg-black/60 z-[99998] md:hidden" onClick={(e) => {e.stopPropagation(); setActiveMenu(null);}} />
-                                      <div className={`absolute right-0 top-full mt-2 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] overflow-hidden p-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[60px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda`} onClick={e => e.stopPropagation()}>
+                                      <div className={`absolute right-0 top-full mt-2 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] overflow-hidden p-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[45px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda`} onClick={e => e.stopPropagation()}>
                                         <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4" />
                                         <button onClick={(e) => handleLocate(e, file)} className={`w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm font-bold hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}><MapPin size={16} /> Ir para a Pasta</button>
                                         <div className="h-px bg-borda my-1 md:my-1" />
@@ -2345,7 +2448,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                               {activeMenu === item.id && (
                                   <>
                                     <div className="fixed inset-0 bg-black/60 z-[99998] md:hidden" onClick={(e) => {e.stopPropagation(); setActiveMenu(null);}} />
-                                    <div className="absolute right-0 top-full mt-2 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] overflow-hidden p-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[60px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={(e) => e.stopPropagation()}>
+                                    <div className="absolute right-0 top-full mt-2 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] overflow-hidden p-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[45px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={(e) => e.stopPropagation()}>
                                       <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4" />
                                       <button onClick={(e) => { handleRenameFolder(e, item.id, item.type, item.name); }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left"><Edit2 size={16} /> Renomear</button>
                                       <button onClick={(e) => openMoveCopyModal(e, "move", item)} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left"><ArrowRightLeft size={16} /> Mover</button>
@@ -2518,7 +2621,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                                   {activeMenu === file.id && (
                                     <>
                                       <div className="fixed inset-0 bg-black/60 z-[99998] md:hidden" onClick={(e) => {e.stopPropagation(); setActiveMenu(null);}} />
-                                      <div className={`absolute right-0 top-full mt-2 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] overflow-hidden p-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[72px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda`} onClick={e => e.stopPropagation()}>
+                                      <div className={`absolute right-0 top-full mt-2 w-48 bg-superficie border border-borda rounded-2xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] overflow-hidden p-1 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[55px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda`} onClick={e => e.stopPropagation()}>
                                         <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4" />
                                         <button onClick={(e) => handleLocate(e, file)} className={`w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm font-bold hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}><MapPin size={16} /> Ir para a Pasta</button>
                                         <div className="h-px bg-borda my-1 md:my-1" />
