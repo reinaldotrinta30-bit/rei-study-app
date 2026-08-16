@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // output: 'export', <-- DESATIVADO PARA A VERCEL CONSTRUIR A API
+  output: 'export',
   images: { 
     unoptimized: true 
   },

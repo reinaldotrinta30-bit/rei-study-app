@@ -87,6 +87,15 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
     if (savedTheme) setTheme(savedTheme);
 
+    // ⚓ MÁGICA: FORÇA O RETRATO VIA HARDWARE SEMPRE QUE O DASHBOARD MONTAR (SILENCIOSAMENTE)
+    const forcePortrait = async () => {
+      try {
+        const { ScreenOrientation } = await import('@capacitor/screen-orientation');
+        await ScreenOrientation.lock({ orientation: 'portrait' });
+      } catch(e) {}
+    };
+    forcePortrait();
+
     const savedViewMode = sessionStorage.getItem('reino_viewMode') as 'grid' | 'list';
     if (savedViewMode) setViewMode(savedViewMode);
 
