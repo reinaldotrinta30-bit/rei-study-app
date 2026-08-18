@@ -55,19 +55,19 @@ export async function syncDatabase() {
           { data: flashcard_reviews }, { data: question_attempts }, { data: user_stats },
           { data: user_behavior_metrics }
         ] = await Promise.all([
-          supabase.from('tracks').select('*').gt('updated_at', lastPulledISO),
-          supabase.from('disciplines').select('*').gt('updated_at', lastPulledISO),
-          supabase.from('topics').select('*').gt('updated_at', lastPulledISO),
-          supabase.from('questions').select('*').gt('updated_at', lastPulledISO),
-          supabase.from('flashcards').select('*').gt('updated_at', lastPulledISO),
-          supabase.from('notebooks').select('*').gt('updated_at', lastPulledISO),
-          supabase.from('notebook_items').select('*').gt('updated_at', lastPulledISO),
-          supabase.from('planner_tasks').select('*').gt('updated_at', lastPulledISO),
-          supabase.from('study_plans').select('*').gt('updated_at', lastPulledISO),
-          supabase.from('flashcard_reviews').select('*').gt('updated_at', lastPulledISO), 
-          supabase.from('question_attempts').select('*').gt('updated_at', lastPulledISO),
-          supabase.from('user_stats').select('*').gt('updated_at', lastPulledISO),
-          supabase.from('user_behavior_metrics').select('*').gt('updated_at', lastPulledISO)
+          supabase.from('tracks').select('*').gt('updated_at', lastPulledISO).limit(100000),
+          supabase.from('disciplines').select('*').gt('updated_at', lastPulledISO).limit(100000),
+          supabase.from('topics').select('*').gt('updated_at', lastPulledISO).limit(100000),
+          supabase.from('questions').select('*').gt('updated_at', lastPulledISO).limit(100000),
+          supabase.from('flashcards').select('*').gt('updated_at', lastPulledISO).limit(100000),
+          supabase.from('notebooks').select('*').gt('updated_at', lastPulledISO).limit(100000),
+          supabase.from('notebook_items').select('*').gt('updated_at', lastPulledISO).limit(100000),
+          supabase.from('planner_tasks').select('*').gt('updated_at', lastPulledISO).limit(100000),
+          supabase.from('study_plans').select('*').gt('updated_at', lastPulledISO).limit(100000),
+          supabase.from('flashcard_reviews').select('*').gt('updated_at', lastPulledISO).limit(100000), 
+          supabase.from('question_attempts').select('*').gt('updated_at', lastPulledISO).limit(100000),
+          supabase.from('user_stats').select('*').gt('updated_at', lastPulledISO).limit(100000),
+          supabase.from('user_behavior_metrics').select('*').gt('updated_at', lastPulledISO).limit(100000)
         ]);
 
         // Tradutor Seguro: Converte datas e empacota objetos apenas se a coluna existir!
@@ -89,9 +89,12 @@ export async function syncDatabase() {
           return cleanRecord;
         });
 
-        const categorize = (records: any[]) => {
+       const categorize = (records: any[]) => {
           const formatted = format(records);
-          if (!lastPulledAt) return { created: formatted, updated: [], deleted: [] };
+          
+          // MÁGICA: Como usamos 'sendCreatedAsUpdated: true', o WatermelonDB exige
+          // que TUDO (mesmo no banco zerado) venha obrigatoriamente no array de 'updated'.
+          // Ele próprio tem a inteligência nativa de criar o registro caso não exista no SQLite.
           return { created: [], updated: formatted, deleted: [] };
         };
 
@@ -111,7 +114,8 @@ export async function syncDatabase() {
             user_stats: categorize(user_stats || []),
             user_behavior_metrics: categorize(user_behavior_metrics || [])
           },
-          timestamp: Date.now(),
+          // 🛡️ MÁGICA: Escudo de 5 minutos para impedir que itens recém-criados fiquem no ponto cego
+          timestamp: Date.now() - 300000, 
         };
       },
       

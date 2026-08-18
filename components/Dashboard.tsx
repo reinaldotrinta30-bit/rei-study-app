@@ -220,14 +220,14 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   const statesRef = useRef({
     moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
     isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
-    isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, noteViewerConfig, folderPath
+    isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, noteViewerConfig, folderPath, selectedCategory, searchQuery
   });
 
   useEffect(() => {
     statesRef.current = {
       moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
       isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
-      isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, noteViewerConfig, folderPath
+      isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, noteViewerConfig, folderPath, selectedCategory, searchQuery
     };
   });
 
@@ -254,6 +254,15 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       if (s.mindmapViewerConfig) { setMindmapViewerConfig(null); return true; }
       if (s.noteViewerConfig) { setNoteViewerConfig(null); return true; }
       
+      // === PROTEÇÃO DE ROTA NATIVA (Limpa Abas e Pesquisas) ===
+      if (s.searchQuery) { setSearchQuery(''); return true; }
+      
+      if (s.selectedCategory) {
+        setSelectedCategory(null);
+        sessionStorage.removeItem('reino_selectedCategory');
+        return true;
+      }
+      
       if (s.folderPath.length > 0) { setFolderPath(prev => prev.slice(0, -1)); return true; }
       return false;
     };
@@ -262,9 +271,13 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       let handled = closeLayers();
       setTimeout(() => {
         if (!handled) {
-          if (activeTrackRef.current || isAttentionModeRef.current) {
+          if (activeTrackRef.current || isAttentionModeRef.current || isNotebookModeRef.current) {
             onSelectTrack(null);
             setIsAttentionMode(false);
+            setIsNotebookMode(false);
+            // CRÍTICO: Limpa a memória para o sistema não forçar a volta na renderização seguinte!
+            sessionStorage.removeItem('reino_activeTrack');
+            sessionStorage.removeItem('reino_folderPath');
             handled = true;
           }
         }
@@ -286,9 +299,13 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
           let handled = closeLayers();
           setTimeout(() => {
             if (!handled) {
-              if (activeTrackRef.current || isAttentionModeRef.current) {
+              if (activeTrackRef.current || isAttentionModeRef.current || isNotebookModeRef.current) {
                 onSelectTrack(null);
                 setIsAttentionMode(false);
+                setIsNotebookMode(false);
+                // CRÍTICO: Limpa a memória para o sistema não forçar a volta na renderização seguinte!
+                sessionStorage.removeItem('reino_activeTrack');
+                sessionStorage.removeItem('reino_folderPath');
                 handled = true;
               }
             }
@@ -298,7 +315,6 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
           }, 10);
         });
 
-        // 2. A MÁGICA: Se o Dashboard desmontou antes da Promise resolver, mata o listener fantasma na hora!
         if (!isComponentMounted) {
           listener.remove();
         } else {
@@ -309,7 +325,6 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     setupNativeBack();
 
     return () => {
-      // 3. Sinaliza que o componente morreu
       isComponentMounted = false; 
       window.removeEventListener('popstate', handlePopState);
       if (nativeListener) {
@@ -1656,7 +1671,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
             <span className="text-[11px] uppercase text-opaco font-bold tracking-widest transition-colors">Sua Biblioteca</span>
           </div>
           <button 
-            onClick={() => { setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); }} 
+            onClick={() => { setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); }} 
             className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors w-full text-left cursor-pointer border-l-4 ${isNotebookMode ? (theme === 'light' ? 'border-purple-600 bg-purple-50 text-purple-700' : 'border-purple-500 bg-purple-500/10 text-purple-400') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}
           >
             <FolderOpen size={18} className={isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-400') : 'text-opaco'} /> Meus Cadernos
@@ -1677,7 +1692,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
           </button>
           
           <button 
-            onClick={() => { setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); }} 
+            onClick={() => { setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); }} 
             className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors w-full text-left cursor-pointer border-l-4 ${isAttentionMode ? (theme === 'light' ? 'border-red-600 bg-red-50 text-red-700' : 'border-red-500 bg-red-500/10 text-red-500') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}
           >
             <AlertCircle size={18} className={isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco'} /> Central de Atenção
@@ -1705,7 +1720,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
          {/* CARROSSEL INTELIGENTE (Contínuo com lacunas fantasma alinhadas ao centro) */}
          <div className="flex w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory relative z-10 pointer-events-auto">
            
-           <button onClick={() => startTransition(() => { onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : 'text-opaco hover:text-texto'}`}>
               <LayoutGrid size={20} />
               <span className="text-[9px] font-bold">Início</span>
            </button>
@@ -1718,12 +1733,12 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
            {/* ESPAÇADOR FANTASMA 1 (Centro da View 1) */}
            <div className="w-[20%] shrink-0 snap-center pointer-events-none opacity-0"></div>
            
-           <button onClick={() => startTransition(() => { setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-500') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-500') : 'text-opaco hover:text-texto'}`}>
               <FolderOpen size={20} />
               <span className="text-[9px] font-bold">Cadernos</span>
            </button>
 
-           <button onClick={() => startTransition(() => { setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco hover:text-texto'}`}>
               <AlertCircle size={20} />
               <span className="text-[9px] font-bold">Atenção</span>
            </button>
