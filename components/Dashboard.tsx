@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, startTransition } from 'react';
 import { Crown, Play, History, Target, Zap, Timer, Network, Search, User, ChevronRight, Loader2, FolderOpen, ArrowLeft, PlusCircle, UploadCloud, Folder, GripVertical, Settings2, Plus, FolderPlus, X, FileText, MoreVertical, Trash2, Edit2, PencilLine, LayoutGrid, List, ArrowDownAZ, ArrowUpZA, Clock, Copy, ArrowRightLeft, CheckSquare, Square, MapPin, CalendarDays, BarChart2, BookOpen, AlertCircle, Sun, Moon, Filter, BrainCircuit } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb'; // MÁGICA: O motor de busca offline
@@ -34,8 +34,19 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   
   const [isMounted, setIsMounted] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [folderPath, setFolderPath] = useState<FolderNode[]>([]);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+    if (typeof window !== 'undefined') return (sessionStorage.getItem('reino_viewMode') as 'grid' | 'list') || 'grid';
+    return 'grid';
+  });
+  const [folderPath, setFolderPath] = useState<FolderNode[]>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = sessionStorage.getItem('reino_folderPath');
+      if (saved) {
+        try { return JSON.parse(saved); } catch(e) { return []; }
+      }
+    }
+    return [];
+  });
   
   const [searchFilters, setSearchFilters] = useState<string[]>(['multiple_choice', 'true_false', 'flashcard', 'mindmap', 'note']);
   const [isSearchFilterOpen, setIsSearchFilterOpen] = useState(false);
@@ -95,12 +106,6 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       } catch(e) {}
     };
     forcePortrait();
-
-    const savedViewMode = sessionStorage.getItem('reino_viewMode') as 'grid' | 'list';
-    if (savedViewMode) setViewMode(savedViewMode);
-
-    const savedPath = sessionStorage.getItem('reino_folderPath');
-    if (savedPath) setFolderPath(JSON.parse(savedPath));
   }, []);
 
   // INJEÇÃO METATAGS PWA (TELA CHEIA & STATUS BAR) E NATIVO
@@ -192,12 +197,11 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     sessionStorage.setItem('reino_isNotebookMode', String(isNotebookMode));
   }, [isNotebookMode]);
 
-  // A MÁGICA: Não puxa Trilha salva se o usuário estava em Cadernos ou Atenção
+  // A MÁGICA: Restaura a trilha instantaneamente, independentemente da profundidade da pasta
   useEffect(() => {
     if (!activeTrack && !isNotebookMode && !isAttentionMode) {
       const savedTrack = sessionStorage.getItem('reino_activeTrack');
-      const savedPath = sessionStorage.getItem('reino_folderPath');
-      if (savedTrack && savedPath && JSON.parse(savedPath).length > 0) onSelectTrack(savedTrack);
+      if (savedTrack) onSelectTrack(savedTrack);
     } else if (activeTrack) {
       sessionStorage.setItem('reino_activeTrack', activeTrack);
     }
@@ -527,9 +531,13 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       sessionStorage.setItem('reino_selectedCategory', pendingCategory);
       sessionStorage.removeItem('reino_pending_category');
     } else {
-      // Modificação crítica: Se já houver uma categoria na sessão após o re-monte, mantém!
+      // Modificação crítica: Garante que a tela reflita exatamente o que está ou não no cache!
       const savedCat = sessionStorage.getItem('reino_selectedCategory');
-      if (savedCat) setSelectedCategory(savedCat as any);
+      if (savedCat) {
+        setSelectedCategory(savedCat as any);
+      } else {
+        setSelectedCategory(null);
+      }
     }
     
     setIsSelectionMode(false);
@@ -1371,6 +1379,8 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     setSearchQuery('');
     setSearchFilters(['multiple_choice', 'true_false', 'flashcard', 'mindmap', 'note']);
     setFolderPath(folderPath.slice(0, index + 1));
+    setSelectedCategory(null);
+    sessionStorage.removeItem('reino_selectedCategory');
   };
 
   const handleCreateContextual = (e: React.MouseEvent, type: 'question' | 'flashcard' | 'mindmap' | 'note') => {
@@ -1695,12 +1705,12 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
          {/* CARROSSEL INTELIGENTE (Contínuo com lacunas fantasma alinhadas ao centro) */}
          <div className="flex w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory relative z-10 pointer-events-auto">
            
-           <button onClick={() => { onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : 'text-opaco hover:text-texto'}`}>
               <LayoutGrid size={20} />
               <span className="text-[9px] font-bold">Início</span>
            </button>
            
-           <button onClick={() => onOpenModule('planner')} className="w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors">
+           <button onClick={() => startTransition(() => onOpenModule('planner'))} className="w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors">
               <CalendarDays size={20} />
               <span className="text-[9px] font-bold">Agenda</span>
            </button>
@@ -1708,12 +1718,12 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
            {/* ESPAÇADOR FANTASMA 1 (Centro da View 1) */}
            <div className="w-[20%] shrink-0 snap-center pointer-events-none opacity-0"></div>
            
-           <button onClick={() => { setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); }} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-500') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-500') : 'text-opaco hover:text-texto'}`}>
               <FolderOpen size={20} />
               <span className="text-[9px] font-bold">Cadernos</span>
            </button>
 
-           <button onClick={() => { setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); }} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco hover:text-texto'}`}>
               <AlertCircle size={20} />
               <span className="text-[9px] font-bold">Atenção</span>
            </button>
@@ -1721,12 +1731,12 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
            {/* ESPAÇADOR FANTASMA 2 (Centro da View 2) */}
            <div className="w-[20%] shrink-0 snap-center pointer-events-none opacity-0"></div>
 
-           <button onClick={(e) => { e.stopPropagation(); onOpenModule('studio'); }} className="w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors cursor-pointer">
+           <button onClick={(e) => { e.stopPropagation(); startTransition(() => onOpenModule('studio')); }} className="w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors cursor-pointer">
               <Plus size={20} />
               <span className="text-[9px] font-bold">Criar</span>
            </button>
 
-           <button onClick={() => onOpenModule('importer_mass')} className="w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors cursor-pointer">
+           <button onClick={() => startTransition(() => onOpenModule('importer_mass'))} className="w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 text-opaco hover:text-texto transition-colors cursor-pointer">
               <FileText size={20} />
               <span className="text-[9px] font-bold">Importar</span>
            </button>
@@ -2119,18 +2129,18 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
           <div className="pt-8 md:pt-20 px-6 md:px-16 pb-32 md:pb-16 flex flex-col flex-1 w-full max-w-[100vw] z-20 animate-in fade-in duration-300">
             
             {/* CABEÇALHO DA TRILHA */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pb-4 border-b border-borda transition-colors duration-300 w-full relative z-30">
-              <div className="flex flex-col gap-2 w-full md:w-auto">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 pb-4 border-b border-borda transition-colors duration-300 w-full relative z-30">
+              <div className="flex flex-col gap-2 flex-1 min-w-0 md:pr-4">
                 <button onClick={handleBack} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors w-fit cursor-pointer bg-transparent border-none font-bold text-sm">
                   <ArrowLeft size={16} /> Voltar
                 </button>
-                <div className="flex items-center gap-2 text-lg md:text-xl font-bold text-texto transition-colors duration-300 w-full overflow-x-auto hide-scrollbar pb-1">
+                <div className="flex items-center gap-2 text-lg md:text-xl font-bold text-texto transition-colors duration-300 w-full overflow-x-auto hide-scrollbar max-md:pb-1">
                   {isAttentionMode ? (
                     <span className="text-texto flex items-center gap-3 shrink-0"><div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-red-500/10 flex items-center justify-center border border-red-500/20"><AlertCircle size={20} className="text-red-500"/></div> <span className="font-black drop-shadow-md">CENTRAL DE ATENÇÃO</span></span>
                   ) : isNotebookMode ? (
                     <span className="text-texto flex items-center gap-3 shrink-0"><div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-purple-500/10 flex items-center justify-center border border-purple-500/20"><FolderOpen size={20} className="text-purple-500"/></div> <span className="font-black drop-shadow-md text-texto">MEUS CADERNOS</span></span>
                   ) : (
-                    <span className={`cursor-pointer hover:underline transition-colors duration-300 shrink-0 ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`} onClick={() => {setFolderPath([]); setSelectedCategory(null);}}>{activeTrackObj?.name || 'Trilha'}</span>
+                    <span className={`cursor-pointer hover:underline transition-colors duration-300 shrink-0 ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`} onClick={() => {setFolderPath([]); setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory');}}>{activeTrackObj?.name || 'Trilha'}</span>
                   )}
                   {folderPath.map((folder, index) => (
                     <React.Fragment key={folder.id}>
@@ -2141,7 +2151,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                 </div>
               </div>
               
-              <div className="flex flex-col md:flex-row md:items-center justify-end gap-3 md:gap-3 relative z-30 w-full md:w-auto">
+              <div className="flex flex-col md:flex-row md:items-center justify-end gap-3 md:gap-3 relative z-30 w-full md:w-auto shrink-0">
                 
                 
 

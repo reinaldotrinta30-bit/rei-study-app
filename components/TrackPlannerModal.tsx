@@ -605,6 +605,44 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
       
     } catch (error: any) { alert(`Erro: ${error.message}`); setIsGenerating(false); }
   };
+
+  // === NOVO: ZERAR PLANO MANTENDO ESTRUTURA ===
+  const handleResetPlan = async () => {
+    if (!window.confirm("ATENÇÃO: Isso apagará todas as tarefas geradas e as datas do plano atual. A estrutura de pastas (disciplinas e assuntos) será preservada. Deseja continuar?")) return;
+    setIsGenerating(true);
+    setProgressMsg("Zerando plano...");
+    try {
+      await database.write(async () => {
+        // 1. Apagar todas as tarefas vinculadas a essa trilha
+        const tasksToDel = await database.get('planner_tasks').query(Q.where('track_id', trackId)).fetch();
+        for (const t of tasksToDel) {
+          await t.markAsDeleted();
+        }
+
+        // 2. Apagar o próprio registro de Plano de Estudos (Zera datas e recorrências)
+        if (planId) {
+           const pToDel = await database.get('study_plans').find(planId);
+           await pToDel.markAsDeleted();
+        }
+      });
+
+      // 3. Limpar os estados locais da tela
+      setPlanId(null);
+      setStartDate('');
+      setEndDate('');
+      setWeeklyPlan({ '1': [], '2': [], '3': [], '4': [], '5': [], '6': [], '0': [] });
+      setRecurrenceConfig({ global: 2, globalMode: 'consecutive', exceptions: {}, exceptionModes: {} });
+      setGridTasks([]);
+      setStep(1);
+
+      alert("Plano zerado com sucesso! A estrutura do seu edital foi mantida na sua base.");
+    } catch (err: any) {
+      alert(`Erro ao zerar plano: ${err.message}`);
+    } finally {
+      setIsGenerating(false);
+      setProgressMsg('');
+    }
+  };
       
 
   // === CIRURGIA 5: Edições Manuais na Grade Livre (Offline) ===
@@ -977,9 +1015,17 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
             <>
               {step === 1 && (
                 <div className="flex flex-col gap-6 animate-in fade-in max-w-2xl mx-auto">
-                  <div className="flex items-center gap-3 mb-2">
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white shadow-md transition-colors ${isLight ? 'bg-sky-600' : 'bg-[#00a8e1]'}`}>1</div>
-                    <h3 className="text-xl font-bold text-texto transition-colors">Prazo do Projeto</h3>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white shadow-md transition-colors ${isLight ? 'bg-sky-600' : 'bg-[#00a8e1]'}`}>1</div>
+                      <h3 className="text-xl font-bold text-texto transition-colors">Prazo do Projeto</h3>
+                    </div>
+                    {/* BOTÃO ZERAR PLANO */}
+                    {planId && (
+                      <button onClick={handleResetPlan} disabled={isGenerating} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border shadow-sm disabled:opacity-50 ${isLight ? 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100' : 'bg-red-500/10 text-red-500 border-red-500/30 hover:bg-red-500/20'}`}>
+                        {isGenerating ? <Loader2 size={14} className="animate-spin"/> : <Trash2 size={14}/>} Zerar Plano
+                      </button>
+                    )}
                   </div>
                   <div className="grid grid-cols-2 gap-4 mt-2">
                     <div className={`p-4 rounded-2xl border transition-colors ${isLight ? 'bg-fundo shadow-inner border-borda' : 'bg-fundo border-borda'}`}>

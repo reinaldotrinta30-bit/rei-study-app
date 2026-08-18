@@ -134,28 +134,27 @@ export async function syncDatabase() {
             // Garante que o Supabase receba a pasta Pai primeiro, salvando-a, para só depois receber a pasta Filha.
             if (tableName === 'topics' || tableName === 'notebooks') {
                let pending = [...cleanCreated];
-               let levelChunk: any[] = [];
                
                while (pending.length > 0) {
-                  levelChunk = [];
-                  for (let i = pending.length - 1; i >= 0; i--) {
-                     const item = pending[i];
+                  // 1. Mapeia quem pode subir agora (quem NÃO tem pai na fila de espera atual)
+                  const levelChunk = pending.filter(item => {
                      const parentId = item.parent_id || item.parentId;
-                     const isParentPending = pending.some(p => p.id === parentId);
-                     
-                     // Se o pai não está mais na fila de espera, essa pasta já pode subir!
-                     if (!parentId || !isParentPending) {
-                        levelChunk.push(item);
-                        pending.splice(i, 1);
-                     }
-                  }
+                     return !parentId || !pending.some(p => p.id === parentId);
+                  });
                   
-                  // Envia o bloco do nível atual para a nuvem
                   if (levelChunk.length > 0) {
+                     // 2. Envia apenas a camada atual para a nuvem
                      const { error } = await supabase.from(tableName).insert(levelChunk);
-                     if (error) console.error(`Erro na nuvem ao subir lote de ${tableName}:`, error);
+                     if (error) {
+                        console.error(`Erro na nuvem ao subir lote de ${tableName}:`, error);
+                        break; // Se a camada falhar, aborta para não quebrar os filhos nem as planner_tasks
+                     }
+                     
+                     // 3. Remove SOMENTE os que acabaram de subir com sucesso da fila
+                     const chunkIds = levelChunk.map(c => c.id);
+                     pending = pending.filter(p => !chunkIds.includes(p.id));
                   } else {
-                     // Fuga de segurança (caso haja dados corrompidos isolados)
+                     // Fuga de segurança: Se sobrar itens com referência fantasma, empurra de uma vez
                      await supabase.from(tableName).insert(pending);
                      break;
                   }
