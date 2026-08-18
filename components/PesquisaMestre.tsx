@@ -84,6 +84,18 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
       input[type="number"]::-webkit-inner-spin-button,
       input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
       input[type="number"] { -moz-appearance: textfield; }
+      
+      /* MÁGICA: SCROLLBAR SLIM NO DESKTOP */
+      @media (min-width: 768px) {
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--color-superficie); border-radius: 4px; border: 1px solid var(--color-borda); }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--color-opaco); }
+      }
+      
+      /* MÁGICA: SCROLLBAR OCULTA NO MOBILE (Usa a rolagem nativa de toque) */
+      .hide-scrollbar::-webkit-scrollbar { display: none; }
+      .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     `;
     document.head.appendChild(style);
     return () => { document.head.removeChild(style); };
@@ -224,67 +236,119 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
     }
   };
 
+  // === REFERÊNCIA DE ESTADOS PARA O BOTÃO VOLTAR NATIVO ===
+  const statesRef = useRef({
+    isPromptBuilderOpen, isTrackBuilderOpen, isMobileContextOpen,
+    isActionMenuOpen, isDesktopContextOpen, activeSimulado, activeMix
+  });
+
+  useEffect(() => {
+    statesRef.current = {
+      isPromptBuilderOpen, isTrackBuilderOpen, isMobileContextOpen,
+      isActionMenuOpen, isDesktopContextOpen, activeSimulado, activeMix
+    };
+  });
+
+  // =========================================================================
+  // MÁGICA: INTERCEPTA O GESTO DE VOLTAR DO ANDROID COM SUPORTE A SUBCAMADAS
+  // =========================================================================
   useEffect(() => {
     document.body.classList.add('global-modal-open');
-    const handlePopState = () => {
-      if (isPromptBuilderOpen) setIsPromptBuilderOpen(false);
-      else if (isTrackBuilderOpen) setIsTrackBuilderOpen(false);
-      else if (isMobileContextOpen) setIsMobileContextOpen(false);
-      else if (isActionMenuOpen) setIsActionMenuOpen(false);
-      else if (isDesktopContextOpen) setIsDesktopContextOpen(false);
-      else handleSafeClose();
+    window.history.pushState({ noBackExitsApp: true }, '');
+
+    const closeLayers = () => {
+      const s = statesRef.current;
+
+      // Se os players (Simulado/Mix) estiverem abertos, eles mesmos gerenciam o "voltar" internamente
+      if (s.activeSimulado || s.activeMix) return true;
+
+      // Fechamento reverso das camadas (Modais)
+      if (s.isPromptBuilderOpen) { setIsPromptBuilderOpen(false); return true; }
+      if (s.isTrackBuilderOpen) { setIsTrackBuilderOpen(false); return true; }
+      if (s.isMobileContextOpen) { setIsMobileContextOpen(false); return true; }
+      if (s.isActionMenuOpen) { setIsActionMenuOpen(false); return true; }
+      if (s.isDesktopContextOpen) { setIsDesktopContextOpen(false); return true; }
+
+      return false; // Nada aberto, autoriza o fechamento total do componente
     };
+
+    const handlePopState = (e: PopStateEvent) => {
+      let handled = closeLayers();
+      setTimeout(() => {
+        if (handled) {
+          // Re-adiciona a trava na URL para segurar o próximo clique no voltar
+          window.history.pushState({ noBackExitsApp: true }, '');
+        } else {
+          handleSafeClose();
+        }
+      }, 10);
+    };
+
     window.addEventListener('popstate', handlePopState);
     
     let nativeListener: any = null;
     const setupNativeBack = async () => {
       try {
         const { App } = await import('@capacitor/app');
-        nativeListener = await App.addListener('backButton', () => handlePopState());
+        nativeListener = await App.addListener('backButton', () => {
+          let handled = closeLayers();
+          if (!handled) {
+            handleSafeClose();
+          }
+        });
       } catch (err) { }
     };
     setupNativeBack();
+
     return () => {
       document.body.classList.remove('global-modal-open');
       window.removeEventListener('popstate', handlePopState);
       if (nativeListener) nativeListener.remove();
     };
-  }, [handleSafeClose, isMobileContextOpen, isActionMenuOpen, isDesktopContextOpen]);
+  }, [handleSafeClose]);
 
   // =========================================================================
-  // MÁGICA: CARREGADOR DE PASTAS LOCAIS (WatermelonDB)
+  // MÁGICA: CARREGADOR DE PASTAS LOCAIS (WatermelonDB) - COM DEEP SORT
   // =========================================================================
   useEffect(() => {
     async function loadDestinations() {
       setDestLoading(true);
       try {
+        let mappedFolders: any[] = [];
+
         if (destMode === 'notebooks') {
           if (destPath.length === 0) {
-            const data = await database.get('notebooks').query(Q.where('parent_id', null), Q.sortBy('name', Q.asc)).fetch();
-            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+            const data = await database.get('notebooks').query(Q.where('parent_id', null)).fetch();
+            mappedFolders = data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' }));
           } else {
             const current = destPath[destPath.length - 1];
-            const data = await database.get('notebooks').query(Q.where('parent_id', current.id), Q.sortBy('name', Q.asc)).fetch();
-            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+            const data = await database.get('notebooks').query(Q.where('parent_id', current.id)).fetch();
+            mappedFolders = data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' }));
           }
         } else {
           if (destPath.length === 0) {
-            const data = await database.get('tracks').query(Q.sortBy('name', Q.asc)).fetch();
-            setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'track' })));
+            const data = await database.get('tracks').query().fetch();
+            mappedFolders = data.map((t: any) => ({ id: t.id, name: t.name, type: 'track' }));
           } else {
             const current = destPath[destPath.length - 1];
             if (current.type === 'track') {
-              const data = await database.get('disciplines').query(Q.where('track_id', current.id), Q.sortBy('name', Q.asc)).fetch();
-              setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', discipline_id: d.id })));
+              const data = await database.get('disciplines').query(Q.where('track_id', current.id)).fetch();
+              mappedFolders = data.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', discipline_id: d.id }));
             } else if (current.type === 'discipline') {
-              const data = await database.get('topics').query(Q.where('discipline_id', current.id), Q.where('parent_id', null), Q.sortBy('name', Q.asc)).fetch();
-              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.id })));
+              const data = await database.get('topics').query(Q.where('discipline_id', current.id), Q.where('parent_id', null)).fetch();
+              mappedFolders = data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.id }));
             } else if (current.type === 'topic') {
-              const data = await database.get('topics').query(Q.where('parent_id', current.id), Q.sortBy('name', Q.asc)).fetch();
-              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.discipline_id })));
+              const data = await database.get('topics').query(Q.where('parent_id', current.id)).fetch();
+              mappedFolders = data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.discipline_id }));
             }
           }
         }
+
+        // === MÁGICA: Organização Alfanumérica Natural ===
+        mappedFolders.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+        
+        setDestFolders(mappedFolders);
+
       } catch(err: any) { console.error("Erro ao carregar pastas locais:", err); }
       setDestLoading(false);
     }
@@ -2596,10 +2660,10 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       
       <span className="text-[10px] font-bold text-opaco uppercase tracking-widest px-2 mb-1 block">Analista de Desempenho</span>
       <button onClick={() => handleAnalyzePerformance('specific')} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
-        <BarChart2 className={isLight ? 'text-purple-600' : 'text-purple-500'} size={18} /> Visão Específica (Contexto)
+        <BarChart2 className={isLight ? 'text-purple-600' : 'text-purple-500'} size={18} /> Análise Específica (Assuntos Específicos)
       </button>
       <button onClick={() => handleAnalyzePerformance('global')} className="flex items-center gap-3 p-3 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-colors cursor-pointer text-left">
-        <BrainCircuit className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={18} /> Visão Global (Todo o Sistema)
+        <BrainCircuit className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={18} /> Análise Geral (Todos os Dados)
       </button>
     </div>
   );

@@ -217,6 +217,13 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
   const [selectedTrack, setSelectedTrack] = useState<string>('');
   const [selectedDiscipline, setSelectedDiscipline] = useState<string>('');
   const [selectedTopic, setSelectedTopic] = useState<string>('');
+  
+  // === NOVOS ESTADOS PARA SUPORTE A CADERNOS ===
+  const [destMode, setDestMode] = useState<'tracks' | 'notebooks'>('tracks');
+  const [notebooks, setNotebooks] = useState<any[]>([]);
+  const [subNotebooks, setSubNotebooks] = useState<any[]>([]);
+  const [selectedNotebook, setSelectedNotebook] = useState<string>('');
+  const [selectedSubNotebook, setSelectedSubNotebook] = useState<string>('');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -258,12 +265,12 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
     };
   }, [handleSafeClose]);
 
-  // === CIRURGIA 1: Carregando Trilhas do Banco Local ===
+  // === CIRURGIA 1: Carregando Trilhas do Banco Local (Com Deep Sort Alfanumérico) ===
   useEffect(() => {
     async function loadTracks() {
       try {
-        const data = await database.get('tracks').query(Q.sortBy('name', Q.asc)).fetch();
-        setTracks(data.map((t: any) => ({ id: t.id, name: t.name })));
+        const data = await database.get('tracks').query().fetch();
+        setTracks(data.map((t: any) => ({ id: t.id, name: t.name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
       } catch (err) { console.error(err); }
     }
     loadTracks();
@@ -306,25 +313,25 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
     }
   }, [initialContext]);
 
-  // === CIRURGIA 2: Carregando Disciplinas do Banco Local ===
+  // === CIRURGIA 2: Carregando Disciplinas do Banco Local (Com Deep Sort Alfanumérico) ===
   useEffect(() => {
     async function loadDisciplines() {
       if (!selectedTrack) { setDisciplines([]); return; }
       try {
-        const data = await database.get('disciplines').query(Q.where('track_id', selectedTrack), Q.sortBy('name', Q.asc)).fetch();
-        setDisciplines(data.map((d: any) => ({ id: d.id, name: d.name })));
+        const data = await database.get('disciplines').query(Q.where('track_id', selectedTrack)).fetch();
+        setDisciplines(data.map((d: any) => ({ id: d.id, name: d.name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
       } catch (err) { console.error(err); }
     }
     loadDisciplines();
   }, [selectedTrack]);
 
-  // === CIRURGIA 3: Carregando Assuntos do Banco Local ===
+  // === CIRURGIA 3: Carregando Assuntos do Banco Local (Com Deep Sort Alfanumérico) ===
   useEffect(() => {
     async function loadTopics() {
       if (!selectedDiscipline) { setTopics([]); return; }
       try {
-        const data = await database.get('topics').query(Q.where('discipline_id', selectedDiscipline), Q.sortBy('name', Q.asc)).fetch();
-        setTopics(data.map((t: any) => ({ id: t.id, name: t.name })));
+        const data = await database.get('topics').query(Q.where('discipline_id', selectedDiscipline)).fetch();
+        setTopics(data.map((t: any) => ({ id: t.id, name: t.name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
       } catch (err) { console.error(err); }
     }
     loadTopics();
@@ -332,10 +339,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
 
   const handleCreateVisualMap = async () => {
     setIsLoading(true);
-    if (!selectedDiscipline) {
-      alert("Selecione a Trilha e a Disciplina!");
-      setIsLoading(false); return;
-    }
+    if (destMode === 'tracks' && !selectedDiscipline) { alert("Selecione a Trilha e a Disciplina!"); setIsLoading(false); return; } else if (destMode === 'notebooks' && !selectedNotebook) { alert("Selecione o Caderno de destino!"); setIsLoading(false); return; }
     
     try {
       const lines = (explanation || '').split('\n'); 
@@ -410,24 +414,32 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
 
       // === CIRURGIA 4: Criando Mapa Mental no SQLite ===
       let newId = '';
-      await database.write(async () => {
-        const newMindmap = await database.get('questions').create((q: any) => {
-          q.type = 'mindmap';
-          q.name = prompt || 'Novo Mapa Mental';
-          q.content = { 
-            type: 'mindmap', 
-            prompt: prompt || 'Novo Mapa Mental', 
-            rawText: explanation || '', 
-            nodes: newNodes,
-            edges: newEdges,
-            edgeStyle: 'smoothstep'
-          };
-          q.disciplineId = selectedDiscipline;
-          q.topicId = selectedTopic || null;
-          q.metadata = { created_at: new Date().toISOString() };
+  await database.write(async () => {
+    const newMindmap = await database.get('questions').create((q: any) => {
+      q.type = 'mindmap';
+      q.name = prompt || 'Novo Mapa Mental';
+      q.content = { 
+        type: 'mindmap', 
+        prompt: prompt || 'Novo Mapa Mental', 
+        rawText: explanation || '', 
+        nodes: newNodes,
+        edges: newEdges,
+        edgeStyle: 'smoothstep'
+      };
+      q.disciplineId = destMode === 'tracks' ? selectedDiscipline : null;
+      q.topicId = destMode === 'tracks' ? (selectedTopic || null) : null;
+      q.metadata = { created_at: new Date().toISOString() };
+    });
+    newId = newMindmap.id;
+
+    // Se for Caderno, salva o link!
+    if (destMode === 'notebooks') {
+        await database.get('notebook_items').create((ni: any) => {
+            ni.notebookId = selectedSubNotebook || selectedNotebook;
+            ni.itemId = newId;
         });
-        newId = newMindmap.id;
-      });
+    }
+  });
       
       if (onOpenMindMap && newId) {
         onOpenMindMap(newId);
@@ -445,10 +457,16 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
     const targetDiscipline = selectedDiscipline || null;
     const targetTopic = selectedTopic || null;
 
-    if (!isEditing && !targetDiscipline) {
-      alert("Selecione pelo menos a Trilha e a Disciplina onde o arquivo será salvo!");
-      setIsLoading(false); return;
+    if (!isEditing) {
+    if (destMode === 'tracks' && !selectedDiscipline) {
+        alert("Selecione pelo menos a Trilha e a Disciplina onde o arquivo será salvo!");
+        setIsLoading(false); return;
     }
+    if (destMode === 'notebooks' && !selectedNotebook) {
+        alert("Selecione pelo menos o Caderno principal onde o arquivo será salvo!");
+        setIsLoading(false); return;
+    }
+}
 
     const stripHTML = (html: string) => html ? html.replace(/<[^>]*>?/gm, '').trim() : '';
     let itemName = ''; 
@@ -485,25 +503,32 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
     try {
       // === CIRURGIA 5: Salvando ou Editando Item no Banco Local ===
       let createdId = '';
-      await database.write(async () => {
-        if (isEditing) {
-          const recordToUpdate = await database.get('questions').find(initialContext.fileId);
-          await recordToUpdate.update((q: any) => {
-            q.content = JSON.stringify(payloadContent);
-            if (type === 'mindmap' || type === 'note') q.name = itemName;
-          });
-        } else {
-          const newRecord = await database.get('questions').create((q: any) => {
-            q.type = type;
-            q.content = JSON.stringify(payloadContent);
-            q.disciplineId = targetDiscipline;
-            q.topicId = targetTopic || null;
-            q.metadata = JSON.stringify({ created_at: new Date().toISOString() });
-            if (type === 'mindmap' || type === 'note') q.name = itemName;
-          });
-          createdId = newRecord.id;
-        }
+  await database.write(async () => {
+    if (isEditing) {
+      const recordToUpdate = await database.get('questions').find(initialContext.fileId);
+      await recordToUpdate.update((q: any) => {
+        q.content = JSON.stringify(payloadContent);
+        if (type === 'mindmap' || type === 'note') q.name = itemName;
       });
+    } else {
+      const newRecord = await database.get('questions').create((q: any) => {
+        q.type = type;
+        q.content = JSON.stringify(payloadContent);
+        q.disciplineId = destMode === 'tracks' ? selectedDiscipline : null;
+        q.topicId = destMode === 'tracks' ? (selectedTopic || null) : null;
+        q.metadata = JSON.stringify({ created_at: new Date().toISOString() });
+        if (type === 'mindmap' || type === 'note') q.name = itemName;
+      });
+      createdId = newRecord.id;
+
+      if (destMode === 'notebooks') {
+        await database.get('notebook_items').create((ni: any) => {
+            ni.notebookId = selectedSubNotebook || selectedNotebook;
+            ni.itemId = createdId;
+        });
+      }
+    }
+  });
 
       if (!isEditing && type === 'note' && onOpenNote && createdId) {
         onOpenNote(createdId);
@@ -522,6 +547,29 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
     } catch (err: any) { alert("Erro ao salvar no banco de dados: " + err.message); } 
     finally { setIsLoading(false); }
   };
+
+  // === CIRURGIA 3.1: Carregando Cadernos do Banco Local ===
+  useEffect(() => {
+    async function loadNotebooks() {
+      if (destMode !== 'notebooks') return;
+      try {
+        const data = await database.get('notebooks').query(Q.where('parent_id', null)).fetch();
+        setNotebooks(data.map((n: any) => ({ id: n.id, name: n.name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
+      } catch (err) { console.error(err); }
+    }
+    loadNotebooks();
+  }, [destMode]);
+
+  useEffect(() => {
+    async function loadSubNotebooks() {
+      if (!selectedNotebook) { setSubNotebooks([]); return; }
+      try {
+        const data = await database.get('notebooks').query(Q.where('parent_id', selectedNotebook)).fetch();
+        setSubNotebooks(data.map((n: any) => ({ id: n.id, name: n.name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
+      } catch (err) { console.error(err); }
+    }
+    loadSubNotebooks();
+  }, [selectedNotebook]);
 
   // ==========================================
   // VARIÁVEIS INTELIGENTES DE TEMA E GRADIENTES
@@ -650,21 +698,53 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
 
           {!isEditing && (
             <div className={`p-5 md:p-6 rounded-2xl border shadow-sm w-full animate-in fade-in slide-in-from-top-4 transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
-              <h3 className={`text-sm font-bold uppercase mb-4 flex items-center gap-2 transition-colors ${brandText}`}><FolderPlus size={16}/> Onde deseja salvar?</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
-                <select value={selectedTrack} onChange={e => { setSelectedTrack(e.target.value); setSelectedDiscipline(''); setSelectedTopic(''); }} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer transition-colors ${brandBorderFocus}`}>
-                  <option value="" disabled>1. Trilha...</option>
-                  {tracks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
-                <select value={selectedDiscipline} onChange={e => { setSelectedDiscipline(e.target.value); setSelectedTopic(''); }} disabled={!selectedTrack} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandBorderFocus}`}>
-                  <option value="" disabled>2. Disciplina (Pasta Principal)...</option>
-                  {disciplines.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-                <select value={selectedTopic} onChange={e => setSelectedTopic(e.target.value)} disabled={!selectedDiscipline} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 font-bold text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandText} ${brandBorderFocus}`}>
-                  <option value="">3. Assunto / Subpasta (Opcional)...</option>
-                  {topics.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+                <h3 className={`text-sm font-bold uppercase flex items-center gap-2 transition-colors ${brandText}`}><FolderPlus size={16}/> Onde deseja salvar?</h3>
+                
+                {/* TOGGLE MODO: Trilhas ou Cadernos */}
+                <div className={`flex p-1 rounded-xl border transition-colors ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                   <button 
+                     onClick={() => setDestMode('tracks')} 
+                     className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${destMode === 'tracks' ? (isLight ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
+                   >
+                     Trilhas
+                   </button>
+                   <button 
+                     onClick={() => setDestMode('notebooks')} 
+                     className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${destMode === 'notebooks' ? (isLight ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-500 text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
+                   >
+                     Cadernos
+                   </button>
+                </div>
               </div>
+
+              {destMode === 'tracks' ? (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
+                    <select value={selectedTrack} onChange={e => { setSelectedTrack(e.target.value); setSelectedDiscipline(''); setSelectedTopic(''); }} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer transition-colors ${brandBorderFocus}`}>
+                      <option value="" disabled>1. Trilha...</option>
+                      {tracks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                    <select value={selectedDiscipline} onChange={e => { setSelectedDiscipline(e.target.value); setSelectedTopic(''); }} disabled={!selectedTrack} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandBorderFocus}`}>
+                      <option value="" disabled>2. Disciplina (Pasta Principal)...</option>
+                      {disciplines.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    </select>
+                    <select value={selectedTopic} onChange={e => setSelectedTopic(e.target.value)} disabled={!selectedDiscipline} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 font-bold text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandText} ${brandBorderFocus}`}>
+                      <option value="">3. Assunto / Subpasta (Opcional)...</option>
+                      {topics.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                  </div>
+              ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+                    <select value={selectedNotebook} onChange={e => { setSelectedNotebook(e.target.value); setSelectedSubNotebook(''); }} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer transition-colors ${brandBorderFocus}`}>
+                      <option value="" disabled>1. Caderno Principal...</option>
+                      {notebooks.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
+                    </select>
+                    <select value={selectedSubNotebook} onChange={e => setSelectedSubNotebook(e.target.value)} disabled={!selectedNotebook} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 font-bold text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandText} ${brandBorderFocus}`}>
+                      <option value="">2. Sub-Caderno (Opcional)...</option>
+                      {subNotebooks.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
+                    </select>
+                  </div>
+              )}
             </div>
           )}
 

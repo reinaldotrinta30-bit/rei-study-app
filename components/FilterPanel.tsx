@@ -209,8 +209,44 @@ export default function FilterPanel({ isOpen, onClose, module, activeTrack, onSt
 
         const finalNotebookTree = Array.from(nbMap.values()).filter(nb => nb.totalItems > 0);
 
+        // === MÁGICA: ORDENAÇÃO ALFANUMÉRICA PROFUNDA (DEEP SORT) ===
+        const sortAlphanumeric = (a: any, b: any) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+
+        // Ordena Trilhas, Disciplinas e Assuntos
+        finalTree.sort(sortAlphanumeric);
+        finalTree.forEach(track => {
+          track.children.sort(sortAlphanumeric);
+          track.children.forEach((disc: any) => {
+            // Isola o item virtual "Na Raiz da Pasta" para ele continuar sempre fixo no topo
+            const rootItem = disc.children.find((c: any) => c.id.startsWith('v_'));
+            const otherItems = disc.children.filter((c: any) => !c.id.startsWith('v_'));
+            otherItems.sort(sortAlphanumeric);
+            disc.children = rootItem ? [rootItem, ...otherItems] : otherItems;
+          });
+        });
+
+        // Ordena Cadernos e Sub-cadernos
+        finalNotebookTree.sort(sortAlphanumeric);
+        finalNotebookTree.forEach(nb => {
+           // Isola o item virtual "Na Raiz do Caderno" para ele continuar sempre fixo no topo
+           const rootItem = nb.children.find((c: any) => c.id.startsWith('v_'));
+           const otherItems = nb.children.filter((c: any) => !c.id.startsWith('v_'));
+           otherItems.sort(sortAlphanumeric);
+           nb.children = rootItem ? [rootItem, ...otherItems] : otherItems;
+        });
+
+        // === FIM DA MÁGICA ===
+
         setTree(finalTree);
         setNotebookTree(finalNotebookTree);
+        
+        // MÁGICA: Se não houver itens nas Trilhas, mas houver nos Cadernos, auto-seleciona a aba Cadernos!
+        if (finalTree.length === 0 && finalNotebookTree.length > 0) {
+          setSourceTab('notebooks');
+        } else {
+          setSourceTab('track');
+        }
+        
         setPoolMap(tempPoolMap);
         setCheckedNodes({});
         setExpandedNodes({});
@@ -418,7 +454,7 @@ export default function FilterPanel({ isOpen, onClose, module, activeTrack, onSt
         <div className="flex-1 overflow-y-auto custom-scrollbar p-6">
            {isLoading ? (
              <div className={`flex flex-col items-center justify-center h-40 gap-3 transition-colors ${brandText}`}><Loader2 className="animate-spin" size={32} /> Escaneando arquivos...</div>
-           ) : tree.length === 0 ? (
+           ) : tree.length === 0 && notebookTree.length === 0 ? ( // <--- MÁGICA: Agora checa ambas as árvores!
              <div className="text-center text-opaco py-10 transition-colors">Nenhum conteúdo encontrado para este módulo.</div>
            ) : (
              <div className="flex flex-col gap-8">

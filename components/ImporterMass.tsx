@@ -172,38 +172,46 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
     setIsPromptBuilderOpen(true);
   };
 
-  // === CIRURGIA 1: Carregamento do Destino para Importação (Offline) ===
+  // === CIRURGIA 1: Carregamento do Destino para Importação (Offline com Alfanumérico) ===
   useEffect(() => {
     async function loadDest() {
       setDestLoading(true);
       try {
+        let mappedFolders: any[] = [];
+
         if (destMode === 'notebooks') {
           if (destPath.length === 0) {
-            const data = await database.get('notebooks').query(Q.where('parent_id', null), Q.sortBy('name', Q.asc)).fetch();
-            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+            const data = await database.get('notebooks').query(Q.where('parent_id', null)).fetch();
+            mappedFolders = data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' }));
           } else {
             const current = destPath[destPath.length - 1];
-            const data = await database.get('notebooks').query(Q.where('parent_id', current.id), Q.sortBy('name', Q.asc)).fetch();
-            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+            const data = await database.get('notebooks').query(Q.where('parent_id', current.id)).fetch();
+            mappedFolders = data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' }));
           }
         } else {
           if (destPath.length === 0) {
-            const data = await database.get('tracks').query(Q.sortBy('name', Q.asc)).fetch();
-            setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'track' })));
+            const data = await database.get('tracks').query().fetch();
+            mappedFolders = data.map((t: any) => ({ id: t.id, name: t.name, type: 'track' }));
           } else {
             const current = destPath[destPath.length - 1];
             if (current.type === 'track') {
-              const data = await database.get('disciplines').query(Q.where('track_id', current.id), Q.sortBy('name', Q.asc)).fetch();
-              setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', discipline_id: d.id })));
+              const data = await database.get('disciplines').query(Q.where('track_id', current.id)).fetch();
+              mappedFolders = data.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', discipline_id: d.id }));
             } else if (current.type === 'discipline') {
-              const data = await database.get('topics').query(Q.where('discipline_id', current.id), Q.where('parent_id', null), Q.sortBy('name', Q.asc)).fetch();
-              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.id })));
+              const data = await database.get('topics').query(Q.where('discipline_id', current.id), Q.where('parent_id', null)).fetch();
+              mappedFolders = data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.id }));
             } else if (current.type === 'topic') {
-              const data = await database.get('topics').query(Q.where('parent_id', current.id), Q.sortBy('name', Q.asc)).fetch();
-              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.discipline_id })));
+              const data = await database.get('topics').query(Q.where('parent_id', current.id)).fetch();
+              mappedFolders = data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.discipline_id }));
             }
           }
         }
+
+        // === MÁGICA: Organização Alfanumérica Natural ===
+        mappedFolders.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+        
+        setDestFolders(mappedFolders);
+
       } catch(err: any) { setStatus({tipo: 'error', msg: "Erro ao carregar pastas locais: " + err.message}); }
       setDestLoading(false);
     }

@@ -710,7 +710,15 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   };
 
   const sortedFolders = sortItems(currentFolders);
-  const sortedFiles = sortItems(currentFiles);
+
+  // === MÁGICA 5: Filtra os itens da pasta em tempo real conforme os checkboxes marcados ===
+  const filteredCurrentFiles = currentFiles.filter(f => {
+    const actualType = f.type || f._itemType;
+    const filterType = actualType === 'flashcard' ? 'flashcard' : actualType === 'mindmap' ? 'mindmap' : actualType === 'note' ? 'note' : (actualType === 'true_false' ? 'true_false' : 'multiple_choice');
+    return searchFilters.includes(filterType);
+  });
+
+  const sortedFiles = sortItems(filteredCurrentFiles);
 
   const toggleSelection = (id: string) => setSelectedIds(prev => prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]);
 
@@ -841,14 +849,14 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
              n.name = newFolderName;
              n.parentId = parentId;
           });
-          setCurrentFolders(prev => [...prev, { id: novo.id, name: (novo as any).name, type: 'notebook' }].sort((a, b) => a.name.localeCompare(b.name)));
+          setCurrentFolders(prev => [...prev, { id: novo.id, name: (novo as any).name, type: 'notebook' }].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
         } else {
           if (folderPath.length === 0) {
             const novaDisc = await database.get('disciplines').create((d: any) => {
                d.name = newFolderName;
                d.trackId = activeTrack;
             });
-            setCurrentFolders(prev => [...prev, { id: novaDisc.id, name: (novaDisc as any).name, type: 'discipline', discipline_id: novaDisc.id }].sort((a, b) => a.name.localeCompare(b.name)));
+            setCurrentFolders(prev => [...prev, { id: novaDisc.id, name: (novaDisc as any).name, type: 'discipline', discipline_id: novaDisc.id }].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
           } else {
             const currentFolder = folderPath[folderPath.length - 1];
             const novoTopico = await database.get('topics').create((t: any) => {
@@ -856,7 +864,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                t.disciplineId = currentFolder.type === 'discipline' ? currentFolder.id : currentFolder.discipline_id;
                t.parentId = currentFolder.type === 'discipline' ? null : currentFolder.id;
             });
-            setCurrentFolders(prev => [...prev, { id: novoTopico.id, name: (novoTopico as any).name, type: 'topic', discipline_id: (novoTopico as any).disciplineId }].sort((a, b) => a.name.localeCompare(b.name)));
+            setCurrentFolders(prev => [...prev, { id: novoTopico.id, name: (novoTopico as any).name, type: 'topic', discipline_id: (novoTopico as any).disciplineId }].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
           }
         }
       });
@@ -1331,33 +1339,41 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       if (!moveCopyModal.isOpen) return;
       setDestLoading(true);
       try {
+        let mappedFolders: any[] = [];
+
         if (destMode === 'notebooks') {
           if (destPath.length === 0) {
             const data = await database.get('notebooks').query(Q.where('parent_id', null)).fetch();
-            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+            mappedFolders = data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' }));
           } else {
             const current = destPath[destPath.length - 1];
             const data = await database.get('notebooks').query(Q.where('parent_id', current.id)).fetch();
-            setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+            mappedFolders = data.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' }));
           }
         } else {
           if (destPath.length === 0) {
             const data = await database.get('tracks').query().fetch();
-            setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'track' })));
+            mappedFolders = data.map((t: any) => ({ id: t.id, name: t.name, type: 'track' }));
           } else {
             const current = destPath[destPath.length - 1];
             if (current.type === 'track') {
               const data = await database.get('disciplines').query(Q.where('track_id', current.id)).fetch();
-              setDestFolders(data.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', track_id: current.id })));
+              mappedFolders = data.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', track_id: current.id }));
             } else if (current.type === 'discipline') {
               const data = await database.get('topics').query(Q.where('discipline_id', current.id), Q.where('parent_id', null)).fetch();
-              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.id })));
+              mappedFolders = data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.id }));
             } else if (current.type === 'topic') {
               const data = await database.get('topics').query(Q.where('parent_id', current.id)).fetch();
-              setDestFolders(data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.discipline_id })));
+              mappedFolders = data.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: current.discipline_id }));
             }
           }
         }
+
+        // === MÁGICA 6: Organização Alfanumérica Natural (ex: 1, 2, 10) ===
+        mappedFolders.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+        
+        setDestFolders(mappedFolders);
+
       } catch (error) { console.error("Erro ao buscar destinos:", error); } 
       finally { setDestLoading(false); }
     }
