@@ -37,7 +37,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [folderPath, setFolderPath] = useState<FolderNode[]>([]);
   
-  const [searchFilters, setSearchFilters] = useState<string[]>(['question', 'flashcard', 'mindmap', 'note']);
+  const [searchFilters, setSearchFilters] = useState<string[]>(['multiple_choice', 'true_false', 'flashcard', 'mindmap', 'note']);
   const [isSearchFilterOpen, setIsSearchFilterOpen] = useState(false);
 
   // Refs de Estado para o Botão "Voltar" Nativo Funcionar Perfeitamente
@@ -169,16 +169,39 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'az' | 'za'>('az');
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<'question' | 'flashcard' | 'mindmap' | 'note' | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<'question' | 'flashcard' | 'mindmap' | 'note' | null>(() => {
+    if (typeof window !== 'undefined') {
+      return sessionStorage.getItem('reino_selectedCategory') as any || null;
+    }
+    return null;
+  });
   
-  const [isAttentionMode, setIsAttentionMode] = useState(() => typeof window !== 'undefined' ? sessionStorage.getItem('reino_pending_navigation') === 'attention' : false);
-  const [isNotebookMode, setIsNotebookMode] = useState(() => typeof window !== 'undefined' ? sessionStorage.getItem('reino_pending_navigation') === 'notebooks' : false);
+  const [isAttentionMode, setIsAttentionMode] = useState(() => typeof window !== 'undefined' ? (sessionStorage.getItem('reino_pending_navigation') === 'attention' || sessionStorage.getItem('reino_isAttentionMode') === 'true') : false);
+  const [isNotebookMode, setIsNotebookMode] = useState(() => typeof window !== 'undefined' ? (sessionStorage.getItem('reino_pending_navigation') === 'notebooks' || sessionStorage.getItem('reino_isNotebookMode') === 'true') : false);
 
   const isAttentionModeRef = useRef(isAttentionMode);
   const isNotebookModeRef = useRef(isNotebookMode);
   
-  useEffect(() => { isAttentionModeRef.current = isAttentionMode; }, [isAttentionMode]);
-  useEffect(() => { isNotebookModeRef.current = isNotebookMode; }, [isNotebookMode]);
+  useEffect(() => { 
+    isAttentionModeRef.current = isAttentionMode; 
+    sessionStorage.setItem('reino_isAttentionMode', String(isAttentionMode));
+  }, [isAttentionMode]);
+  
+  useEffect(() => { 
+    isNotebookModeRef.current = isNotebookMode; 
+    sessionStorage.setItem('reino_isNotebookMode', String(isNotebookMode));
+  }, [isNotebookMode]);
+
+  // A MÁGICA: Não puxa Trilha salva se o usuário estava em Cadernos ou Atenção
+  useEffect(() => {
+    if (!activeTrack && !isNotebookMode && !isAttentionMode) {
+      const savedTrack = sessionStorage.getItem('reino_activeTrack');
+      const savedPath = sessionStorage.getItem('reino_folderPath');
+      if (savedTrack && savedPath && JSON.parse(savedPath).length > 0) onSelectTrack(savedTrack);
+    } else if (activeTrack) {
+      sessionStorage.setItem('reino_activeTrack', activeTrack);
+    }
+  }, [activeTrack, isNotebookMode, isAttentionMode, onSelectTrack]);
 
   const [moveCopyModal, setMoveCopyModal] = useState<{isOpen: boolean, action: 'move'|'copy', items: any[]}>({isOpen: false, action: 'move', items: []});
   // === ESTADO DE CONTROLE DE DESTINO ===
@@ -492,15 +515,6 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     setIsLoading(false);
   };
 
-  useEffect(() => {
-    if (!activeTrack) {
-      const savedTrack = sessionStorage.getItem('reino_activeTrack');
-      const savedPath = sessionStorage.getItem('reino_folderPath');
-      if (savedTrack && savedPath && JSON.parse(savedPath).length > 0) onSelectTrack(savedTrack);
-    } else {
-      sessionStorage.setItem('reino_activeTrack', activeTrack);
-    }
-  }, [activeTrack, onSelectTrack]);
 
   useEffect(() => { sessionStorage.setItem('reino_viewMode', viewMode); }, [viewMode]);
   useEffect(() => { sessionStorage.setItem('reino_folderPath', JSON.stringify(folderPath)); }, [folderPath]);
@@ -510,14 +524,26 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     const pendingCategory = sessionStorage.getItem('reino_pending_category');
     if (pendingCategory) {
       setSelectedCategory(pendingCategory as 'question' | 'flashcard' | 'mindmap' | 'note');
+      sessionStorage.setItem('reino_selectedCategory', pendingCategory);
       sessionStorage.removeItem('reino_pending_category');
     } else {
-      setSelectedCategory(null); 
+      // Modificação crítica: Se já houver uma categoria na sessão após o re-monte, mantém!
+      const savedCat = sessionStorage.getItem('reino_selectedCategory');
+      if (savedCat) setSelectedCategory(savedCat as any);
     }
     
     setIsSelectionMode(false);
     setSelectedIds([]);
   }, [folderPath]);
+
+  // Grava na sessão toda vez que o usuário alternar manualmente de aba
+  useEffect(() => {
+    if (selectedCategory) {
+      sessionStorage.setItem('reino_selectedCategory', selectedCategory);
+    } else {
+      sessionStorage.removeItem('reino_selectedCategory');
+    }
+  }, [selectedCategory]);
 
   useEffect(() => {
     const closeMenus = () => { setActiveMenu(null); };
@@ -552,12 +578,16 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
         try { return typeof c === 'string' ? JSON.parse(c) : c; } catch(e) { return null; }
       };
 
+      // MÁGICA: Puxador de Datas Universal (Suporta o modelo ORM ou o Raw do WatermelonDB)
+      const getCreationTime = (item: any) => item.createdAt || item._raw?.created_at || item.created_at || new Date().toISOString();
+
       if (isAttentionMode) {
         setIsLoading(true);
         try {
           const questions = await database.get('questions').query(Q.where('is_attention', true)).fetch();
           const formatted = questions.map((q: any) => ({ 
              id: q.id, type: q.type, content: parseContent(q.content), name: q.name, discipline_id: q.disciplineId, topic_id: q.topicId,
+             created_at: getCreationTime(q),
              _itemType: q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : q.type === 'flashcard' ? 'flashcard' : 'question' 
           }));
           setCurrentFolders([]); setCurrentFiles(formatted);
@@ -571,12 +601,12 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
         try {
           if (folderPath.length === 0) {
             const notebooks = await database.get('notebooks').query(Q.where('parent_id', null), Q.sortBy('name', Q.asc)).fetch();
-            setCurrentFolders(notebooks.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+            setCurrentFolders(notebooks.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook', created_at: getCreationTime(d) })));
             setCurrentFiles([]);
           } else {
             const currentFolder = folderPath[folderPath.length - 1];
             const subFolders = await database.get('notebooks').query(Q.where('parent_id', currentFolder.id), Q.sortBy('name', Q.asc)).fetch();
-            setCurrentFolders(subFolders.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook' })));
+            setCurrentFolders(subFolders.map((d: any) => ({ id: d.id, name: d.name, type: 'notebook', created_at: getCreationTime(d) })));
 
             const nItems = await database.get('notebook_items').query(Q.where('notebook_id', currentFolder.id)).fetch();
             const itemIds = nItems.map((ni: any) => ni.itemId);
@@ -587,6 +617,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   const linkRef = nItems.find((ni: any) => ni.itemId === q.id);
                   return {
                      id: q.id, type: q.type, content: parseContent(q.content), name: q.name,
+                     created_at: getCreationTime(linkRef || q), // Usa a data que o item foi colocado no caderno
                      _notebookLinkId: linkRef?.id, 
                      _itemType: q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : q.type === 'flashcard' ? 'flashcard' : 'question'
                   };
@@ -606,7 +637,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       try {
         if (folderPath.length === 0) {
           const disciplines = await database.get('disciplines').query(Q.where('track_id', activeTrack)).fetch();
-          setCurrentFolders(disciplines.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', discipline_id: d.id })));
+          setCurrentFolders(disciplines.map((d: any) => ({ id: d.id, name: d.name, type: 'discipline', discipline_id: d.id, created_at: getCreationTime(d) })));
           setCurrentFiles([]); 
         } else {
           const currentFolder = folderPath[folderPath.length - 1];
@@ -617,7 +648,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
             : [Q.where('parent_id', currentFolder.id)];
             
           const folders = await database.get('topics').query(...folderConditions, Q.sortBy('name', Q.asc)).fetch();
-          setCurrentFolders(folders.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: disciplineId })));
+          setCurrentFolders(folders.map((t: any) => ({ id: t.id, name: t.name, type: 'topic', discipline_id: disciplineId, created_at: getCreationTime(t) })));
 
           let fileConditions = currentFolder.type === 'discipline'
              ? [Q.where('discipline_id', disciplineId as string), Q.where('topic_id', null)]
@@ -626,8 +657,8 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
           const filesQ = await database.get('questions').query(...fileConditions, Q.where('type', Q.notEq('flashcard'))).fetch();
           const filesF = await database.get('questions').query(...fileConditions, Q.where('type', 'flashcard')).fetch();
 
-          const formattedQ = filesQ.map((q: any) => ({ id: q.id, type: q.type, content: parseContent(q.content), name: q.name, _itemType: q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : 'question' }));
-          const formattedF = filesF.map((f: any) => ({ id: f.id, type: f.type, content: parseContent(f.content), name: f.name, _itemType: 'flashcard' }));
+          const formattedQ = filesQ.map((q: any) => ({ id: q.id, type: q.type, content: parseContent(q.content), name: q.name, created_at: getCreationTime(q), _itemType: q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : 'question' }));
+          const formattedF = filesF.map((f: any) => ({ id: f.id, type: f.type, content: parseContent(f.content), name: f.name, created_at: getCreationTime(f), _itemType: 'flashcard' }));
           
           setCurrentFiles([...formattedQ, ...formattedF]);
         }
@@ -647,8 +678,10 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
 
       if (sortBy === 'newest') return timeB - timeA;
       if (sortBy === 'oldest') return timeA - timeB;
-      if (sortBy === 'az') return nameA.localeCompare(nameB);
-      if (sortBy === 'za') return nameB.localeCompare(nameA);
+      
+      // MÁGICA: Adicionando inteligência 'numeric' para reconhecer que 10 é maior que 2
+      if (sortBy === 'az') return nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: 'base' });
+      if (sortBy === 'za') return nameB.localeCompare(nameA, undefined, { numeric: true, sensitivity: 'base' });
       return 0;
     });
   };
@@ -997,41 +1030,137 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       await database.write(async () => {
          const targetFolder = destPath.length > 0 ? destPath[destPath.length - 1] : null;
 
-         // =========================================================
-         // MOTOR DE DEEP COPY (Clona tudo fisicamente bit a bit)
-         // =========================================================
-         const deepCopyTopic = async (sourceTopicId: string, sourceName: string, targetParentId: string | null, targetDisciplineId: string | null) => {
-            const newTopic = await database.get('topics').create((t: any) => {
-                t.name = sourceName; (t as any)._raw.name = sourceName;
-                t.disciplineId = targetDisciplineId; (t as any)._raw.discipline_id = targetDisciplineId;
-                t.parentId = targetParentId; (t as any)._raw.parent_id = targetParentId;
-            });
-            
-            const files = await database.get('questions').query(Q.where('topic_id', sourceTopicId)).fetch();
-            for (const f of files) {
-                await database.get('questions').create((q: any) => {
-                    q.type = (f as any)._raw.type; (q as any)._raw.type = (f as any)._raw.type;
-                    q.content = (f as any)._raw.content; (q as any)._raw.content = (f as any)._raw.content;
-                    q.name = (f as any)._raw.name; (q as any)._raw.name = (f as any)._raw.name;
-                    q.metadata = (f as any)._raw.metadata; (q as any)._raw.metadata = (f as any)._raw.metadata;
-                    q.disciplineId = targetDisciplineId; (q as any)._raw.discipline_id = targetDisciplineId;
-                    q.topicId = newTopic.id; (q as any)._raw.topic_id = newTopic.id;
-                });
+         // =================================================================
+         // 🚀 SUPER MOTOR IN-MEMORY PRO (VELOCIDADE ABSOLUTA & ANTI-CONFLITO)
+         // =================================================================
+         const executarCopiaEmLote = async (rootId: string, rootType: 'discipline' | 'topic' | 'notebook', rootName: string) => {
+            // 1. LEITURA EM MASSA (Traz a árvore inteira para a RAM de uma só vez)
+            let allSourceFolders: any[] = [];
+            let allSourceFiles: any[] = [];
+            let allSourceLinks: any[] = [];
+
+            if (rootType === 'notebook') {
+               allSourceFolders = await database.get('notebooks').query().fetch();
+               allSourceLinks = await database.get('notebook_items').query().fetch();
+               allSourceFiles = await database.get('questions').query().fetch();
+            } else {
+               let discId = rootId;
+               if (rootType === 'topic') {
+                   const t = await database.get('topics').find(rootId);
+                   discId = (t as any).disciplineId || (t as any)._raw?.discipline_id;
+               }
+               allSourceFolders = await database.get('topics').query(Q.where('discipline_id', discId)).fetch();
+               allSourceFiles = await database.get('questions').query(Q.where('discipline_id', discId)).fetch();
             }
 
-            const fcFiles = await database.get('flashcards').query(Q.where('topic_id', sourceTopicId)).fetch();
-            for (const f of fcFiles) {
-                await database.get('flashcards').create((fc: any) => {
-                    fc.front = (f as any)._raw.front; (fc as any)._raw.front = (f as any)._raw.front;
-                    fc.back = (f as any)._raw.back; (fc as any)._raw.back = (f as any)._raw.back;
-                    fc.disciplineId = targetDisciplineId; (fc as any)._raw.discipline_id = targetDisciplineId;
-                    fc.topicId = newTopic.id; (fc as any)._raw.topic_id = newTopic.id;
-                });
-            }
+            const batchPrepared: any[] = [];
+
+            // 2. RECURSIVIDADE DE ALTA PERFORMANCE NA RAM
+            const mapearEmMemoria = (
+               sourceId: string, 
+               sourceType: 'discipline' | 'topic' | 'notebook', 
+               sourceName: string, 
+               targetEnv: 'tracks' | 'notebooks',
+               targetParentId: string | null,
+               targetDisciplineId: string | null
+            ) => {
+               let currentFolderId = '';
+               let currentTrackDiscId = targetDisciplineId;
+
+               // A. Cria a casca da pasta respeitando rigidamente o ambiente de destino
+               if (targetEnv === 'notebooks') {
+                  const record = database.get('notebooks').prepareCreate((n: any) => {
+                     n.name = sourceName;
+                     n.parentId = targetParentId;
+                  });
+                  currentFolderId = record.id;
+                  batchPrepared.push(record);
+               } else {
+                  if (targetParentId === null && !targetDisciplineId) {
+                     // Raiz da Trilha vira uma Disciplina autônoma
+                     const record = database.get('disciplines').prepareCreate((d: any) => {
+                        d.name = sourceName;
+                        d.trackId = destPath.length > 0 ? destPath[0].id : activeTrack;
+                     });
+                     currentFolderId = record.id;
+                     currentTrackDiscId = record.id;
+                     batchPrepared.push(record);
+                  } else {
+                     // Vira um Tópico padrão acoplado
+                     const record = database.get('topics').prepareCreate((t: any) => {
+                        t.name = sourceName;
+                        t.disciplineId = targetDisciplineId;
+                        t.parentId = targetParentId;
+                     });
+                     currentFolderId = record.id;
+                     batchPrepared.push(record);
+                  }
+               }
+
+               // B. FILTRO DE ARQUIVOS HÍBRIDO (Varre propriedades diretas e mapeamento bruto _raw)
+               let folderFiles = [];
+               if (sourceType === 'notebook') {
+                  const myLinks = allSourceLinks.filter(l => (l.notebookId === sourceId || l._raw?.notebook_id === sourceId));
+                  const myItemIds = myLinks.map(l => l.itemId || l._raw?.item_id);
+                  folderFiles = allSourceFiles.filter(f => myItemIds.includes(f.id));
+               } else if (sourceType === 'discipline') {
+                  folderFiles = allSourceFiles.filter(f => (f.disciplineId === sourceId || f._raw?.discipline_id === sourceId) && !(f.topicId || f._raw?.topic_id));
+               } else {
+                  folderFiles = allSourceFiles.filter(f => (f.topicId === sourceId || f._raw?.topic_id === sourceId));
+               }
+
+               // Clonagem ou vinculação dos arquivos coletados
+               for (const f of folderFiles) {
+                  if (targetEnv === 'notebooks') {
+                     const link = database.get('notebook_items').prepareCreate((ni: any) => {
+                        ni.notebookId = currentFolderId;
+                        ni.itemId = f.id;
+                     });
+                     batchPrepared.push(link);
+                  } else {
+                     const q = database.get('questions').prepareCreate((q: any) => {
+                        q.type = f.type || f._raw?.type;
+                        q.content = f._raw?.content || (typeof f.content === 'object' ? JSON.stringify(f.content) : f.content);
+                        q.name = f.name || f._raw?.name;
+                        q.metadata = f._raw?.metadata || (typeof f.metadata === 'object' ? JSON.stringify(f.metadata) : f.metadata);
+                        q.disciplineId = currentTrackDiscId;
+                        q.topicId = (targetParentId === null && !targetDisciplineId) ? null : currentFolderId;
+                     });
+                     batchPrepared.push(q);
+                  }
+               }
+
+               // C. FILTRO DE SUBPASTAS HÍBRIDO (Dispara a recursividade profunda)
+               let subFolders = [];
+               if (sourceType === 'notebook') {
+                  subFolders = allSourceFolders.filter(n => (n.parentId === sourceId || n._raw?.parent_id === sourceId));
+               } else if (sourceType === 'discipline') {
+                  subFolders = allSourceFolders.filter(t => (t.disciplineId === sourceId || t._raw?.discipline_id === sourceId) && !(t.parentId || t._raw?.parent_id));
+               } else {
+                  subFolders = allSourceFolders.filter(t => (t.parentId === sourceId || t._raw?.parent_id === sourceId));
+               }
+
+               for (const sf of subFolders) {
+                  mapearEmMemoria(
+                     sf.id, 
+                     sourceType === 'notebook' ? 'notebook' : 'topic', 
+                     sf.name || sf._raw?.name || '', 
+                     targetEnv, 
+                     currentFolderId, // O pai da subpasta é SEMPRE a pasta atual criada
+                     currentTrackDiscId
+                  );
+               }
+            };
+
+            // 3. START DO CRONOGRAMA DE OPERAÇÃO
+            const targetParentId = targetFolder ? targetFolder.id : null;
+            const targetDiscId = targetFolder?.type === 'discipline' ? targetFolder.id : targetFolder?.discipline_id || null;
             
-            const subTopics = await database.get('topics').query(Q.where('parent_id', sourceTopicId)).fetch();
-            for (const st of subTopics) {
-                await deepCopyTopic(st.id, (st as any)._raw.name, newTopic.id, targetDisciplineId);
+            mapearEmMemoria(rootId, rootType, rootName, destMode, targetParentId, targetDiscId);
+
+            // 4. BOMBARDEIO ATÔMICO EM LOTE (Uma transação única no banco de dados)
+            if (batchPrepared.length > 0) {
+               await database.batch(batchPrepared); // <-- MÁGICA: Passando o array direto, sem spread!
             }
          };
 
@@ -1041,33 +1170,13 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
          const deepMoveTopic = async (topicId: string, newDisciplineId: string | null) => {
             const files = await database.get('questions').query(Q.where('topic_id', topicId)).fetch();
             for (const f of files) { 
-                await f.update((q: any) => { q.disciplineId = newDisciplineId; (q as any)._raw.discipline_id = newDisciplineId; }); 
-            }
-            const fcFiles = await database.get('flashcards').query(Q.where('topic_id', topicId)).fetch();
-            for (const f of fcFiles) { 
-                await f.update((fc: any) => { fc.disciplineId = newDisciplineId; (fc as any)._raw.discipline_id = newDisciplineId; }); 
+                await f.update((q: any) => { q.disciplineId = newDisciplineId; }); 
             }
             const subTopics = await database.get('topics').query(Q.where('parent_id', topicId)).fetch();
             for (const st of subTopics) {
-                await st.update((t: any) => { t.disciplineId = newDisciplineId; (t as any)._raw.discipline_id = newDisciplineId; });
-                await deepMoveTopic(st.id, newDisciplineId); // Arrasta a linhagem inteira!
+                await st.update((t: any) => { t.disciplineId = newDisciplineId; });
+                await deepMoveTopic(st.id, newDisciplineId);
             }
-         };
-
-         const deepCopyNotebook = async (sourceNbId: string, sourceName: string, targetParentId: string | null) => {
-            const newNb = await database.get('notebooks').create((n: any) => { 
-                n.name = sourceName; (n as any)._raw.name = sourceName;
-                n.parentId = targetParentId; (n as any)._raw.parent_id = targetParentId; 
-            });
-            const links = await database.get('notebook_items').query(Q.where('notebook_id', sourceNbId)).fetch();
-            for (const l of links) {
-                await database.get('notebook_items').create((ni: any) => { 
-                    ni.notebookId = newNb.id; (ni as any)._raw.notebook_id = newNb.id;
-                    ni.itemId = (l as any)._raw.item_id; (ni as any)._raw.item_id = (l as any)._raw.item_id; 
-                });
-            }
-            const subNbs = await database.get('notebooks').query(Q.where('parent_id', sourceNbId)).fetch();
-            for (const sn of subNbs) { await deepCopyNotebook(sn.id, (sn as any)._raw.name, newNb.id); }
          };
 
          // =========================================================
@@ -1104,26 +1213,8 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   }
                }
              } else {
-               // COPIAR PASTA INTEIRA
-               if (destMode === 'notebooks') {
-                  await deepCopyNotebook(item.id, item.name, targetFolder ? targetFolder.id : null);
-               } else {
-                  if (targetFolder?.type === 'track') {
-                      const newDisc = await database.get('disciplines').create((d: any) => { d.name = item.name; (d as any)._raw.name = item.name; d.trackId = targetFolder.id; (d as any)._raw.track_id = targetFolder.id; });
-                      const files = await database.get('questions').query(Q.where(item.type === 'discipline' ? 'discipline_id' : 'topic_id', item.id), Q.where('topic_id', null)).fetch();
-                      for (const f of files) {
-                          await database.get('questions').create((q: any) => {
-                              q.type = (f as any)._raw.type; (q as any)._raw.type = (f as any)._raw.type; q.content = (f as any)._raw.content; (q as any)._raw.content = (f as any)._raw.content;
-                              q.name = (f as any)._raw.name; (q as any)._raw.name = (f as any)._raw.name; q.metadata = (f as any)._raw.metadata; (q as any)._raw.metadata = (f as any)._raw.metadata;
-                              q.disciplineId = newDisc.id; (q as any)._raw.discipline_id = newDisc.id; q.topicId = null; (q as any)._raw.topic_id = null;
-                          });
-                      }
-                      const subTopics = item.type === 'discipline' ? await database.get('topics').query(Q.where('discipline_id', item.id), Q.where('parent_id', null)).fetch() : await database.get('topics').query(Q.where('parent_id', item.id)).fetch();
-                      for (const st of subTopics) { await deepCopyTopic(st.id, (st as any)._raw.name, null, newDisc.id); }
-                  } else {
-                      await deepCopyTopic(item.id, item.name, targetTopId, targetDiscId);
-                  }
-               }
+               // COPIAR PASTA INTEIRA (Mapeamento in-memory super otimizado)
+               await executarCopiaEmLote(item.id, item.type, item.name);
              }
            } 
            else if (moveCopyModal.action === 'move') {
@@ -1238,10 +1329,11 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
 
   const handleBack = () => {
     setSearchQuery('');
-    setSearchFilters(['question', 'flashcard', 'mindmap', 'note']);
+    setSearchFilters(['multiple_choice', 'true_false', 'flashcard', 'mindmap', 'note']);
     
     if (selectedCategory) {
       setSelectedCategory(null);
+      sessionStorage.removeItem('reino_selectedCategory'); // <--- ESSA É A ÚNICA LINHA NOVA!
     } else if (folderPath.length > 0) {
       setFolderPath(folderPath.slice(0, -1));
     } else { 
@@ -1257,7 +1349,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
 
   const handleNavigateToCrumb = (index: number) => {
     setSearchQuery('');
-    setSearchFilters(['question', 'flashcard', 'mindmap', 'note']);
+    setSearchFilters(['multiple_choice', 'true_false', 'flashcard', 'mindmap', 'note']);
     setFolderPath(folderPath.slice(0, index + 1));
   };
 
@@ -1309,8 +1401,9 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
 
           const term = searchQuery.toLowerCase();
           const filtered = qDataRes.filter((q: any) => {
-             const itemType = q.type === 'flashcard' ? 'flashcard' : q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : 'question';
-             if (!searchFilters.includes(itemType)) return false;
+             // MÁGICA: Extrai o tipo detalhado para o filtro respeitando Múltipla e C/E
+             const filterType = q.type === 'flashcard' ? 'flashcard' : q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : (q.type === 'true_false' ? 'true_false' : 'multiple_choice');
+             if (!searchFilters.includes(filterType)) return false;
 
              const contentObj = parseContent(q.content) || {};
              const prompt = stripFormat(contentObj.prompt || '').toLowerCase();
@@ -2015,7 +2108,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   {isAttentionMode ? (
                     <span className="text-texto flex items-center gap-3 shrink-0"><div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-red-500/10 flex items-center justify-center border border-red-500/20"><AlertCircle size={20} className="text-red-500"/></div> <span className="font-black drop-shadow-md">CENTRAL DE ATENÇÃO</span></span>
                   ) : isNotebookMode ? (
-                    <span className="text-texto flex items-center gap-3 shrink-0"><div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-purple-500/10 flex items-center justify-center border border-purple-500/20"><FolderOpen size={20} className="text-purple-500"/></div> <span className={`font-black drop-shadow-md ${theme === 'light' ? 'text-purple-600' : 'text-purple-400'}`}>MEUS CADERNOS</span></span>
+                    <span className="text-texto flex items-center gap-3 shrink-0"><div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-purple-500/10 flex items-center justify-center border border-purple-500/20"><FolderOpen size={20} className="text-purple-500"/></div> <span className="font-black drop-shadow-md text-texto">MEUS CADERNOS</span></span>
                   ) : (
                     <span className={`cursor-pointer hover:underline transition-colors duration-300 shrink-0 ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`} onClick={() => {setFolderPath([]); setSelectedCategory(null);}}>{activeTrackObj?.name || 'Trilha'}</span>
                   )}
@@ -2057,8 +2150,9 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                              <span className="md:hidden text-xs uppercase font-bold text-opaco tracking-widest flex items-center gap-2 mb-3 pl-2"><Filter size={16}/> Filtrar Busca</span>
                              <span className="hidden md:block text-[10px] font-bold uppercase tracking-widest text-opaco mb-1 px-1.5">Filtrar por:</span>
                              {[
-                               { id: 'question', label: 'Questões', icon: Target }, { id: 'flashcard', label: 'Flashcards', icon: Zap },
-                               { id: 'mindmap', label: 'Mapas Mentais', icon: Network }, { id: 'note', label: 'Notas', icon: BookOpen }
+                               { id: 'multiple_choice', label: 'Múltipla Escolha', icon: Target }, { id: 'true_false', label: 'Certo/Errado', icon: Target },
+                               { id: 'flashcard', label: 'Flashcards', icon: Zap }, { id: 'mindmap', label: 'Mapas Mentais', icon: Network }, 
+                               { id: 'note', label: 'Notas', icon: BookOpen }
                              ].map(item => (
                                <label key={item.id} onClick={(e) => e.stopPropagation()} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 text-sm font-bold text-texto cursor-pointer hover:bg-hover rounded-xl md:rounded-lg transition-colors">
                                  <input 

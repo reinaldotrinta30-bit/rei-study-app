@@ -46,118 +46,148 @@ export async function syncDatabase() {
       // 1. DOWNLOAD (PULL) - Puxando da Nuvem
       // ==========================================
       pullChanges: async ({ lastPulledAt }) => {
-      const lastPulledISO = lastPulledAt ? new Date(lastPulledAt).toISOString() : '1970-01-01T00:00:00Z';
+        const lastPulledISO = lastPulledAt ? new Date(lastPulledAt).toISOString() : '1970-01-01T00:00:00Z';
 
-      const [
-        { data: tracks }, { data: disciplines }, { data: topics },
-        { data: questions }, { data: flashcards }, { data: notebooks },
-        { data: notebook_items }, { data: planner_tasks }, { data: study_plans },
-        { data: flashcard_reviews }, { data: question_attempts }, { data: user_stats },
-        { data: user_behavior_metrics } // <--- AGORA A VARIÁVEL ESTÁ DECLARADA AQUI EM CIMA!
-      ] = await Promise.all([
-        supabase.from('tracks').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('disciplines').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('topics').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('questions').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('flashcards').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('notebooks').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('notebook_items').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('planner_tasks').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('study_plans').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('flashcard_reviews').select('*').gt('updated_at', lastPulledISO), 
-        supabase.from('question_attempts').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('user_stats').select('*').gt('updated_at', lastPulledISO),
-        supabase.from('user_behavior_metrics').select('*').gt('updated_at', lastPulledISO)
-      ]);
+        const [
+          { data: tracks }, { data: disciplines }, { data: topics },
+          { data: questions }, { data: flashcards }, { data: notebooks },
+          { data: notebook_items }, { data: planner_tasks }, { data: study_plans },
+          { data: flashcard_reviews }, { data: question_attempts }, { data: user_stats },
+          { data: user_behavior_metrics }
+        ] = await Promise.all([
+          supabase.from('tracks').select('*').gt('updated_at', lastPulledISO),
+          supabase.from('disciplines').select('*').gt('updated_at', lastPulledISO),
+          supabase.from('topics').select('*').gt('updated_at', lastPulledISO),
+          supabase.from('questions').select('*').gt('updated_at', lastPulledISO),
+          supabase.from('flashcards').select('*').gt('updated_at', lastPulledISO),
+          supabase.from('notebooks').select('*').gt('updated_at', lastPulledISO),
+          supabase.from('notebook_items').select('*').gt('updated_at', lastPulledISO),
+          supabase.from('planner_tasks').select('*').gt('updated_at', lastPulledISO),
+          supabase.from('study_plans').select('*').gt('updated_at', lastPulledISO),
+          supabase.from('flashcard_reviews').select('*').gt('updated_at', lastPulledISO), 
+          supabase.from('question_attempts').select('*').gt('updated_at', lastPulledISO),
+          supabase.from('user_stats').select('*').gt('updated_at', lastPulledISO),
+          supabase.from('user_behavior_metrics').select('*').gt('updated_at', lastPulledISO)
+        ]);
 
-      // Tradutor Seguro: Converte datas e empacota objetos apenas se a coluna existir!
-      const format = (records: any[]) => (records || []).map(r => {
-        const cleanRecord = { ...r };
-        
-        if (cleanRecord.created_at) cleanRecord.created_at = new Date(cleanRecord.created_at).getTime();
-        if (cleanRecord.updated_at) cleanRecord.updated_at = new Date(cleanRecord.updated_at).getTime();
-        if (cleanRecord.last_review) cleanRecord.last_review = new Date(cleanRecord.last_review).getTime();
-        if (cleanRecord.next_review) cleanRecord.next_review = new Date(cleanRecord.next_review).getTime();
+        // Tradutor Seguro: Converte datas e empacota objetos apenas se a coluna existir!
+        const format = (records: any[]) => (records || []).map(r => {
+          const cleanRecord = { ...r };
+          
+          if (cleanRecord.created_at) cleanRecord.created_at = new Date(cleanRecord.created_at).getTime();
+          if (cleanRecord.updated_at) cleanRecord.updated_at = new Date(cleanRecord.updated_at).getTime();
+          if (cleanRecord.last_review) cleanRecord.last_review = new Date(cleanRecord.last_review).getTime();
+          if (cleanRecord.next_review) cleanRecord.next_review = new Date(cleanRecord.next_review).getTime();
 
-        // MÁGICA: Só aplica o empacotamento JSON nas tabelas que possuem essa coluna
-        if ('content' in cleanRecord && typeof cleanRecord.content === 'object' && cleanRecord.content !== null) {
-          cleanRecord.content = JSON.stringify(cleanRecord.content);
-        }
-        if ('metadata' in cleanRecord && typeof cleanRecord.metadata === 'object' && cleanRecord.metadata !== null) {
-          cleanRecord.metadata = JSON.stringify(cleanRecord.metadata);
-        }
+          if ('content' in cleanRecord && typeof cleanRecord.content === 'object' && cleanRecord.content !== null) {
+            cleanRecord.content = JSON.stringify(cleanRecord.content);
+          }
+          if ('metadata' in cleanRecord && typeof cleanRecord.metadata === 'object' && cleanRecord.metadata !== null) {
+            cleanRecord.metadata = JSON.stringify(cleanRecord.metadata);
+          }
 
-        return cleanRecord;
-      });
+          return cleanRecord;
+        });
 
-      const categorize = (records: any[]) => {
-        const formatted = format(records);
-        if (!lastPulledAt) return { created: formatted, updated: [], deleted: [] };
-        // Como o sendCreatedAsUpdated está ativo, podemos mandar tudo como 'updated' 
-        // para o WatermelonDB decidir o que inserir ou atualizar localmente sem reclamar.
-        return {
-          created: [],
-          updated: formatted,
-          deleted: []
+        const categorize = (records: any[]) => {
+          const formatted = format(records);
+          if (!lastPulledAt) return { created: formatted, updated: [], deleted: [] };
+          return { created: [], updated: formatted, deleted: [] };
         };
-      };
 
-      return {
-        changes: {
-          tracks: categorize(tracks || []),
-          disciplines: categorize(disciplines || []),
-          topics: categorize(topics || []),
-          questions: categorize(questions || []),
-          flashcards: categorize(flashcards || []),
-          notebooks: categorize(notebooks || []),
-          notebook_items: categorize(notebook_items || []),
-          planner_tasks: categorize(planner_tasks || []),
-          study_plans: categorize(study_plans || []),
-          flashcard_reviews: categorize(flashcard_reviews || []),
-          question_attempts: categorize(question_attempts || []),
-          user_stats: categorize(user_stats || []),
-          user_behavior_metrics: categorize(user_behavior_metrics || []) // <--- AQUI TAMBÉM
-        },
-        timestamp: Date.now(),
-      };
-    },
-    
-    // ==========================================
-    // 2. UPLOAD (PUSH) - Enviando pro Supabase
-    // ==========================================
-    pushChanges: async ({ changes, lastPulledAt }) => {
-      console.log("Subindo alterações locais para a nuvem...", changes);
+        return {
+          changes: {
+            tracks: categorize(tracks || []),
+            disciplines: categorize(disciplines || []),
+            topics: categorize(topics || []),
+            questions: categorize(questions || []),
+            flashcards: categorize(flashcards || []),
+            notebooks: categorize(notebooks || []),
+            notebook_items: categorize(notebook_items || []),
+            planner_tasks: categorize(planner_tasks || []),
+            study_plans: categorize(study_plans || []),
+            flashcard_reviews: categorize(flashcard_reviews || []),
+            question_attempts: categorize(question_attempts || []),
+            user_stats: categorize(user_stats || []),
+            user_behavior_metrics: categorize(user_behavior_metrics || [])
+          },
+          timestamp: Date.now(),
+        };
+      },
+      
+      // ==========================================
+      // 2. UPLOAD (PUSH) - Enviando pro Supabase
+      // ==========================================
+      pushChanges: async ({ changes }) => {
+        console.log("Subindo alterações locais para a nuvem...", changes);
 
-      // Percorre cada tabela que teve alguma modificação no celular/navegador
-      for (const tableName of Object.keys(changes)) {
-        const { created, updated, deleted } = (changes as any)[tableName];
+        // FUNÇÃO AUXILIAR DE FILTRAGEM E ENVIO SEGURO
+        const processTablePush = async (tableName: string) => {
+          if (!(changes as any)[tableName]) return;
+          const { created, updated, deleted } = (changes as any)[tableName];
 
-        // 2.1 Envia os Novos (Created)
-        if (created.length > 0) {
-          const cleanCreated = created.map(sanitizeRecord);
-          const { error } = await supabase.from(tableName).insert(cleanCreated);
-          if (error) console.error(`Erro ao enviar novos dados para ${tableName}:`, error);
-        }
+          // 2.1 Envia os Novos (Created)
+          if (created && created.length > 0) {
+            let cleanCreated = created.map(sanitizeRecord);
 
-        // 2.2 Envia os Atualizados (Updated)
-        if (updated.length > 0) {
-          const cleanUpdated = updated.map(sanitizeRecord);
-          const { error } = await supabase.from(tableName).upsert(cleanUpdated);
-          if (error) console.error(`Erro ao atualizar dados em ${tableName}:`, error);
-        }
+            // INTEGRIADADE DE TÓPICOS: Garante que tópicos pais entrem antes dos subtópicos filhos
+            if (tableName === 'topics') {
+               cleanCreated = [...cleanCreated].sort((a, b) => {
+                  const aHasParent = a.parent_id || a.parentId ? 1 : 0;
+                  const bHasParent = b.parent_id || b.parentId ? 1 : 0;
+                  return aHasParent - bHasParent; // 0 (sem pai) sobe antes de 1 (com pai)
+               });
+            }
 
-        // 2.3 Exclui do Banco na Nuvem (Deleted)
-      // O WatermelonDB envia o array 'deleted' contendo apenas as strings dos IDs
-      if (deleted.length > 0) {
-        const { error } = await supabase.from(tableName).delete().in('id', deleted);
-        if (error) console.error(`Erro ao deletar dados em ${tableName}:`, error);
-      }
-    }
-    
-    console.log("Upload concluído com sucesso!");
-  },
-  sendCreatedAsUpdated: true, // <--- A MÁGICA: Pede ao WatermelonDB para criar os registros faltantes silenciosamente
-  }); // Fim do bloco synchronize
+            const { error } = await supabase.from(tableName).insert(cleanCreated);
+            if (error) console.error(`Erro ao enviar novos dados para ${tableName}:`, error);
+          }
+
+          // 2.2 Envia os Atualizados (Updated)
+          if (updated && updated.length > 0) {
+            const cleanUpdated = updated.map(sanitizeRecord);
+            const { error } = await supabase.from(tableName).upsert(cleanUpdated);
+            if (error) console.error(`Erro ao atualizar dados em ${tableName}:`, error);
+          }
+
+          // 2.3 Exclui do Banco na Nuvem (Deleted)
+          if (deleted && deleted.length > 0) {
+            const { error } = await supabase.from(tableName).delete().in('id', deleted);
+            if (error) console.error(`Erro ao deletar dados em ${tableName}:`, error);
+          }
+        };
+
+        // ====================================================================
+        // ORDENAÇÃO DE EXECUÇÃO CRONOLÓGICA (SEQUENCIAL RÍGIDO ANTI-CONFLITO)
+        // ====================================================================
+        
+        // PASSO 1: Estruturas Mestres Fundamentais
+        await processTablePush('tracks');
+        await processTablePush('notebooks');
+        await processTablePush('user_stats');
+
+        // PASSO 2: Pastas Primárias das Trilhas (Dependem de tracks)
+        await processTablePush('disciplines');
+
+        // PASSO 3: Pastas de Assuntos/Árvores (Dependem de disciplines e notebooks)
+        await processTablePush('topics');
+
+        // PASSO 4: Arquivos de Conteúdo Físico (Dependem de disciplines e topics)
+        await processTablePush('questions');
+        await processTablePush('flashcards');
+
+        // PASSO 5: Rotinas, Métricas e Ligações Pivot N:N (Dependem de tudo acima existir)
+        await processTablePush('notebook_items');
+        await processTablePush('planner_tasks');
+        await processTablePush('study_plans');
+        await processTablePush('flashcard_reviews');
+        await processTablePush('question_attempts');
+        await processTablePush('user_behavior_metrics');
+      
+        console.log("Upload concluído com sucesso!");
+      },
+      sendCreatedAsUpdated: true,
+    });
 
   } catch (error) {
     console.error("Erro interno no processo de Sincronização:", error);
@@ -166,4 +196,4 @@ export async function syncDatabase() {
     // === DESTRAVA O CADEADO INDEPENDENTE DE SUCESSO OU ERRO ===
     isSyncing = false;
   }
-} // Fim da função syncDatabase
+}
