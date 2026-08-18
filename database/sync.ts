@@ -128,19 +128,43 @@ export async function syncDatabase() {
 
           // 2.1 Envia os Novos (Created)
           if (created && created.length > 0) {
-            let cleanCreated = created.map(sanitizeRecord);
+            const cleanCreated = created.map(sanitizeRecord);
 
-            // INTEGRIADADE DE TÓPICOS: Garante que tópicos pais entrem antes dos subtópicos filhos
-            if (tableName === 'topics') {
-               cleanCreated = [...cleanCreated].sort((a, b) => {
-                  const aHasParent = a.parent_id || a.parentId ? 1 : 0;
-                  const bHasParent = b.parent_id || b.parentId ? 1 : 0;
-                  return aHasParent - bHasParent; // 0 (sem pai) sobe antes de 1 (com pai)
-               });
+            // === MÁGICA: INSERÇÃO EM CAMADAS (LEVEL-BASED) PARA PASTAS ===
+            // Garante que o Supabase receba a pasta Pai primeiro, salvando-a, para só depois receber a pasta Filha.
+            if (tableName === 'topics' || tableName === 'notebooks') {
+               let pending = [...cleanCreated];
+               let levelChunk: any[] = [];
+               
+               while (pending.length > 0) {
+                  levelChunk = [];
+                  for (let i = pending.length - 1; i >= 0; i--) {
+                     const item = pending[i];
+                     const parentId = item.parent_id || item.parentId;
+                     const isParentPending = pending.some(p => p.id === parentId);
+                     
+                     // Se o pai não está mais na fila de espera, essa pasta já pode subir!
+                     if (!parentId || !isParentPending) {
+                        levelChunk.push(item);
+                        pending.splice(i, 1);
+                     }
+                  }
+                  
+                  // Envia o bloco do nível atual para a nuvem
+                  if (levelChunk.length > 0) {
+                     const { error } = await supabase.from(tableName).insert(levelChunk);
+                     if (error) console.error(`Erro na nuvem ao subir lote de ${tableName}:`, error);
+                  } else {
+                     // Fuga de segurança (caso haja dados corrompidos isolados)
+                     await supabase.from(tableName).insert(pending);
+                     break;
+                  }
+               }
+            } else {
+               // Para arquivos comuns (questões, notas), envia tudo de uma vez
+               const { error } = await supabase.from(tableName).insert(cleanCreated);
+               if (error) console.error(`Erro ao enviar novos dados para ${tableName}:`, error);
             }
-
-            const { error } = await supabase.from(tableName).insert(cleanCreated);
-            if (error) console.error(`Erro ao enviar novos dados para ${tableName}:`, error);
           }
 
           // 2.2 Envia os Atualizados (Updated)

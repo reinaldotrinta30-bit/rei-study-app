@@ -1018,10 +1018,10 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     }
 
     const isCrossEnvironment = (isNotebookMode && destMode === 'tracks') || (!isNotebookMode && destMode === 'notebooks');
-    const hasFolders = moveCopyModal.items.some(i => ['discipline', 'topic', 'notebook'].includes(i.type));
 
-    if (moveCopyModal.action === 'move' && isCrossEnvironment && hasFolders) {
-       return alert("Restrição do Sistema: Não é possível MOVER pastas inteiras entre Trilhas e Cadernos devido à hierarquia de dados. Porém, você pode usar a opção de COPIAR as pastas.");
+    // === TRAVA DE SEGURANÇA GLOBAL ===
+    if (moveCopyModal.action === 'move' && isCrossEnvironment) {
+       return alert("Restrição de Integridade: Não é permitido MOVER itens (pastas ou arquivos soltos) entre Trilhas e Cadernos para não quebrar a estrutura original do sistema. Por favor, use a opção de COPIAR.");
     }
 
     setIsProcessingAction(true);
@@ -1055,7 +1055,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
 
             const batchPrepared: any[] = [];
 
-            // 2. RECURSIVIDADE DE ALTA PERFORMANCE NA RAM
+            // 2. RECURSIVIDADE DE ALTA PERFORMANCE NA RAM (Mapeamento Hierárquico Blindado)
             const mapearEmMemoria = (
                sourceId: string, 
                sourceType: 'discipline' | 'topic' | 'notebook', 
@@ -1067,7 +1067,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                let currentFolderId = '';
                let currentTrackDiscId = targetDisciplineId;
 
-               // A. Cria a casca da pasta respeitando rigidamente o ambiente de destino
+               // A. Cria a casca da pasta respeitando rigidamente as tabelas do Supabase
                if (targetEnv === 'notebooks') {
                   const record = database.get('notebooks').prepareCreate((n: any) => {
                      n.name = sourceName;
@@ -1076,20 +1076,21 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   currentFolderId = record.id;
                   batchPrepared.push(record);
                } else {
+                  // Destino é TRILHAS: Verifica se deve virar Disciplina (disciplines) ou Tópico (topics)
                   if (targetParentId === null && !targetDisciplineId) {
-                     // Raiz da Trilha vira uma Disciplina autônoma
+                     // HIERARQUIA: Raiz da Trilha obrigatoriamente vira uma Disciplina autônoma
                      const record = database.get('disciplines').prepareCreate((d: any) => {
                         d.name = sourceName;
                         d.trackId = destPath.length > 0 ? destPath[0].id : activeTrack;
                      });
                      currentFolderId = record.id;
-                     currentTrackDiscId = record.id;
+                     currentTrackDiscId = record.id; // Esta nova disciplina passa a ser a mãe dos tópicos filhos
                      batchPrepared.push(record);
                   } else {
-                     // Vira um Tópico padrão acoplado
+                     // HIERARQUIA: Subpastas em trilhas viram Tópicos. disciplineId NUNCA pode ser null!
                      const record = database.get('topics').prepareCreate((t: any) => {
                         t.name = sourceName;
-                        t.disciplineId = targetDisciplineId;
+                        t.disciplineId = targetDisciplineId || ''; // Fallback para string vazia acalma o TypeScript
                         t.parentId = targetParentId;
                      });
                      currentFolderId = record.id;
@@ -1097,7 +1098,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   }
                }
 
-               // B. FILTRO DE ARQUIVOS HÍBRIDO (Varre propriedades diretas e mapeamento bruto _raw)
+               // B. FILTRO DE ARQUIVOS HÍBRIDO (RAM)
                let folderFiles = [];
                if (sourceType === 'notebook') {
                   const myLinks = allSourceLinks.filter(l => (l.notebookId === sourceId || l._raw?.notebook_id === sourceId));
@@ -1109,7 +1110,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   folderFiles = allSourceFiles.filter(f => (f.topicId === sourceId || f._raw?.topic_id === sourceId));
                }
 
-               // Clonagem ou vinculação dos arquivos coletados
+               // Clonagem ou vínculo dos arquivos filhos
                for (const f of folderFiles) {
                   if (targetEnv === 'notebooks') {
                      const link = database.get('notebook_items').prepareCreate((ni: any) => {
@@ -1123,14 +1124,14 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                         q.content = f._raw?.content || (typeof f.content === 'object' ? JSON.stringify(f.content) : f.content);
                         q.name = f.name || f._raw?.name;
                         q.metadata = f._raw?.metadata || (typeof f.metadata === 'object' ? JSON.stringify(f.metadata) : f.metadata);
-                        q.disciplineId = currentTrackDiscId;
+                        q.disciplineId = currentTrackDiscId || ''; // Blindagem contra null
                         q.topicId = (targetParentId === null && !targetDisciplineId) ? null : currentFolderId;
                      });
                      batchPrepared.push(q);
                   }
                }
 
-               // C. FILTRO DE SUBPASTAS HÍBRIDO (Dispara a recursividade profunda)
+               // C. FILTRO DE SUBPASTAS HÍBRIDO (Recursividade)
                let subFolders = [];
                if (sourceType === 'notebook') {
                   subFolders = allSourceFolders.filter(n => (n.parentId === sourceId || n._raw?.parent_id === sourceId));
@@ -1141,26 +1142,42 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                }
 
                for (const sf of subFolders) {
+                  // MÁGICA DE INTEGRIDADE: Se a pasta atual gerou uma Disciplina nova no passo A,
+                  // o primeiro nível de subpastas dela entra na tabela 'topics' com parent_id = null.
+                  const isMotherDisc = (targetParentId === null && !targetDisciplineId);
+                  const nextParentId = isMotherDisc ? null : currentFolderId;
+                  const nextDiscId = isMotherDisc ? currentFolderId : currentTrackDiscId;
+
                   mapearEmMemoria(
                      sf.id, 
                      sourceType === 'notebook' ? 'notebook' : 'topic', 
                      sf.name || sf._raw?.name || '', 
                      targetEnv, 
-                     currentFolderId, // O pai da subpasta é SEMPRE a pasta atual criada
-                     currentTrackDiscId
+                     nextParentId, 
+                     nextDiscId // Repassa o ID correto da disciplina mãe sem perigo de ser null
                   );
                }
             };
 
             // 3. START DO CRONOGRAMA DE OPERAÇÃO
-            const targetParentId = targetFolder ? targetFolder.id : null;
-            const targetDiscId = targetFolder?.type === 'discipline' ? targetFolder.id : targetFolder?.discipline_id || null;
+            let targetParentId: string | null = null;
+            let targetDiscId: string | null = null;
+
+            if (destMode === 'notebooks') {
+               targetParentId = targetFolder ? targetFolder.id : null;
+            } else {
+               const isRootTrack = targetFolder?.type === 'track';
+               const isRootDiscipline = targetFolder?.type === 'discipline';
+               
+               targetParentId = (targetFolder && !isRootTrack && !isRootDiscipline) ? targetFolder.id : null;
+               targetDiscId = isRootDiscipline ? targetFolder.id : (targetFolder?.discipline_id || null);
+            }
             
             mapearEmMemoria(rootId, rootType, rootName, destMode, targetParentId, targetDiscId);
 
-            // 4. BOMBARDEIO ATÔMICO EM LOTE (Uma transação única no banco de dados)
+            // 4. GRAVAÇÃO EM LOTE RESTRITA (Evita estouro de pilha)
             if (batchPrepared.length > 0) {
-               await database.batch(batchPrepared); // <-- MÁGICA: Passando o array direto, sem spread!
+               await database.batch(batchPrepared);
             }
          };
 
@@ -1273,6 +1290,9 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
          setCurrentFolders(prev => prev.filter(f => !movedIds.includes(f.id)));
       }
       // Se for 'copy', os itens continuam na tela atual normalmente, pois a cópia foi para o destino em background.
+      
+      // FEEDBACK VISUAL DE VITÓRIA
+      alert(`Operação de ${moveCopyModal.action === 'copy' ? 'Cópia' : 'Movimentação'} concluída com sucesso!`);
       
     } catch (err: any) {
       alert("Erro na operação: " + err.message);
