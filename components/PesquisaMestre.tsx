@@ -158,6 +158,7 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   const [pbAssunto, setPbAssunto] = useState('');
   const [pbFoco, setPbFoco] = useState('Geral'); 
   const [pbQuantidade, setPbQuantidade] = useState(10);
+  const [pbExtrairTodas, setPbExtrairTodas] = useState(false); // <--- NOVO ESTADO
   const [pbBanca, setPbBanca] = useState('');
   const [pbDificuldade, setPbDificuldade] = useState('Média');
   const [pbIneditas, setPbIneditas] = useState(true);
@@ -753,12 +754,12 @@ ATENÇÃO EXTREMA: Só emita as tags de geração se o usuário pedir EXPLICITAM
 
 A) PARA EXTRAIR LITERALMENTE DE PDF ANEXO (Scanner Universal OBRIGATÓRIO):
 Se o usuário anexar um PDF e pedir para EXTRAIR, TIRAR, LER ou PEGAR questões do arquivo, VOCÊ DEVE OBRIGATORIAMENTE usar o Scanner Universal:
-[NOB_ACTION: {"type": "extract_literal", "qty": QTD, "instructions": "Regras da extração pedida"}]
-- Nunca use os tipos da seção B se a ordem for extrair literalmente.
+[NOB_ACTION: {"type": "extract_literal", "qty": QTD, "extract_all": true/false, "instructions": "Regras da extração pedida"}]
+- Nunca use os tipos da seção B se a ordem for extrair literalmente. Use "extract_all": true se o usuário pedir "todas" as questões.
 
 B) PARA GERAR CONTEÚDO NOVO (Invenções da IA):
 Se o usuário quiser CRIAR do zero ou usar um PDF apenas como "base/inspiração":
-[NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD, "origem": "gerar_pdf" ou "livre"}]
+[NOB_ACTION: {"type": "TIPO_GERACAO", "theme": "ASSUNTO", "qty": QTD, "extract_all": true/false, "origem": "gerar_pdf" ou "livre"}]
 Tipos permitidos: multiple_choice, true_false, flashcards, mindmap, note.
 
 C) PARA REVISÕES E TREINOS RÁPIDOS (MIXPLAY):
@@ -914,10 +915,10 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 case 'manage_container': await handleManageContainer(action.action, action.c_type, action.id, action.new_name); break;
 
                 // Fase 1 (Fábrica de Arquivos)
-                case 'extract_literal': await handleExtractLiteral(action.qty, effectiveContext, action.instructions, currentAttachments); break;
-                case 'flashcards': await handleGenerateFlashcards(action.theme, action.qty, effectiveContext, action.origem, currentAttachments); break;
-                case 'multiple_choice': await handleGenerateMultipleChoice(action.theme, action.qty, effectiveContext, action.origem, currentAttachments); break;
-                case 'true_false': await handleGenerateTrueFalse(action.theme, action.qty, effectiveContext, action.origem, currentAttachments); break;
+                case 'extract_literal': await handleExtractLiteral(action.qty, action.extract_all || false, effectiveContext, action.instructions, currentAttachments); break;
+                case 'flashcards': await handleGenerateFlashcards(action.theme, action.qty, action.extract_all || false, effectiveContext, action.origem, currentAttachments); break;
+                case 'multiple_choice': await handleGenerateMultipleChoice(action.theme, action.qty, action.extract_all || false, effectiveContext, action.origem, currentAttachments); break;
+                case 'true_false': await handleGenerateTrueFalse(action.theme, action.qty, action.extract_all || false, effectiveContext, action.origem, currentAttachments); break;
                 case 'mindmap': await handleGenerateMindMap(action.theme, effectiveContext, action.origem, currentAttachments); break;
                 case 'note': await handleGenerateNote(action.theme, effectiveContext, action.origem, currentAttachments); break;
                 // Fase 2
@@ -955,7 +956,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA UNIVERSAL: EXTRATOR LITERAL DE PDF (MISTO)
   // ============================================================================
-  const handleExtractLiteral = async (qty: number, ctxOverride?: ContextData, instructions: string = '', fileAttachments: any[] = []) => {
+  const handleExtractLiteral = async (qty: number, extractAll: boolean, ctxOverride?: ContextData, instructions: string = '', fileAttachments: any[] = []) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -964,44 +965,53 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     }
 
     const quantidadeFinal = qty || 10;
+    const msgQtd = extractAll ? 'TODAS as questão(ões)' : `${quantidadeFinal} questão(ões)`;
     setIsActionMenuOpen(false); setInputText(''); setIsTyping(true);
 
     const msgs: Message[] = [];
-    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Scanner Iniciado:** Lendo o arquivo e transcrevendo literalmente as **${quantidadeFinal} questão(ões)** para **${ctx.name}**. Aguarde...` });
+    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Scanner Iniciado:** Lendo o arquivo e transcrevendo literalmente **${msgQtd}** para **${ctx.name}**. Aguarde...` });
     setMessages(prev => [...prev, ...msgs]);
 
     try {
-      // A ISCA DE RAG (Força o motor do Supabase a achar as questões no PDF grande)
-     const secretPrompt = `[BUSCA RAG: "assinale a alternativa correta", "a)", "b)", "c)", "d)", "certo", "errado", "julgue o item", "gabarito"]
-      
-      ATENÇÃO: MODO DE EXTRAÇÃO MISTA RESTRITA (SCANNER).
-      Você é um extrator de dados automatizado. Sua ÚNICA função é ler o documento anexo e COPIAR fielmente os itens presentes nele.
-      NÃO CRIE, NÃO INVENTE, NÃO ADAPTE NADA.
-      
-      Quantidade máxima solicitada: ${quantidadeFinal} itens.
-      Filtro do usuário: "${instructions}"
+      const qtyRule = extractAll 
+        ? `2. QUANTIDADE ALVO: Extraia TODOS os itens encontrados no documento (ou na seção do tema especificado). Não há limite máximo de quantidade, varra até o fim.`
+        : `2. QUANTIDADE ALVO: A quantidade limite solicitada para esta extração é de até ${quantidadeFinal} itens. Extraia somente até atingir essa quantidade (começando do início do documento ou da seção do tema especificado). Pare a extração imediatamente ao bater a meta.`;
 
-      🚨 REGRA DE QUANTIDADE ABSOLUTA: Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} mas só existirem 4 no texto, retorne APENAS as 4. É ESTRITAMENTE PROIBIDO inventar questões para completar a cota.
-      
-      🚨 REGRA DE COMANDO (CERTO/ERRADO): Se o item for de Certo/Errado, você é OBRIGADO a incluir TODO o texto de comando e contexto que antecede a assertiva (Ex: "A respeito dos atos administrativos, julgue o item a seguir. Assertiva..."), removendo apenas a numeração da questão.
+      // O SUPER-PROMPT DE EXTRAÇÃO (Com Inteligência Espacial e Quantitativa)
+      const secretPrompt = `Atue como um examinador e especialista em concursos públicos e aprendizado de alto nível.
 
-      Retorne EXCLUSIVAMENTE um bloco de código em formato JSON. O JSON deve seguir estritamente esta estrutura:
+      Estou enviando em anexo um material. Sua tarefa é EXTRAIR as informações deste documento e formatá-las de acordo com o meu pedido: "${instructions}".
+      
+      🚨 REGRAS DE ESCOPO E QUANTIDADE DE BUSCA:
+      1. TEMA/ASSUNTO: Se um assunto ou tema específico foi mencionado no meu pedido acima, varra o documento e extraia os itens EXCLUSIVAMENTE a partir (ou dentro) daquela seção correspondente ao tema. Se nenhum tema específico foi exigido, varra o conteúdo todo do documento livremente.
+      ${qtyRule}
+      3. LIMITE REAL DO ARQUIVO: Se o documento (ou a seção do tema) tiver menos itens do que a meta solicitada, retorne APENAS os itens que existem na íntegra. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar questões para tentar atingir a meta.
+      
+      Extraia todos os itens em seus formatos originais (Certo/Errado ou Múltipla escolha, conforme o caso) respeitando o escopo definido acima.
+      
+      Para questões de Certo/Errado, é OBRIGATÓRIO incluir TODO o texto de comando e contexto que antecede a assertiva, removendo apenas a numeração e as informações de banca e prova.
+      
+      REGRA / OBS VITAL.: APENAS SE O GABARITO FORNECIDO NÃO BATER COM A NUMERAÇÃO DAS QUESTÕES DO ARQUIVO ANALISE MINUCIOSAMENTE PARA VER SE DE REPENTE SÓ A NUMERAÇÃO QUE ESTÁ INCORRETA, E NESSE CASO, APENAS CORRIJA CONFORME O CERTO. EM ÚLTIMO CASO, SE ALÉM DE A NUMERAÇÃO ESTAR EQUIVOCADA, AS RESPOSTAS ESTIVEREM TOTALMENTE ERRADAS, AÍ PODE PESQUISAR EXTERNAMENTE PARA ENCONTRAR A RESPOSTA REAL DA QUESTÃO DADA PELA BANCA (E SEJA EXTREMAMENTE FIEL, SEM INVENTAR NADA E SEM ALUCINAR EM NADA).
+      
+      OBS.: O CAMPO DE JUSTIFICATIVA É APENAS PARA OS COMENTÁRIOS DA QUESTÃO ENCONTRADOS. SE NÃO HOUVER COMENTÁRIO DA QUESTÃO BASTA DEIXAR COMO VAZIO "" ESSE CAMPO.
+      
+      Regra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois, sem introduções ou explicações. O JSON deve seguir estritamente esta estrutura e nomes de chaves:
       \`\`\`json
       {
         "tipo_importacao": "extracao_mista",
         "dados": [
           {
             "formato": "multipla_escolha",
-            "enunciado": "Texto exato...",
-            "alternativas": ["A) texto", "B) texto", "C) texto", "D) texto", "E) texto"],
-            "gabarito": "A",
-            "justificativa": "Comentário exato (se houver)"
+            "enunciado": "Texto da questão...",
+            "alternativas": ["A) ...", "B) ...", "C) ...", "D) ...", "E) ..."],
+            "gabarito": "C",
+            "justificativa": "Comentário"
           },
           {
             "formato": "certo_errado",
-            "enunciado": "Comando + Texto exato da assertiva...",
+            "enunciado": "Comando Completo + Assertiva...",
             "resposta": "Certo",
-            "justificativa": "Comentário exato"
+            "justificativa": "Comentário"
           },
           {
             "formato": "flashcard",
@@ -1085,7 +1095,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE CONTEÚDO (Modo Agente Autônomo)
   // ============================================================================
-  const handleGenerateFlashcards = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string, fileAttachments: any[] = []) => {
+  const handleGenerateFlashcards = async (temaOverride?: string, qtyOverride?: number, extractAll?: boolean, ctxOverride?: ContextData, origemOverride?: string, fileAttachments: any[] = []) => {
     const ctx = ctxOverride || activeContext;
     
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -1108,6 +1118,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     }
 
     const quantidadeFinal = qtyOverride || Math.max(1, Math.min(parseInt(temaRaw.match(/\d+/)?.[0] || '10', 10), 30));
+    const msgQtd = extractAll ? 'TODOS os flashcards possíveis' : `${quantidadeFinal} flashcard(s)`;
 
     setIsActionMenuOpen(false);
     setInputText('');
@@ -1115,12 +1126,16 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
 
     const msgs: Message[] = [];
     if (!temaOverride) msgs.push({ id: Date.now().toString() + '-user', role: 'user', text: temaRaw });
-    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Produzindo **${quantidadeFinal} flashcard(s)** para **${ctx.name}**. Por favor, aguarde...` });
+    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Produzindo **${msgQtd}** para **${ctx.name}**. Por favor, aguarde...` });
     setMessages(prev => [...prev, ...msgs]);
 
     let comportamentIA = "Crie flashcards curtos, diretos e de alto nível usando sua base de conhecimento.";
     if (origemOverride === 'extrair_pdf') {
-       comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Sua única missão é ler o documento fornecido na base e TRANSCREVER as informações para o formato JSON de flashcards (Frente e Verso). NÃO altere o sentido original.`;
+       if (extractAll) {
+         comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia TODAS as informações correspondentes que existirem no documento. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Sua única missão é ler o documento fornecido na base e TRANSCREVER as informações para o formato JSON de flashcards (Frente e Verso). NÃO altere o sentido original. Não há limite máximo, varra até o fim.`;
+       } else {
+         comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Sua única missão é ler o documento fornecido na base e TRANSCREVER as informações para o formato JSON de flashcards (Frente e Verso). NÃO altere o sentido original.`;
+       }
     } else if (origemOverride === 'gerar_pdf') {
        comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar flashcards novos inspirados nele. Não copie grandes blocos literalmente e não use fontes externas.";
     }
@@ -1128,7 +1143,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     try {
       const secretPrompt = `Atue como um examinador e especialista em concursos públicos. Analise a seguinte solicitação do usuário: "${temaRaw}".
       ${comportamentIA}
-      Você deve formatar exatamente ${quantidadeFinal} flashcards curtos, diretos e de alto nível sobre o assunto principal contido na solicitação.
+      ${extractAll ? 'Você deve formatar TODOS os flashcards curtos, diretos e de alto nível que conseguir extrair sobre o assunto principal contido na solicitação.' : `Você deve formatar exatamente ${quantidadeFinal} flashcards curtos, diretos e de alto nível sobre o assunto principal contido na solicitação.`}
       🚨 REGRA DE FORMATAÇÃO E DIDÁTICA: É OBRIGATÓRIO usar tags HTML nativas para melhorar a leitura visual:
       - Use <strong> para palavras-chave e prazos importantes.
       - Use <mark> para iluminar pegadinhas e exceções vitais.
@@ -1238,7 +1253,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE QUESTÕES: MÚLTIPLA ESCOLHA
   // ============================================================================
-  const handleGenerateMultipleChoice = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string, fileAttachments: any[] = []) => {
+  const handleGenerateMultipleChoice = async (temaOverride?: string, qtyOverride?: number, extractAll?: boolean, ctxOverride?: ContextData, origemOverride?: string, fileAttachments: any[] = []) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -1261,6 +1276,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     }
 
     const quantidadeFinal = qtyOverride || Math.max(1, Math.min(parseInt(temaRaw.match(/\d+/)?.[0] || '5', 10), 20));
+    const msgQtd = extractAll ? 'TODAS as questão(ões) possíveis' : `${quantidadeFinal} questão(ões)`;
 
     setIsActionMenuOpen(false);
     setInputText('');
@@ -1268,13 +1284,17 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
 
     const msgs: Message[] = [];
     if (!temaOverride) msgs.push({ id: Date.now().toString() + '-user', role: 'user', text: temaRaw });
-    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Elaborando **${quantidadeFinal} questão(ões) de múltipla escolha** para **${ctx.name}**. Aguarde...` });
+    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Elaborando **${msgQtd} de múltipla escolha** para **${ctx.name}**. Aguarde...` });
     setMessages(prev => [...prev, ...msgs]);
 
     // Ajuste dinâmico do comportamento da IA com base na Origem
    let comportamentIA = "Crie questões inéditas usando sua base de conhecimento ampla.";
     if (origemOverride === 'extrair_pdf') {
-       comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Sua única missão é ler o documento fornecido na base e TRANSCREVER as questões que já existem lá para o formato JSON. NÃO invente alternativas novas, NÃO altere o texto original.`;
+       if (extractAll) {
+         comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia TODAS as informações correspondentes que existirem no documento. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Sua única missão é ler o documento fornecido na base e TRANSCREVER as questões que já existem lá para o formato JSON. NÃO invente alternativas novas, NÃO altere o texto original. Não há limite máximo, varra até o fim.`;
+       } else {
+         comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Sua única missão é ler o documento fornecido na base e TRANSCREVER as questões que já existem lá para o formato JSON. NÃO invente alternativas novas, NÃO altere o texto original.`;
+       }
     } else if (origemOverride === 'gerar_pdf') {
        comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar questões novas inspiradas nele. Não copie literalmente e não use fontes externas.";
     }
@@ -1282,7 +1302,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     try {
       const secretPrompt = `Atue como um examinador sênior de bancas de concurso público (como FGV, Cebraspe, FCC). Analise a solicitação: "${temaRaw}".
       ${comportamentIA}
-      Você deve formatar exatamente ${quantidadeFinal} questões de múltipla escolha (com 5 alternativas: A, B, C, D, E) sobre o assunto.
+      ${extractAll ? 'Você deve formatar TODAS as questões de múltipla escolha (com alternativas completas) que conseguir extrair sobre o assunto.' : `Você deve formatar exatamente ${quantidadeFinal} questões de múltipla escolha (com 5 alternativas: A, B, C, D, E) sobre o assunto.`}
       🚨 REGRA DE FORMATAÇÃO E DIDÁTICA: É OBRIGATÓRIO usar tags HTML nativas para melhorar a leitura:
       - No enunciado, use <strong> para as palavras "INCORRETO", "EXCETO", prazos e para focar o núcleo da pergunta.
       - Na justificativa, use <mark> para iluminar onde está o erro/acerto de forma bem didática.
@@ -1405,7 +1425,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
   // ============================================================================
   // FÁBRICA AUTOMÁTICA DE QUESTÕES: CERTO OU ERRADO
   // ============================================================================
-  const handleGenerateTrueFalse = async (temaOverride?: string, qtyOverride?: number, ctxOverride?: ContextData, origemOverride?: string, fileAttachments: any[] = []) => {
+  const handleGenerateTrueFalse = async (temaOverride?: string, qtyOverride?: number, extractAll?: boolean, ctxOverride?: ContextData, origemOverride?: string, fileAttachments: any[] = []) => {
     const ctx = ctxOverride || activeContext;
 
     if (ctx.type === 'livre' || ctx.type === 'track') {
@@ -1428,6 +1448,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     }
 
     const quantidadeFinal = qtyOverride || Math.max(1, Math.min(parseInt(temaRaw.match(/\d+/)?.[0] || '10', 10), 25));
+    const msgQtd = extractAll ? 'TODOS os itens possíveis' : `${quantidadeFinal} item(ns)`;
 
     setIsActionMenuOpen(false);
     setInputText('');
@@ -1435,12 +1456,16 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
 
     const msgs: Message[] = [];
     if (!temaOverride) msgs.push({ id: Date.now().toString() + '-user', role: 'user', text: temaRaw });
-    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Elaborando **${quantidadeFinal} item(ns) de Certo ou Errado** para **${ctx.name}**. Aguarde...` });
+    msgs.push({ id: Date.now().toString() + '-start', role: 'nob', text: `⚙️ **Fábrica Iniciada:** Elaborando **${msgQtd} de Certo ou Errado** para **${ctx.name}**. Aguarde...` });
     setMessages(prev => [...prev, ...msgs]);
 
     let comportamentIA = "Crie assertivas inéditas usando sua base de conhecimento ampla. Nas questões, é OBRIGATÓRIO incluir TODO o texto de comando e contexto que antecede a assertiva, removendo apenas a numeração.";
     if (origemOverride === 'extrair_pdf') {
-       comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Lembre-se: é OBRIGATÓRIO incluir TODO o comando e contexto que antecede a assertiva (Ex: 'Com base na lei X, julgue o item. Assertiva...'), removendo apenas a numeração.`;
+       if (extractAll) {
+         comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia TODAS as questões correspondentes que existirem no documento. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Lembre-se: é OBRIGATÓRIO incluir TODO o comando e contexto que antecede a assertiva (Ex: 'Com base na lei X, julgue o item. Assertiva...'), removendo apenas a numeração. Não há limite máximo, varra até o fim.`;
+       } else {
+         comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Lembre-se: é OBRIGATÓRIO incluir TODO o comando e contexto que antecede a assertiva (Ex: 'Com base na lei X, julgue o item. Assertiva...'), removendo apenas a numeração.`;
+       }
     } else if (origemOverride === 'gerar_pdf') {
        comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar assertivas novas inspiradas nele. Não use fontes externas.";
     }
@@ -1448,7 +1473,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     try {
       const secretPrompt = `Atue como um examinador sênior do Cebraspe (Cespe). Analise a solicitação: "${temaRaw}".
       ${comportamentIA}
-      Você deve formatar exatamente ${quantidadeFinal} assertivas inéditas do tipo CERTO ou ERRADO sobre o assunto, explorando pegadinhas de prazos, exceções e letra de lei.
+      ${extractAll ? 'Você deve formatar TODAS as assertivas do tipo CERTO ou ERRADO encontradas sobre o assunto, explorando pegadinhas de prazos, exceções e letra de lei.' : `Você deve formatar exatamente ${quantidadeFinal} assertivas inéditas do tipo CERTO ou ERRADO sobre o assunto, explorando pegadinhas de prazos, exceções e letra de lei.`}
       🚨 REGRA DE FORMATAÇÃO E DIDÁTICA: É OBRIGATÓRIO usar tags HTML nativas para melhorar a leitura visual:
       - Na assertiva, use <strong> nos núcleos de verbo e em palavras absolutas ("SEMPRE", "NUNCA", "APENAS").
       - Na justificativa, use <mark> para iluminar a palavra exata que tornou o item errado ou a fundamentação que o torna certo.
@@ -2344,7 +2369,12 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     let ordemAvancada = `${pbAssunto}.`;
     
     if (pbOrigem === 'extrair_pdf') {
-       ordemAvancada += ` Extraia as questões do material/PDF fornecido na base de dados do usuário.`;
+      p += `Estou enviando em anexo (ou colado na próxima mensagem) um material. Sua tarefa é EXTRAIR as informações deste documento e formatá-las.\n`;
+      if (pbExtrairTodas) {
+        p += `🚨 ATENÇÃO MÁXIMA (REGRA DE EXTRAÇÃO): Extraia TODAS as informações correspondentes que existirem no documento. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens.\n`;
+      } else {
+        p += `🚨 ATENÇÃO MÁXIMA (REGRA DE EXTRAÇÃO): Extraia APENAS o que existir no documento. Se eu pedir ${pbQuantidade} itens mas só existirem 6 no texto, retorne APENAS os 6. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar questões para tentar atingir a meta.\n`;
+      }
     } else if (pbOrigem === 'gerar_pdf') {
        ordemAvancada += ` Baseie-se exclusivamente no material/PDF fornecido.`;
     }
@@ -2364,12 +2394,12 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
 
     // Roteia diretamente para a fábrica correspondente!
     switch(pbTipo) {
-      case 'certo_errado': handleGenerateTrueFalse(ordemAvancada, pbQuantidade); break;
-      case 'multipla_escolha': handleGenerateMultipleChoice(ordemAvancada, pbQuantidade); break;
-      case 'flashcard': handleGenerateFlashcards(ordemAvancada, pbQuantidade); break;
-      case 'mapa_mental': handleGenerateMindMap(ordemAvancada); break;
-      case 'nota_estudo': handleGenerateNote(ordemAvancada); break;
-      case 'qualquer': handleExtractLiteral(pbQuantidade, undefined, ordemAvancada, attachments); break;
+      case 'certo_errado': handleGenerateTrueFalse(ordemAvancada, pbQuantidade, pbExtrairTodas, undefined, pbOrigem, attachments); break;
+      case 'multipla_escolha': handleGenerateMultipleChoice(ordemAvancada, pbQuantidade, pbExtrairTodas, undefined, pbOrigem, attachments); break;
+      case 'flashcard': handleGenerateFlashcards(ordemAvancada, pbQuantidade, pbExtrairTodas, undefined, pbOrigem, attachments); break;
+      case 'mapa_mental': handleGenerateMindMap(ordemAvancada, undefined, pbOrigem, attachments); break;
+      case 'nota_estudo': handleGenerateNote(ordemAvancada, undefined, pbOrigem, attachments); break;
+      case 'qualquer': handleExtractLiteral(pbQuantidade, pbExtrairTodas, undefined, ordemAvancada, attachments); break;
     }
   };
 
@@ -2428,8 +2458,16 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       {(pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo') && (
          <div className="flex gap-3">
            <div className="flex flex-col gap-1 flex-1">
-             <label className="text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Qtd</label>
-             <input type="number" min="1" max="100" value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none text-center ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+             <div className="flex justify-between items-center px-1">
+               <label className="text-[10px] font-bold text-opaco uppercase tracking-wider">Qtd</label>
+               {pbOrigem === 'extrair_pdf' && (
+                 <label className="flex items-center gap-1 cursor-pointer">
+                   <input type="checkbox" checked={pbExtrairTodas} onChange={(e) => setPbExtrairTodas(e.target.checked)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} />
+                   <span className="text-[9px] font-bold text-opaco uppercase tracking-wider mt-px">Todas</span>
+                 </label>
+               )}
+             </div>
+             <input type="number" min="1" max="1000" disabled={pbExtrairTodas && pbOrigem === 'extrair_pdf'} value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full bg-superficie border border-borda rounded-xl p-2.5 text-texto text-xs focus:outline-none text-center disabled:opacity-50 transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
            </div>
            {pbOrigem !== 'extrair_pdf' && (
              <div className="flex flex-col gap-1 flex-1">

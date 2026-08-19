@@ -77,6 +77,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
   const [pbAssunto, setPbAssunto] = useState('');
   const [pbFoco, setPbFoco] = useState('Geral'); 
   const [pbQuantidade, setPbQuantidade] = useState(10);
+  const [pbExtrairTodas, setPbExtrairTodas] = useState(false); // <--- NOVO ESTADO
   const [pbBanca, setPbBanca] = useState('');
   const [pbDificuldade, setPbDificuldade] = useState('Média');
   const [pbIneditas, setPbIneditas] = useState(true);
@@ -224,7 +225,17 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
 
     if (pbOrigem === 'extrair_pdf') {
       p += `Estou enviando em anexo (ou colado na próxima mensagem) um material. Sua tarefa é EXTRAIR as informações deste documento e formatá-las.\n`;
-      p += `🚨 ATENÇÃO MÁXIMA (REGRA DE EXTRAÇÃO): Extraia APENAS o que existir no documento. Se eu pedir ${pbQuantidade} itens mas só existirem 6 no texto, retorne APENAS os 6. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar questões para tentar atingir a meta.\n`;
+      if (pbExtrairTodas) {
+        p += `🚨 REGRAS DE ESCOPO E QUANTIDADE DE BUSCA:
+        1. TEMA/ASSUNTO: Se um assunto ou tema específico foi mencionado no meu pedido ("${pbAssunto}"), varra o documento e extraia os itens EXCLUSIVAMENTE a partir (ou dentro) daquela seção correspondente ao tema. Se nenhum tema específico foi exigido, varra o conteúdo todo do documento livremente.
+        2. QUANTIDADE ALVO: Extraia TODOS os itens correspondentes que existirem no documento (ou na seção do tema especificado). Não há limite máximo de quantidade, varra até o fim.
+        3. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens que não estejam na base textual.\n`;
+      } else {
+        p += `🚨 REGRAS DE ESCOPO E QUANTIDADE DE BUSCA:
+        1. TEMA/ASSUNTO: Se um assunto ou tema específico foi mencionado no meu pedido ("${pbAssunto}"), varra o documento e extraia os itens EXCLUSIVAMENTE a partir (ou dentro) daquela seção correspondente ao tema. Se nenhum tema específico foi exigido, varra o conteúdo todo do documento livremente.
+        2. QUANTIDADE ALVO: A quantidade limite solicitada para esta extração é de até ${pbQuantidade} itens. Extraia somente até atingir essa quantidade (começando do início do documento ou da seção do tema especificado). Pare a extração imediatamente ao bater a meta.
+        3. LIMITE REAL DO ARQUIVO: Se o documento (ou a seção do tema) tiver menos itens do que a meta solicitada, retorne APENAS os itens que existem na íntegra. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar questões para tentar atingir a meta.\n`;
+      }
     } else if (pbOrigem === 'gerar_pdf') {
       p += `Estou enviando em anexo um material de estudo. Leia com máxima atenção. O conteúdo gerado deve ser embasado EXCLUSIVAMENTE neste material anexado, produzindo até ${pbQuantidade} itens.\n`;
     }
@@ -237,13 +248,17 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
       p += `O conteúdo DEVE SER ENVIADO EM HTML limpo (<h2>, <h3>, <ul>, <li>, <strong>, <blockquote>).\n`;
       if (pbBanca) p += `Foque na abordagem da banca ${pbBanca}.\n`;
     } else if (pbTipo === 'qualquer') {
-      p += `Extraia ou gere até ${pbQuantidade} itens mistos em seus formatos originais (Múltipla Escolha, Certo/Errado ou Flashcards) sobre o tema: ${pbAssunto || '[INSERIR TEMA]'}.\n`;
+      p += `Extraia ${pbExtrairTodas && pbOrigem === 'extrair_pdf' ? 'TODOS os itens mistos' : `até ${pbQuantidade} itens mistos`} em seus formatos originais (Múltipla Escolha, Certo/Errado ou Flashcards) sobre o tema: ${pbAssunto || '[GERAL]'}.\n`;
+      p += `REGRA / OBS VITAL.: APENAS SE O GABARITO FORNECIDO NÃO BATER COM A NUMERAÇÃO DAS QUESTÕES DO ARQUIVO ANALISE MINUCIOSAMENTE PARA VER SE DE REPENTE SÓ A NUMERAÇÃO QUE ESTÁ INCORRETA, E NESSE CASO, APENAS CORRIJA CONFORME O CERTO. EM ÚLTIMO CASO, SE ALÉM DE A NUMERAÇÃO ESTAR EQUIVOCADA, AS RESPOSTAS ESTIVEREM TOTALMENTE ERRADAS, AÍ PODE PESQUISAR EXTERNAMENTE PARA ENCONTRAR A RESPOSTA REAL DA QUESTÃO DADA PELA BANCA (E SEJA EXTREMAMENTE FIEL, SEM INVENTAR NADA E SEM ALUCINAR EM NADA).\n`;
+      p += `OBS.: O CAMPO DE JUSTIFICATIVA É APENAS PARA OS COMENTÁRIOS DA QUESTÃO ENCONTRADOS. SE NÃO HOUVER COMENTÁRIO DA QUESTÃO BASTA DEIXAR COMO VAZIO "" ESSE CAMPO.\n`;
       p += `Para questões de Certo/Errado, é OBRIGATÓRIO incluir TODO o texto de comando e contexto que antecede a assertiva, removendo apenas a numeração.\n`;
     } else {
       const qType = pbTipo === 'certo_errado' ? 'do tipo CERTO ou ERRADO' : pbTipo === 'multipla_escolha' ? 'de múltipla escolha (com 5 alternativas: A, B, C, D, E)' : 'flashcards curtos e diretos (pergunta e resposta)';
       
       if (pbOrigem === 'extrair_pdf') {
         p += `Varra o material e extraia rigorosamente APENAS itens que já estejam no formato ${qType}.\n`;
+        p += `REGRA / OBS VITAL.: APENAS SE O GABARITO FORNECIDO NÃO BATER COM A NUMERAÇÃO DAS QUESTÕES DO ARQUIVO ANALISE MINUCIOSAMENTE PARA VER SE DE REPENTE SÓ A NUMERAÇÃO QUE ESTÁ INCORRETA, E NESSE CASO, APENAS CORRIJA CONFORME O CERTO. EM ÚLTIMO CASO, SE ALÉM DE A NUMERAÇÃO ESTAR EQUIVOCADA, AS RESPOSTAS ESTIVEREM TOTALMENTE ERRADAS, AÍ PODE PESQUISAR EXTERNAMENTE PARA ENCONTRAR A RESPOSTA REAL DA QUESTÃO DADA PELA BANCA (E SEJA EXTREMAMENTE FIEL, SEM INVENTAR NADA E SEM ALUCINAR EM NADA).\n`;
+        p += `OBS.: O CAMPO DE JUSTIFICATIVA É APENAS PARA OS COMENTÁRIOS DA QUESTÃO ENCONTRADOS. SE NÃO HOUVER COMENTÁRIO DA QUESTÃO BASTA DEIXAR COMO VAZIO "" ESSE CAMPO.\n`;
       } else {
         const ineditaText = (pbOrigem === 'tema_livre' && !pbIneditas) ? `reais de provas passadas (focando nos anos de ${pbAnos})` : 'INÉDITAS';
         p += `Crie ${pbQuantidade} ${pbTipo === 'flashcard' ? 'flashcards' : 'questões'} ${ineditaText} ${qType} sobre o tema: ${pbAssunto || '[INSERIR TEMA]'}.\n`;
@@ -710,8 +725,16 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
 
                   <div className={`grid gap-4 ${pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' ? 'grid-cols-2' : 'grid-cols-1'}`}>
                     <div className="flex flex-col gap-2">
-                      <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Quantidade</label>
-                      <input type="number" min="1" max="100" value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none text-center font-bold ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                      <div className="flex justify-between items-center px-1">
+                        <label className="text-xs font-bold text-opaco uppercase tracking-wider">Quantidade</label>
+                        {pbOrigem === 'extrair_pdf' && (
+                          <label className="flex items-center gap-1 cursor-pointer">
+                            <input type="checkbox" checked={pbExtrairTodas} onChange={(e) => setPbExtrairTodas(e.target.checked)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} />
+                            <span className="text-[10px] font-bold text-opaco uppercase tracking-wider mt-px">Todas</span>
+                          </label>
+                        )}
+                      </div>
+                      <input type="number" min="1" max="1000" disabled={pbExtrairTodas && pbOrigem === 'extrair_pdf'} value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none text-center font-bold disabled:opacity-50 transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
                     </div>
                     {pbOrigem === 'tema_livre' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbTipo !== 'qualquer' && (
                       <div className="flex flex-col gap-2">
@@ -858,8 +881,16 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
               {/* BLOCO 4: QUANTIDADE E DIFICULDADE */}
               <div className={`grid gap-4 ${pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
                 <div className="flex flex-col gap-2">
-                  <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Quantidade</label>
-                  <input type="number" min="1" max="100" value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none text-center font-bold transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                  <div className="flex justify-between items-center px-1">
+                    <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider">Quantidade</label>
+                    {pbOrigem === 'extrair_pdf' && (
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input type="checkbox" checked={pbExtrairTodas} onChange={(e) => setPbExtrairTodas(e.target.checked)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} />
+                        <span className="text-[9px] font-bold text-opaco uppercase tracking-wider mt-px">Todas</span>
+                      </label>
+                    )}
+                  </div>
+                  <input type="number" min="1" max="1000" disabled={pbExtrairTodas && pbOrigem === 'extrair_pdf'} value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none text-center font-bold disabled:opacity-50 transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
                 </div>
                 {pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' && (
                   <div className="flex flex-col gap-2">
