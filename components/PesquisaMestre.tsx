@@ -2369,11 +2369,11 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     let ordemAvancada = `${pbAssunto}.`;
     
     if (pbOrigem === 'extrair_pdf') {
-      p += `Estou enviando em anexo (ou colado na próxima mensagem) um material. Sua tarefa é EXTRAIR as informações deste documento e formatá-las.\n`;
+      ordemAvancada += ` Extraia as informações do material fornecido. `;
       if (pbExtrairTodas) {
-        p += `🚨 ATENÇÃO MÁXIMA (REGRA DE EXTRAÇÃO): Extraia TODAS as informações correspondentes que existirem no documento. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens.\n`;
+        ordemAvancada += `🚨 ATENÇÃO MÁXIMA (REGRA DE EXTRAÇÃO): Extraia TODAS as informações correspondentes que existirem no documento. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens.`;
       } else {
-        p += `🚨 ATENÇÃO MÁXIMA (REGRA DE EXTRAÇÃO): Extraia APENAS o que existir no documento. Se eu pedir ${pbQuantidade} itens mas só existirem 6 no texto, retorne APENAS os 6. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar questões para tentar atingir a meta.\n`;
+        ordemAvancada += `🚨 ATENÇÃO MÁXIMA (REGRA DE EXTRAÇÃO): Extraia APENAS o que existir no documento. Se eu pedir ${pbQuantidade} itens mas só existirem menos no texto, retorne APENAS o que encontrar. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar questões para tentar atingir a meta.`;
       }
     } else if (pbOrigem === 'gerar_pdf') {
        ordemAvancada += ` Baseie-se exclusivamente no material/PDF fornecido.`;
