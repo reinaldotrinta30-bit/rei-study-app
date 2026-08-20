@@ -1245,11 +1245,26 @@ export default function MindMapViewer({ config, onExit, onEdit }: any) {
     </div>
   );
 
+  const handleEmptyStateExit = async () => {
+    // MÁGICA 2: Força a tela a voltar para retrato imediatamente antes da desmontagem
+    try {
+      const { ScreenOrientation } = await import('@capacitor/screen-orientation');
+      await ScreenOrientation.lock({ orientation: 'portrait-primary' });
+      setTimeout(() => ScreenOrientation.unlock(), 1000);
+    } catch (err) {
+      if (window.screen && window.screen.orientation) {
+         try { await (window.screen.orientation as any).lock('portrait-primary'); } catch (e) {}
+      }
+    }
+    document.body.classList.remove('global-modal-open');
+    handleSafeClose(); // <-- CORREÇÃO: Fecha o modal suavemente sem recarregar o navegador
+  };
+
   if (maps.length === 0) return (
     <div className={`h-[100dvh] w-screen flex flex-col items-center justify-center font-bold gap-4 transition-colors ${theme === 'light' ? 'bg-fundo text-opaco' : 'bg-[#0f171e] text-[#8197a4]'}`}>
       <Inbox size={48} className="opacity-50" />
       <p>Nenhum mapa mental encontrado nesta seleção.</p>
-      <button onClick={handleHeaderBack} className={`px-6 py-2 rounded-xl transition-colors cursor-pointer text-white ${theme === 'light' ? 'bg-amber-600 hover:bg-amber-700 shadow-md' : 'bg-yellow-600 hover:bg-yellow-500'}`}>Voltar</button>
+      <button onClick={handleEmptyStateExit} className={`px-6 py-2 rounded-xl transition-colors cursor-pointer text-white ${theme === 'light' ? 'bg-amber-600 hover:bg-amber-700 shadow-md' : 'bg-yellow-600 hover:bg-yellow-500'}`}>Voltar</button>
     </div>
   );
 

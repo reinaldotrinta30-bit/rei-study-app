@@ -1406,11 +1406,11 @@ export default function NotesViewer({ config, onExit, onEdit }: any) {
       }
     }
     document.body.classList.remove('global-modal-open');
-    handleHeaderBack();
+    handleSafeClose(); // <-- CORREÇÃO: Fecha o modal suavemente sem recarregar o navegador
   };
 
   if (notes.length === 0) return (
-    <div className={`h-screen w-screen flex flex-col items-center justify-center font-bold gap-4 transition-colors ${theme === 'light' ? 'bg-fundo text-opaco' : 'bg-[#0f171e] text-[#8197a4]'}`}>
+    <div className={`h-[100dvh] w-screen flex flex-col items-center justify-center font-bold gap-4 transition-colors ${theme === 'light' ? 'bg-fundo text-opaco' : 'bg-[#0f171e] text-[#8197a4]'}`}>
       <Inbox size={48} className="opacity-50" />
       <p>Nenhuma nota encontrada nesta seleção.</p>
       <button onClick={handleEmptyStateExit} className={`px-6 py-2 rounded-xl transition-colors cursor-pointer text-white ${theme === 'light' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-md' : 'bg-emerald-500 hover:bg-emerald-400'}`}>Voltar</button>

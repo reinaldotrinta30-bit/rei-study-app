@@ -45,6 +45,19 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
     sessionStorage.setItem('reino_perf_expandedDisciplines', JSON.stringify(expandedDisciplines));
   }, [expandedDisciplines]);
 
+  // NOVOS ESTADOS PARA OS ACORDEÕES PRINCIPAIS
+  const [isRankingExpanded, setIsRankingExpanded] = useState(() => {
+    if (typeof window !== 'undefined') return sessionStorage.getItem('reino_perf_ranking') === 'true';
+    return false;
+  });
+  const [isDetailedExpanded, setIsDetailedExpanded] = useState(() => {
+    if (typeof window !== 'undefined') return sessionStorage.getItem('reino_perf_detailed') === 'true';
+    return false;
+  });
+
+  useEffect(() => { sessionStorage.setItem('reino_perf_ranking', String(isRankingExpanded)); }, [isRankingExpanded]);
+  useEffect(() => { sessionStorage.setItem('reino_perf_detailed', String(isDetailedExpanded)); }, [isDetailedExpanded]);
+
   const toggleDiscipline = (id: string) => {
     setExpandedDisciplines(prev => ({ ...prev, [id]: !prev[id] }));
   };
@@ -452,11 +465,17 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
 
               {/* RANKING */}
               {disciplinesRanking.length > 1 && disciplinesRanking[0].isFolderGroup && (
-                <div className="flex flex-col gap-4 mt-2 mb-2 animate-in fade-in">
-                  <h3 className="text-xs font-bold text-opaco uppercase tracking-widest flex items-center gap-2 mb-1 transition-colors">
-                    <Crown size={16} className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}/> Ranking Deste Nível
-                  </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+                <div className="flex flex-col mt-4 animate-in fade-in">
+                  <button onClick={() => setIsRankingExpanded(!isRankingExpanded)} className="flex items-center justify-between w-full group cursor-pointer mb-2">
+                    <h3 className="text-xs font-bold text-opaco group-hover:text-texto uppercase tracking-widest flex items-center gap-2 transition-colors">
+                      <Crown size={16} className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}/> Ranking Deste Nível
+                    </h3>
+                    <div className={`p-1 rounded-md transition-colors ${theme === 'light' ? 'text-opaco group-hover:text-sky-600 group-hover:bg-sky-50' : 'text-opaco group-hover:text-[#00a8e1] group-hover:bg-[#00a8e1]/10'}`}>
+                      <ChevronDown size={16} className={`transition-transform duration-300 ${isRankingExpanded ? 'rotate-180' : ''}`} />
+                    </div>
+                  </button>
+                  <div className={`transition-all duration-500 ease-in-out ${isRankingExpanded ? 'max-h-[5000px] opacity-100 mt-2' : 'max-h-0 opacity-0 overflow-hidden'}`}>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4 pb-2">
                     {disciplinesRanking.map((nb, index) => {
                       const isTop = index === 0;
                       return (
@@ -508,16 +527,23 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                       )
                     })}
                   </div>
+                  </div>
                 </div>
               )}
 
               {/* MATRIZ DE RECORRÊNCIA (SANFONA DINÂMICA UNIVERSAL) */}
-              <div className="flex flex-col gap-4 mt-2">
-                <h3 className="text-xs font-bold text-opaco uppercase tracking-widest flex items-center gap-2 mb-2 transition-colors">
-                  <BookOpen size={16} className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}/> Desempenho Detalhado
-                </h3>
+              <div className="flex flex-col mt-4">
+                <button onClick={() => setIsDetailedExpanded(!isDetailedExpanded)} className="flex items-center justify-between w-full group cursor-pointer mb-2">
+                  <h3 className="text-xs font-bold text-opaco group-hover:text-texto uppercase tracking-widest flex items-center gap-2 transition-colors">
+                    <BookOpen size={16} className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}/> Desempenho Detalhado
+                  </h3>
+                  <div className={`p-1 rounded-md transition-colors ${theme === 'light' ? 'text-opaco group-hover:text-sky-600 group-hover:bg-sky-50' : 'text-opaco group-hover:text-[#00a8e1] group-hover:bg-[#00a8e1]/10'}`}>
+                    <ChevronDown size={16} className={`transition-transform duration-300 ${isDetailedExpanded ? 'rotate-180' : ''}`} />
+                  </div>
+                </button>
 
-                {topicsReport.length === 0 ? (
+                <div className={`transition-all duration-500 ease-in-out ${isDetailedExpanded ? 'max-h-[10000px] opacity-100 mt-2' : 'max-h-0 opacity-0 overflow-hidden'}`}>
+                  {topicsReport.length === 0 ? (
                   <div className={`text-center py-12 text-sm rounded-3xl border border-dashed flex flex-col items-center gap-4 transition-colors ${theme === 'light' ? 'bg-white border-borda text-opaco' : 'bg-fundo border-borda text-opaco'}`}>
                     <FolderOpen size={40} className="opacity-20" />
                     Nenhum arquivo ou subpasta encontado neste nível.
@@ -660,6 +686,7 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                     })}
                   </div>
                 )}
+              </div>
               </div>
             </>
           )}

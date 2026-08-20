@@ -36,6 +36,19 @@ export default function NotebookPerformancePanel({ isOpen, onClose, notebookId, 
   useEffect(() => {
     sessionStorage.setItem('reino_nb_expandedGroups', JSON.stringify(expandedGroups));
   }, [expandedGroups]);
+
+  const [isRankingExpanded, setIsRankingExpanded] = useState(() => {
+    if (typeof window !== 'undefined') return sessionStorage.getItem('reino_nb_ranking') === 'true';
+    return false;
+  });
+  const [isDetailedExpanded, setIsDetailedExpanded] = useState(() => {
+    if (typeof window !== 'undefined') return sessionStorage.getItem('reino_nb_detailed') === 'true';
+    return false;
+  });
+
+  useEffect(() => { sessionStorage.setItem('reino_nb_ranking', String(isRankingExpanded)); }, [isRankingExpanded]);
+  useEffect(() => { sessionStorage.setItem('reino_nb_detailed', String(isDetailedExpanded)); }, [isDetailedExpanded]);
+
   const [notebookName, setNotebookName] = useState('Visão Geral dos Cadernos');
 
   const handleSafeClose = useCallback(() => {
@@ -376,11 +389,17 @@ export default function NotebookPerformancePanel({ isOpen, onClose, notebookId, 
 
               {/* RANKING */}
               {foldersReport.length > 1 && foldersReport[0].isFolderGroup && (
-                <div className="flex flex-col gap-4 mt-2 mb-2 animate-in fade-in">
-                  <h3 className="text-xs font-bold text-opaco uppercase tracking-widest flex items-center gap-2 mb-1 transition-colors">
-                    <Crown size={16} className={theme === 'light' ? 'text-purple-600' : 'text-purple-400'}/> Ranking Deste Nível
-                  </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
+                <div className="flex flex-col mt-4 animate-in fade-in">
+                  <button onClick={() => setIsRankingExpanded(!isRankingExpanded)} className="flex items-center justify-between w-full group cursor-pointer mb-2">
+                    <h3 className="text-xs font-bold text-opaco group-hover:text-texto uppercase tracking-widest flex items-center gap-2 transition-colors">
+                      <Crown size={16} className={theme === 'light' ? 'text-purple-600' : 'text-purple-400'}/> Ranking Deste Nível
+                    </h3>
+                    <div className={`p-1 rounded-md transition-colors ${theme === 'light' ? 'text-opaco group-hover:text-purple-600 group-hover:bg-purple-50' : 'text-opaco group-hover:text-purple-400 group-hover:bg-purple-500/10'}`}>
+                      <ChevronDown size={16} className={`transition-transform duration-300 ${isRankingExpanded ? 'rotate-180' : ''}`} />
+                    </div>
+                  </button>
+                  <div className={`transition-all duration-500 ease-in-out ${isRankingExpanded ? 'max-h-[5000px] opacity-100 mt-2' : 'max-h-0 opacity-0 overflow-hidden'}`}>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4 pb-2">
                     {foldersReport.map((nb, index) => {
                       const isTop = index === 0;
                       return (
@@ -432,16 +451,23 @@ export default function NotebookPerformancePanel({ isOpen, onClose, notebookId, 
                       )
                     })}
                   </div>
+                  </div>
                 </div>
               )}
 
               {/* MATRIZ DE RECORRÊNCIA (SANFONA DINÂMICA) */}
-              <div className="flex flex-col gap-4 mt-2">
-                <h3 className="text-xs font-bold text-opaco uppercase tracking-widest flex items-center gap-2 mb-2 transition-colors">
-                  <BookOpen size={16} className={theme === 'light' ? 'text-purple-600' : 'text-purple-400'}/> Desempenho Detalhado
-                </h3>
+              <div className="flex flex-col mt-4">
+                <button onClick={() => setIsDetailedExpanded(!isDetailedExpanded)} className="flex items-center justify-between w-full group cursor-pointer mb-2">
+                  <h3 className="text-xs font-bold text-opaco group-hover:text-texto uppercase tracking-widest flex items-center gap-2 transition-colors">
+                    <BookOpen size={16} className={theme === 'light' ? 'text-purple-600' : 'text-purple-400'}/> Desempenho Detalhado
+                  </h3>
+                  <div className={`p-1 rounded-md transition-colors ${theme === 'light' ? 'text-opaco group-hover:text-purple-600 group-hover:bg-purple-50' : 'text-opaco group-hover:text-purple-400 group-hover:bg-purple-500/10'}`}>
+                    <ChevronDown size={16} className={`transition-transform duration-300 ${isDetailedExpanded ? 'rotate-180' : ''}`} />
+                  </div>
+                </button>
 
-                {foldersReport.length === 0 ? (
+                <div className={`transition-all duration-500 ease-in-out ${isDetailedExpanded ? 'max-h-[10000px] opacity-100 mt-2' : 'max-h-0 opacity-0 overflow-hidden'}`}>
+                  {foldersReport.length === 0 ? (
                   <div className={`text-center py-12 text-sm rounded-3xl border border-dashed flex flex-col items-center gap-4 transition-colors ${theme === 'light' ? 'bg-white border-borda text-opaco' : 'bg-fundo border-borda text-opaco'}`}>
                     <FolderOpen size={40} className="opacity-20" />
                     Nenhum arquivo ou subpasta encontrado neste nível.
@@ -584,6 +610,7 @@ export default function NotebookPerformancePanel({ isOpen, onClose, notebookId, 
                     })}
                   </div>
                 )}
+              </div>
               </div>
             </>
           )}
