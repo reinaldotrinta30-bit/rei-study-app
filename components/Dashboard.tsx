@@ -163,9 +163,22 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   const [isNewFolderModalOpen, setIsNewFolderModalOpen] = useState(false);
   const [promptConfig, setPromptConfig] = useState<{isOpen: boolean, title: string, placeholder: string, value: string, onConfirm: (val: string) => void}>({isOpen: false, title: '', placeholder: '', value: '', onConfirm: () => {}});
   const [newFolderName, setNewFolderName] = useState('');
-  const [isTrackPlannerOpen, setIsTrackPlannerOpen] = useState(false); 
-  const [isPerformanceModalOpen, setIsPerformanceModalOpen] = useState(false);
-  const [isNotebookPerformanceModalOpen, setIsNotebookPerformanceModalOpen] = useState(false); // <--- NOVO 
+  const [isTrackPlannerOpen, setIsTrackPlannerOpen] = useState(() => {
+    if (typeof window !== 'undefined') return sessionStorage.getItem('reino_isTrackPlannerOpen') === 'true';
+    return false;
+  }); 
+  const [isPerformanceModalOpen, setIsPerformanceModalOpen] = useState(() => {
+    if (typeof window !== 'undefined') return sessionStorage.getItem('reino_isPerformanceModalOpen') === 'true';
+    return false;
+  });
+  const [isNotebookPerformanceModalOpen, setIsNotebookPerformanceModalOpen] = useState(() => {
+    if (typeof window !== 'undefined') return sessionStorage.getItem('reino_isNotebookPerformanceModalOpen') === 'true';
+    return false;
+  });
+
+  useEffect(() => { sessionStorage.setItem('reino_isTrackPlannerOpen', String(isTrackPlannerOpen)); }, [isTrackPlannerOpen]);
+  useEffect(() => { sessionStorage.setItem('reino_isPerformanceModalOpen', String(isPerformanceModalOpen)); }, [isPerformanceModalOpen]);
+  useEffect(() => { sessionStorage.setItem('reino_isNotebookPerformanceModalOpen', String(isNotebookPerformanceModalOpen)); }, [isNotebookPerformanceModalOpen]);
   const [mindmapViewerConfig, setMindmapViewerConfig] = useState<{ itemIds: string[] } | null>(null);
   const [noteViewerConfig, setNoteViewerConfig] = useState<{ itemIds: string[] } | null>(null);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
@@ -834,6 +847,83 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       if (activeTrack === id) { onSelectTrack(null); sessionStorage.removeItem('reino_activeTrack'); }
     } catch (err: any) { alert(`Erro ao excluir Trilha local: ${err.message}`); }
   };
+
+// === NOVO MOTOR CIRÚRGICO: DEEP FOLDER PLAY ===
+  // Garante que o clique na pasta abra estritamente o conteúdo DELA e de suas subpastas diretas.
+  const handleDeepFolderPlay = async (e: React.MouseEvent, moduleTarget: string, folderItem: any) => {
+    e.stopPropagation();
+    setIsLoading(true);
+    try {
+      let targetItemIds: string[] = [];
+
+      if (isNotebookMode) {
+        // Varredura rigorosa para Cadernos
+        const allNotebooks = await database.get('notebooks').query().fetch();
+        const allLinks = await database.get('notebook_items').query().fetch();
+        
+        const getSubNbIds = (nbId: string): string[] => {
+          // CORREÇÃO: (n as any) para burlar a tipagem estrita do Model do WatermelonDB
+          const children = allNotebooks.filter(n => (n as any).parentId === nbId || (n as any)._raw?.parent_id === nbId).map(n => n.id);
+          let descendants = [...children];
+          children.forEach(c => descendants.push(...getSubNbIds(c)));
+          return descendants;
+        };
+
+        const idsToScan = [folderItem.id, ...getSubNbIds(folderItem.id)];
+        targetItemIds = allLinks.filter((l: any) => idsToScan.includes(l.notebookId || l._raw?.notebook_id)).map((l: any) => l.itemId || l._raw?.item_id).filter(Boolean);
+
+      } else {
+        // Varredura rigorosa para Trilhas (Disciplinas e Tópicos)
+        const allTopics = await database.get('topics').query().fetch();
+        
+        const getSubTopIds = (topId: string): string[] => {
+          // CORREÇÃO: (t as any) para burlar a tipagem estrita do Model do WatermelonDB
+          const children = allTopics.filter(t => (t as any).parentId === topId || (t as any)._raw?.parent_id === topId).map(t => t.id);
+          let descendants = [...children];
+          children.forEach(c => descendants.push(...getSubTopIds(c)));
+          return descendants;
+        };
+
+        let idsToScan: string[] = [];
+        let conditions = [];
+
+        if (folderItem.type === 'discipline') {
+           // CORREÇÃO: (t as any) na busca por disciplineId
+           const subTops = allTopics.filter(t => (t as any).disciplineId === folderItem.id || (t as any)._raw?.discipline_id === folderItem.id).map(t => t.id);
+           idsToScan = subTops;
+           conditions.push(Q.where('discipline_id', folderItem.id));
+        } else {
+           idsToScan = [folderItem.id, ...getSubTopIds(folderItem.id)];
+           conditions.push(Q.where('topic_id', Q.oneOf(idsToScan)));
+        }
+
+        const files = await database.get('questions').query(...conditions).fetch();
+        targetItemIds = files.map(f => f.id);
+      }
+
+      if (targetItemIds.length === 0) {
+        setIsLoading(false);
+        return alert("Esta pasta e suas subpastas não possuem itens deste tipo para exibir.");
+      }
+
+      // Converte os IDs em uma lista segura de strings e envia pro player via custom_list
+      const cleanIds = Array.from(new Set(targetItemIds)).join(',');
+
+      // Roteamento inteligente: O MixPlayer (simulados) espera a propriedade "simulado_misto", os outros seus respectivos módulos.
+      if (moduleTarget === 'simulados') {
+        const mixPayload = JSON.stringify({
+          currentIndex: 0,
+          queue: [{ isAvulso: true, itemIds: cleanIds, discName: folderItem.name }]
+        });
+        onQuickStart('simulado_misto', 'smart_mix', mixPayload);
+      } else {
+        onQuickStart(moduleTarget, 'custom_list', cleanIds);
+      }
+
+    } catch(err: any) { console.error("Erro no Deep Play:", err); }
+    setIsLoading(false);
+  };
+  // === FIM DO MOTOR DEEP PLAY ===
 
   // === CIRURGIA 8: Pastas e Arquivos Lendo do Banco Offline ===
   const handleCreateFolder = async (e?: React.MouseEvent) => {
@@ -2583,18 +2673,18 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                             
                             {viewMode === 'grid' ? (
                               <div className="flex gap-1 md:gap-2 opacity-100 md:opacity-60 md:group-hover:opacity-100 transition-opacity">
-                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('questions', item.type, item.id); }} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-[#00a8e1] hover:text-white bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Resolver Questões"><Target size={16} /></button>
-                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('flashcards', item.type, item.id); }} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-orange-100 hover:text-orange-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-orange-500/10 hover:text-orange-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Estudar Flashcards"><Zap size={16} /></button>
-                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('mindmap', item.type, item.id); }} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-amber-100 hover:text-amber-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-yellow-500/10 hover:text-yellow-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Mapas Mentais"><Network size={16} /></button>
-                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('notes_viewer', item.type, item.id); }} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-emerald-100 hover:text-emerald-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-emerald-500/10 hover:text-emerald-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Notas de Estudo"><BookOpen size={16} /></button>
+                                <button onClick={(e) => handleDeepFolderPlay(e, 'questions', item)} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-[#00a8e1] hover:text-white bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Resolver Questões"><Target size={16} /></button>
+                                <button onClick={(e) => handleDeepFolderPlay(e, 'flashcards', item)} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-orange-100 hover:text-orange-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-orange-500/10 hover:text-orange-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Estudar Flashcards"><Zap size={16} /></button>
+                                <button onClick={(e) => handleDeepFolderPlay(e, 'mindmap_viewer', item)} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-amber-100 hover:text-amber-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-yellow-500/10 hover:text-yellow-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Mapas Mentais"><Network size={16} /></button>
+                                <button onClick={(e) => handleDeepFolderPlay(e, 'notes_viewer', item)} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-emerald-100 hover:text-emerald-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-emerald-500/10 hover:text-emerald-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Notas de Estudo"><BookOpen size={16} /></button>
                               </div>
                             ) : (
                               // No modo lista, os atalhos somem no mobile para dar espaço ao nome longo, mas aparecem no PC!
                               <div className={`hidden md:flex gap-1 transition-opacity ${activeMenu === item.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'}`}>
-                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('questions', item.type, item.id); }} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 bg-white shadow-sm border border-borda' : 'hover:bg-[#00a8e1] hover:text-white bg-fundo border border-borda'}`} title="Resolver Questões"><Target size={16} /></button>
-                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('flashcards', item.type, item.id); }} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-orange-100 hover:text-orange-600 bg-white shadow-sm border border-borda' : 'hover:bg-orange-500/10 hover:text-orange-500 bg-fundo border border-borda'}`} title="Estudar Flashcards"><Zap size={16} /></button>
-                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('mindmap', item.type, item.id); }} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-amber-100 hover:text-amber-600 bg-white shadow-sm border border-borda' : 'hover:bg-yellow-500/10 hover:text-yellow-500 bg-fundo border border-borda'}`} title="Mapas Mentais"><Network size={16} /></button>
-                                <button onClick={(e) => { e.stopPropagation(); onQuickStart('notes_viewer', item.type, item.id); }} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-emerald-100 hover:text-emerald-600 bg-white shadow-sm border border-borda' : 'hover:bg-emerald-500/10 hover:text-emerald-500 bg-fundo border border-borda'}`} title="Notas de Estudo"><BookOpen size={16} /></button>
+                                <button onClick={(e) => handleDeepFolderPlay(e, 'questions', item)} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 bg-white shadow-sm border border-borda' : 'hover:bg-[#00a8e1] hover:text-white bg-fundo border border-borda'}`} title="Resolver Questões"><Target size={16} /></button>
+                                <button onClick={(e) => handleDeepFolderPlay(e, 'flashcards', item)} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-orange-100 hover:text-orange-600 bg-white shadow-sm border border-borda' : 'hover:bg-orange-500/10 hover:text-orange-500 bg-fundo border border-borda'}`} title="Estudar Flashcards"><Zap size={16} /></button>
+                                <button onClick={(e) => handleDeepFolderPlay(e, 'mindmap_viewer', item)} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-amber-100 hover:text-amber-600 bg-white shadow-sm border border-borda' : 'hover:bg-yellow-500/10 hover:text-yellow-500 bg-fundo border border-borda'}`} title="Mapas Mentais"><Network size={16} /></button>
+                                <button onClick={(e) => handleDeepFolderPlay(e, 'notes_viewer', item)} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-emerald-100 hover:text-emerald-600 bg-white shadow-sm border border-borda' : 'hover:bg-emerald-500/10 hover:text-emerald-500 bg-fundo border border-borda'}`} title="Notas de Estudo"><BookOpen size={16} /></button>
                               </div>
                             )}
 
@@ -2862,12 +2952,14 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
         onClose={() => setIsPerformanceModalOpen(false)} 
         trackId={activeTrack} 
         folderPath={folderPath}
+        onQuickStart={onQuickStart}
       />
 
       <NotebookPerformancePanel 
         isOpen={isNotebookPerformanceModalOpen} 
         onClose={() => setIsNotebookPerformanceModalOpen(false)} 
         notebookId={folderPath.length > 0 ? folderPath[folderPath.length - 1].id : null} 
+        onQuickStart={onQuickStart}
       />
 
       {mindmapViewerConfig && (

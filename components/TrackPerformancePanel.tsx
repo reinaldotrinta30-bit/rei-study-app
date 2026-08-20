@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { X, BarChart2, CheckCircle2, AlertTriangle, Clock, Target, BookOpen, Loader2, ShieldAlert, ChevronDown, ChevronRight, Crown, Folder, FolderOpen, Zap, Network, FileText } from 'lucide-react';
+import { X, BarChart2, CheckCircle2, AlertTriangle, Clock, Target, BookOpen, Loader2, ShieldAlert, ChevronDown, ChevronRight, Crown, Folder, FolderOpen, Zap, Network, FileText, Play } from 'lucide-react';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 
@@ -10,9 +10,15 @@ interface TrackPerformancePanelProps {
   onClose: () => void;
   trackId: string | null;
   folderPath?: any[];
+  onQuickStart?: (module: string, folderType: string, folderId: string) => void;
 }
 
-export default function TrackPerformancePanel({ isOpen, onClose, trackId, folderPath = [] }: TrackPerformancePanelProps) {
+const stripFormat = (text: string | undefined | null) => {
+  if (!text) return 'Item sem título';
+  return text.replace(/<[^>]*>?/gm, '').replace(/(\*\*|~~|__)/g, '').trim();
+};
+
+export default function TrackPerformancePanel({ isOpen, onClose, trackId, folderPath = [], onQuickStart }: TrackPerformancePanelProps) {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   const handleSafeClose = useCallback(() => {
@@ -25,7 +31,19 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
   const [disciplinesRanking, setDisciplinesRanking] = useState<any[]>([]); 
   const [stats, setStats] = useState({ total: 0, studied: 0, pending: 0, errorProne: 0 });
 
-  const [expandedDisciplines, setExpandedDisciplines] = useState<Record<string, boolean>>({});
+  const [expandedDisciplines, setExpandedDisciplines] = useState<Record<string, boolean>>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = sessionStorage.getItem('reino_perf_expandedDisciplines');
+      if (saved) {
+        try { return JSON.parse(saved); } catch(e) {}
+      }
+    }
+    return {};
+  });
+
+  useEffect(() => {
+    sessionStorage.setItem('reino_perf_expandedDisciplines', JSON.stringify(expandedDisciplines));
+  }, [expandedDisciplines]);
 
   const toggleDiscipline = (id: string) => {
     setExpandedDisciplines(prev => ({ ...prev, [id]: !prev[id] }));
@@ -64,21 +82,30 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
   useEffect(() => {
     if (!isOpen) return;
 
-    // === MOTOR UNIVERSAL DE VARREDURA CONTEXTUAL (DEEP SCAN BLINDADO) ===
     async function fetchPerformanceData() {
       setLoading(true);
+
+      const parseContent = (c: any) => {
+        if (!c) return null;
+        let parsed = c;
+        try {
+          if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+          if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+        } catch(e) {}
+        return parsed;
+      };
+
       try {
         const currentFolder = folderPath.length > 0 ? folderPath[folderPath.length - 1] : null;
         const currentId = currentFolder ? currentFolder.id : null;
 
-        // 1. DUMP DE DADOS ABSOLUTO (Correção do Bug de @relation do WatermelonDB e Tipagem)
         const mapW = (arr: any[], type?: string) => arr.map(x => {
             const r = x._raw || {};
             const getId = (keyRaw: string, keyObj: string) => typeof r[keyRaw] === 'string' ? r[keyRaw] : (typeof x[keyObj] === 'string' ? x[keyObj] : null);
             
             return { 
                 id: getId('id', 'id') || x.id || '', 
-                name: r.name || x.name || 'Sem nome', 
+                name: r.name || x.name, 
                 parentId: getId('parent_id', 'parentId'), 
                 disciplineId: getId('discipline_id', 'disciplineId'), 
                 topicId: getId('topic_id', 'topicId'),
@@ -86,7 +113,7 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                 notebookId: getId('notebook_id', 'notebookId'),
                 itemId: getId('item_id', 'itemId') || getId('question_id', 'questionId'), 
                 type: type || r.type || x.type || 'unknown',
-                content: r.content || x.content, 
+                content: parseContent(r.content || x.content), 
                 isCorrect: r.is_correct !== undefined ? r.is_correct : x.isCorrect,
                 reps: r.reps !== undefined ? r.reps : (x.reps || 0), 
                 lapses: r.lapses !== undefined ? r.lapses : (x.lapses || 0)
@@ -95,7 +122,6 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
 
         const allNotebooks = mapW(await database.get('notebooks').query().fetch(), 'notebook');
         
-        // MÁGICA 1.5: BLINDAGEM CONTRA "GHOST TRACKS"
         let isNotebookMode = !trackId || trackId === 'null' || trackId === 'undefined' || trackId === ''; 
         if (currentId && allNotebooks.some(n => n.id === currentId)) {
             isNotebookMode = true;
@@ -132,7 +158,6 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
         const allAttempts = mapW(await database.get('question_attempts').query().fetch());
         const allFlashcards = mapW(await database.get('flashcard_reviews').query().fetch());
 
-        // 2. PROCESSA ESTATÍSTICAS CRUZANDO IDs
         const itemStats: Record<string, any> = {};
         allQuestions.forEach(q => {
             if (!q.id) return;
@@ -143,17 +168,14 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
             let errors = attempts.filter(a => !a.isCorrect).length + fcs.reduce((acc, f) => acc + f.lapses, 0);
 
             let itemName = q.name;
-            if (!itemName && q.content) {
-                try { 
-                    const c = typeof q.content === 'string' ? JSON.parse(q.content) : q.content; 
-                    itemName = c?.prompt || c?.front || c?.title || 'Sem título'; 
-                } catch(e){}
+            if ((!itemName || itemName.trim() === '' || itemName === 'Sem nome') && q.content) {
+                itemName = q.content?.prompt || q.content?.front || q.content?.title || q.content?.text; 
             }
-            itemName = (itemName || 'Item').replace(/<[^>]*>?/gm, '').trim().substring(0, 50);
+            itemName = stripFormat(itemName).substring(0, 60);
+
             itemStats[q.id] = { id: q.id, studied, errors, type: q.type, name: itemName };
         });
 
-        // 3. MOTORES DE RECURSIVIDADE PROFUNDA
         const getSubNbIds = (nbId: string): string[] => {
            const children = allNotebooks.filter(n => n.parentId === nbId).map(n => n.id).filter(Boolean) as string[];
            let descendants = [...children];
@@ -181,7 +203,6 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
             return [];
         };
 
-        // 4. MAPEIA O CONTEXTO ATUAL
         let immediateChildren: any[] = [];
         let looseItemIds: string[] = [];
 
@@ -208,7 +229,6 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
 
         const finalGroups: any[] = [];
 
-        // 5. RENDERIZAÇÃO INTELIGENTE (Exibição Incondicional)
         if (immediateChildren.length > 0 || looseItemIds.length > 0) {
             
             immediateChildren.forEach(child => {
@@ -254,16 +274,22 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                             sfErrors += itemStats[id].errors; 
                         } 
                     });
-                    subItems.push({ id: sf.id, name: sf.name, isFolder: true, type: sfType, total: sfTotal, timesStudied: sfStudied, errors: sfErrors });
+                    
+                    const sfQfIds = sfTreeIds.filter(id => itemStats[id] && itemStats[id].type !== 'mindmap' && itemStats[id].type !== 'note');
+                    
+                    subItems.push({ id: sf.id, name: sf.name, isFolder: true, type: sfType, total: sfTotal, timesStudied: sfStudied, errors: sfErrors, qfItemIds: sfQfIds });
                 });
                 
                 directLooseItemIds.forEach(id => { if (id && itemStats[id]) subItems.push({ ...itemStats[id], isFolder: false }); });
 
+                const cQfIds = treeItemIds.filter(id => itemStats[id] && itemStats[id].type !== 'mindmap' && itemStats[id].type !== 'note');
+
                 finalGroups.push({
-                    id: child.id, name: child.name, isFolderGroup: true,
+                    id: child.id, name: child.name, isFolderGroup: true, type: cType,
                     total: cTotal, studied: cStudied, errors: cErrors,
                     progress: cTotal > 0 ? Math.round((cStudied / cTotal) * 100) : 0,
                     score: (cTotal > 0 ? Math.round((cStudied / cTotal) * 100) : 0) - (cErrors * 2),
+                    qfItemIds: cQfIds,
                     subItems: subItems.sort((a,b) => (b.errors - a.errors) || ((b.studied || b.timesStudied) - (a.studied || a.timesStudied)) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
                 });
             });
@@ -278,17 +304,20 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                         subItems.push({ ...itemStats[id], isFolder: false });
                     } 
                 });
+                
+                const rQfIds = looseItemIds.filter(id => itemStats[id] && itemStats[id].type !== 'mindmap' && itemStats[id].type !== 'note');
+                
                 finalGroups.unshift({
-                    id: 'root_items', name: 'Arquivos Soltos nesta Raiz', isFolderGroup: true,
+                    id: 'root_items', name: 'Arquivos Soltos nesta Raiz', isFolderGroup: true, type: 'custom_list',
                     total: cTotal, studied: cStudied, errors: cErrors,
                     progress: cTotal > 0 ? Math.round((cStudied / cTotal) * 100) : 0,
                     score: (cTotal > 0 ? Math.round((cStudied / cTotal) * 100) : 0) - (cErrors * 2),
+                    qfItemIds: rQfIds,
                     subItems: subItems.sort((a,b) => (b.errors - a.errors) || (b.studied - a.studied) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
                 });
             }
         } 
         
-        // === É UMA PASTA FOLHA (Nível Final) ===
         if (immediateChildren.length === 0 && looseItemIds.length > 0) {
             const typeConfig = [
                 { id: 'questions', label: 'Questões de Prova', filter: (t: string) => t === 'multiple_choice' || t === 'true_false' },
@@ -308,11 +337,15 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                             subItems.push({ ...itemStats[id], isFolder: false });
                         }
                     });
+                    
+                    const tcQfIds = typeIds.filter(id => itemStats[id] && itemStats[id].type !== 'mindmap' && itemStats[id].type !== 'note');
+                    
                     finalGroups.push({
-                        id: tc.id, name: tc.label, isFolderGroup: false,
+                        id: tc.id, name: tc.label, isFolderGroup: false, type: 'custom_list',
                         total: cTotal, studied: cStudied, errors: cErrors,
                         progress: cTotal > 0 ? Math.round((cStudied / cTotal) * 100) : 0,
                         score: (cTotal > 0 ? Math.round((cStudied / cTotal) * 100) : 0) - (cErrors * 2),
+                        qfItemIds: tcQfIds,
                         subItems: subItems.sort((a,b) => (b.errors - a.errors) || (b.studied - a.studied) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
                     });
                 }
@@ -323,7 +356,6 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
         setDisciplinesRanking(finalGroups);
         setTopicsReport(finalGroups);
 
-        // 6. ESTATÍSTICAS GLOBAIS
         let gTotal = 0; let gStudied = 0; let gErrorProne = 0;
         
         if (immediateChildren.length === 0) {
@@ -348,7 +380,6 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
     fetchPerformanceData();
   }, [isOpen, trackId, folderPath]);
 
-  // UI Helpers
   const getIconForType = (type: string) => {
     if (type === 'flashcard') return <Zap size={14} className={theme === 'light' ? 'text-orange-600' : 'text-orange-500'}/>;
     if (type === 'mindmap') return <Network size={14} className={theme === 'light' ? 'text-amber-600' : 'text-yellow-500'}/>;
@@ -430,7 +461,7 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                       const isTop = index === 0;
                       return (
                         <div key={nb.id} className={`p-4 md:p-5 rounded-2xl border flex flex-col gap-4 transition-colors shadow-sm ${theme === 'light' ? 'bg-white border-borda hover:border-sky-300 hover:shadow-md' : 'bg-superficie border-borda hover:border-[#00a8e1]/50 hover:shadow-lg'}`}>
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-3 flex-1 min-w-0 pr-2">
                             <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-lg transition-colors shrink-0 ${isTop ? (theme === 'light' ? 'bg-amber-100 text-amber-600' : 'bg-yellow-500/10 text-yellow-500') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-[#0f171e] text-[#8197a4] border border-white/5')}`}>
                               #{index + 1}
                             </div>
@@ -444,7 +475,7 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                               </div>
                             </div>
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 shrink-0">
                              <div className={`border px-2.5 py-1.5 rounded-lg text-[10px] md:text-xs font-bold flex items-center gap-1.5 transition-colors ${theme === 'light' ? 'bg-sky-50 border-sky-200 text-sky-700' : 'bg-fundo border-borda text-opaco'}`}>
                                <Target size={12} className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}/> {nb.studied} <span className="text-opaco">/ {nb.total}</span>
                              </div>
@@ -453,6 +484,25 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                                  <ShieldAlert size={12}/> {nb.errors} Erros
                                </div>
                              )}
+                             
+                             {/* BOTÃO PLAY NA RAIZ DO RANKING */}
+                             {nb.type !== 'custom_list' && (
+                               <button 
+                                 onClick={(e) => {
+                                   e.stopPropagation();
+                                   if (!onQuickStart) return alert("Roteador indisponível.");
+                                   if (!nb.qfItemIds || nb.qfItemIds.length === 0) return alert("Não há Questões/Flashcards nesta pasta.");
+                                   
+                                   const payload = JSON.stringify({ currentIndex: 0, queue: [{ isAvulso: true, itemIds: nb.qfItemIds.join(','), discName: nb.name }] });
+                                   onQuickStart('simulado_misto', 'smart_mix', payload);
+                                 }}
+                                 className={`w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center shadow-sm transition-colors cursor-pointer ml-1 shrink-0 ${theme === 'light' ? 'bg-sky-600 text-white hover:bg-sky-700' : 'bg-[#00a8e1] text-white hover:bg-sky-400'}`}
+                                 title="Estudar Pasta (Apenas Questões e Flashcards)"
+                               >
+                                 <Play size={12} className="fill-current ml-0.5" />
+                               </button>
+                             )}
+
                           </div>
                         </div>
                       )
@@ -484,39 +534,62 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                       return (
                         <div key={group.id} className={`rounded-2xl overflow-hidden transition-all duration-300 shadow-md border ${isExpanded ? (theme === 'light' ? 'bg-white border-sky-300 shadow-[0_10px_30px_rgba(2,132,199,0.1)]' : 'bg-superficie border-[#00a8e1]/40 shadow-[0_10px_30px_rgba(0,168,225,0.1)]') : (theme === 'light' ? 'bg-white border-borda hover:border-sky-300 hover:shadow-lg' : 'bg-superficie border-borda hover:border-borda-forte hover:shadow-lg')}`}>
                           
-                          <button
+                          <div
                             onClick={() => toggleDiscipline(group.id)}
                             className={`w-full flex items-center justify-between p-5 transition-all cursor-pointer relative overflow-hidden ${isExpanded ? (theme === 'light' ? 'bg-sky-50/50 border-b border-sky-100' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-b border-[#00a8e1]/20') : 'bg-transparent hover:bg-hover'}`}
                           >
-                            <div className="flex items-center gap-5 relative z-10">
+                            <div className="flex items-center gap-3 md:gap-5 relative z-10 flex-1 min-w-0 pr-2">
                               <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${isExpanded ? (theme === 'light' ? 'bg-sky-600 text-white shadow-[0_0_20px_rgba(2,132,199,0.3)] scale-110' : 'bg-[#00a8e1] text-white shadow-[0_0_20px_rgba(0,168,225,0.4)] scale-110') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-fundo text-opaco border border-borda')}`}>
                                 {isFolderGroup ? <Folder size={20} /> : <FileText size={20} />}
                               </div>
-                              <div className="flex flex-col items-start text-left min-w-0 pr-2">
+                              <div className="flex flex-col items-start text-left min-w-0 flex-1">
                                 <span className={`font-black text-lg tracking-wide drop-shadow-sm transition-colors truncate w-full ${theme === 'light' ? (isExpanded ? 'text-sky-800' : 'text-texto') : 'text-texto'}`}>
                                   {group.name}
                                 </span>
                                 <div className="flex items-center gap-2 mt-1 w-full">
-                                  <div className="w-24 h-1.5 bg-borda rounded-full overflow-hidden border border-transparent">
+                                  <div className="w-24 h-1.5 bg-borda rounded-full overflow-hidden border border-transparent shrink-0">
                                     <div className={`h-full transition-all duration-500 ${theme === 'light' ? 'bg-sky-600' : 'bg-[#00a8e1]'}`} style={{ width: `${progress}%` }} />
                                   </div>
-                                  <span className="text-[10px] font-bold text-opaco uppercase tracking-widest transition-colors whitespace-nowrap">{progress}% Concluído</span>
+                                  <span className="text-[10px] font-bold text-opaco uppercase tracking-widest transition-colors whitespace-nowrap truncate">{progress}% Concluído</span>
                                 </div>
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-5 relative z-10 shrink-0">
-                              <div className="flex flex-col items-end hidden md:flex">
+                            <div className="flex items-center gap-3 md:gap-5 relative z-10 shrink-0 pl-2">
+                              
+                              {/* BOTÃO PLAY NO ACORDEÃO PRINCIPAL */}
+                              <button 
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (!onQuickStart) return alert("Roteador indisponível.");
+                                  
+                                  if (group.type === 'custom_list') {
+                                     const qfIds = group.subItems.filter((s: any) => s.type !== 'note' && s.type !== 'mindmap').map((s: any) => s.id);
+                                     if (qfIds.length === 0) return alert("Não há Questões/Flashcards aqui.");
+                                     onQuickStart('simulado_misto', 'custom_list', qfIds.join(','));
+                                  } else {
+                                     if (!group.qfItemIds || group.qfItemIds.length === 0) return alert("Não há Questões/Flashcards nesta pasta.");
+                                     const payload = JSON.stringify({ currentIndex: 0, queue: [{ isAvulso: true, itemIds: group.qfItemIds.join(','), discName: group.name }] });
+                                     onQuickStart('simulado_misto', 'smart_mix', payload);
+                                  }
+                                }}
+                                className={`w-8 h-8 md:w-9 md:h-9 rounded-lg flex items-center justify-center shadow-sm transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'bg-sky-600 text-white hover:bg-sky-700' : 'bg-[#00a8e1] text-white hover:bg-sky-400'}`}
+                                title="Estudar Pasta (Apenas Questões e Flashcards)"
+                              >
+                                <Play size={14} className="fill-current ml-0.5" />
+                              </button>
+
+                              <div className="flex flex-col items-end hidden md:flex shrink-0">
                                 <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-0.5 transition-colors">Progresso</span>
                                 <span className={`text-sm font-black transition-colors ${coveredCount === totalCount && totalCount > 0 ? (theme === 'light' ? 'text-emerald-600' : 'text-green-400') : (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]')}`}>
                                   {coveredCount} <span className="text-opaco font-medium text-xs">/ {totalCount}</span>
                                 </span>
                               </div>
-                              <div className={`p-2.5 rounded-xl transition-all duration-300 flex items-center justify-center ${isExpanded ? (theme === 'light' ? 'bg-sky-100 rotate-180' : 'bg-borda rotate-180') : 'bg-fundo border border-borda'}`}>
+                              <div className={`p-2.5 rounded-xl transition-all duration-300 flex items-center justify-center shrink-0 ${isExpanded ? (theme === 'light' ? 'bg-sky-100 rotate-180' : 'bg-borda rotate-180') : 'bg-fundo border border-borda'}`}>
                                 <ChevronDown size={18} className={isExpanded ? (theme === 'light' ? 'text-sky-600' : 'text-texto') : 'text-opaco'} />
                               </div>
                             </div>
-                          </button>
+                          </div>
 
                           <div className={`transition-all duration-500 ease-in-out ${isExpanded ? 'max-h-[5000px] opacity-100' : 'max-h-0 opacity-0'}`}>
                             <div className={`p-5 flex flex-col gap-3 transition-colors ${theme === 'light' ? 'bg-fundo/40' : 'bg-[#0f171e]/80'}`}>
@@ -525,7 +598,7 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                                 const hasErrors = sub.isFolder ? sub.errors >= 2 : sub.errors >= 1; 
 
                                 return (
-                                  <div key={sub.id} className={`group relative border p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all hover:shadow-md ml-2 md:ml-6 ${theme === 'light' ? 'bg-white border-borda hover:border-sky-300' : 'bg-superficie border-borda hover:border-borda-forte'}`}>
+                                  <div key={sub.id} className={`group relative border p-4 rounded-xl flex flex-row items-center justify-between gap-3 md:gap-4 transition-all hover:shadow-md ml-2 md:ml-6 ${theme === 'light' ? 'bg-white border-borda hover:border-sky-300' : 'bg-superficie border-borda hover:border-borda-forte'}`}>
                                     
                                     <div className={`absolute -left-4 top-1/2 -translate-y-1/2 w-1.5 h-8 rounded-r-full transition-colors ${isCovered ? (theme === 'light' ? 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.4)]' : 'bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]') : 'bg-borda'}`}></div>
 
@@ -534,26 +607,48 @@ export default function TrackPerformancePanel({ isOpen, onClose, trackId, folder
                                          {sub.isFolder ? <Folder size={14} className="text-opaco shrink-0"/> : getIconForType(sub.type)}
                                          <h4 className={`font-bold text-sm truncate transition-colors text-texto ${theme === 'light' ? 'group-hover:text-sky-600' : 'group-hover:text-[#00a8e1]'}`}>{sub.name}</h4>
                                       </div>
-                                      <span className="text-[10px] text-opaco uppercase tracking-wider font-bold ml-6">
+                                      <span className="text-[10px] text-opaco uppercase tracking-wider font-bold ml-6 truncate">
                                         {sub.isFolder ? 'Subpasta' : getLabelForType(sub.type)}
                                       </span>
                                     </div>
 
-                                    <div className="flex flex-wrap items-center gap-3 shrink-0">
-                                      <div className={`border px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 shadow-sm transition-colors ${theme === 'light' ? 'bg-sky-50 border-sky-200 text-sky-700' : 'bg-fundo border-borda text-opaco'}`}>
+                                    <div className="flex items-center gap-2 md:gap-3 shrink-0 ml-2">
+                                      <div className={`hidden md:flex border px-3 py-1.5 rounded-lg text-xs font-bold items-center gap-2 shadow-sm transition-colors ${theme === 'light' ? 'bg-sky-50 border-sky-200 text-sky-700' : 'bg-fundo border-borda text-opaco'}`}>
                                         <Clock size={14} className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}/> 
                                         {sub.isFolder ? `Vistos: ${sub.timesStudied}/${sub.total}` : `Estudado: ${sub.studied}x`}
                                       </div>
 
                                       {hasErrors && (
-                                        <div className={`border px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors ${theme === 'light' ? 'bg-red-50 border-red-200 text-red-600 shadow-[0_0_10px_rgba(220,38,38,0.1)]' : 'bg-red-500/10 border-red-500/30 text-red-400 shadow-[0_0_15px_rgba(239,68,68,0.15)]'}`} title="Erros acumulados neste item">
+                                        <div className={`hidden md:flex border px-3 py-1.5 rounded-lg text-xs font-bold items-center gap-2 transition-colors ${theme === 'light' ? 'bg-red-50 border-red-200 text-red-600 shadow-[0_0_10px_rgba(220,38,38,0.1)]' : 'bg-red-500/10 border-red-500/30 text-red-400 shadow-[0_0_15px_rgba(239,68,68,0.15)]'}`} title="Erros acumulados neste item">
                                           <ShieldAlert size={14}/> {sub.isFolder ? `Ponto Cego (${sub.errors})` : `Erros: ${sub.errors}`}
                                         </div>
                                       )}
 
-                                      <span className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors shadow-sm ${isCovered ? (theme === 'light' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-green-500/10 text-green-400 border border-green-500/20') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-fundo text-opaco border border-borda')}`}>
+                                      <span className={`px-3 py-1.5 rounded-lg text-[10px] md:text-xs font-bold uppercase tracking-wider transition-colors shadow-sm ${isCovered ? (theme === 'light' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-green-500/10 text-green-400 border border-green-500/20') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-fundo text-opaco border border-borda')}`}>
                                         {isCovered ? 'Visto' : 'Não Visto'}
                                       </span>
+
+                                      {/* BOTÃO DE PLAY NAS SUBPASTAS E ARQUIVOS INDIVIDUAIS */}
+                                      <button 
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (!onQuickStart) return alert("Roteador indisponível.");
+                                          
+                                          if (sub.isFolder) {
+                                            if (!sub.qfItemIds || sub.qfItemIds.length === 0) return alert("Não há Questões/Flashcards nesta pasta.");
+                                            const payload = JSON.stringify({ currentIndex: 0, queue: [{ isAvulso: true, itemIds: sub.qfItemIds.join(','), discName: sub.name }] });
+                                            onQuickStart('simulado_misto', 'smart_mix', payload);
+                                          } else {
+                                            const targetModule = sub.type === 'flashcard' ? 'flashcards' : sub.type === 'mindmap' ? 'mindmap_viewer' : sub.type === 'note' ? 'notes_viewer' : 'questions';
+                                            onQuickStart(targetModule, 'file', sub.id);
+                                          }
+                                        }}
+                                        className={`w-8 h-8 md:w-9 md:h-9 rounded-lg flex items-center justify-center shadow-sm transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'bg-sky-600 text-white hover:bg-sky-700' : 'bg-[#00a8e1] text-white hover:bg-sky-400'}`}
+                                        title={sub.isFolder ? 'Estudar Pasta (Questões e Flashcards)' : 'Abrir Item'}
+                                      >
+                                        <Play size={14} className="fill-current ml-0.5" />
+                                      </button>
+
                                     </div>
                                   </div>
                                 );
