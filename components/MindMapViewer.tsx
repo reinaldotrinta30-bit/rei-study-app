@@ -16,6 +16,8 @@ import { supabase } from '../lib/supabase';
 import OrientationLock from './OrientationLock';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
 
 // ============================================================================
 // MOTOR MATEMÁTICO DE LAYOUTS (Múltiplos Eixos)
@@ -315,11 +317,15 @@ const ReadOnlyNode = ({ id, data, selected }: any) => {
 
       {renderHandles()}
       
-      <div 
-        style={{ fontSize: `${fontSize}px` }}
-        className={`w-full leading-tight whitespace-pre-wrap break-words transition-colors ${alignClass} ${textClass} ${isBold ? 'font-bold' : 'font-normal'} ${isItalic ? 'italic' : ''}`}
-      >
-        {data.label || ''}
+      <div className="flex flex-col w-full h-full items-center justify-center overflow-hidden">
+        {data.image && (
+          <img src={data.image} alt="Anexo" className="max-w-full max-h-[80px] object-contain rounded-md border shadow-sm border-white/20 mb-1 shrink-0" />
+        )}
+        <div 
+          style={{ fontSize: `${fontSize}px` }}
+          className={`w-full leading-tight whitespace-pre-wrap break-words transition-colors ${alignClass} ${textClass} ${isBold ? 'font-bold' : 'font-normal'} ${isItalic ? 'italic' : ''}`}
+          dangerouslySetInnerHTML={{ __html: data.labelHTML || data.label || '' }}
+        />
       </div>
     </div>
   );
@@ -656,6 +662,22 @@ const ViewerCanvasContent = ({ currentMap, onExit, onEdit, slideProps, toggleAtt
       <style dangerouslySetInnerHTML={{__html: `
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        /* BLINDAGEM DE IMAGENS E MATEMÁTICA (ANTI-QUEBRA DE TELA) */
+        .react-flow__node img {
+          max-width: 100%;
+          height: auto;
+          border-radius: 8px;
+          margin: 0.5rem auto;
+          display: block;
+          border: 1px solid var(--color-borda);
+        }
+        .math-display {
+          overflow-x: auto;
+          overflow-y: hidden;
+          padding-block: 0.2rem;
+          max-width: 100%;
+        }
+
         .react-flow__controls { box-shadow: 0 10px 30px rgba(0,0,0,0.1); border-radius: 8px; overflow: hidden; border: 1px solid ${theme === 'light' ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)'}; }
         .react-flow__controls-button { background-color: ${theme === 'light' ? '#ffffff' : '#19222c'} !important; border-bottom: 1px solid ${theme === 'light' ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)'} !important; fill: ${theme === 'light' ? '#52525b' : '#8197a4'} !important; transition: all 0.2s ease; }
         .react-flow__controls-button:hover { background-color: ${theme === 'light' ? '#f4f4f5' : 'rgba(255,255,255,0.1)'} !important; fill: ${theme === 'light' ? '#f59e0b' : '#ffffff'} !important; }
@@ -1184,6 +1206,18 @@ export default function MindMapViewer({ config, onExit, onEdit }: any) {
   useEffect(() => {
     async function fetchMaps() {
       setIsLoading(true);
+
+      const applyMarkdown = (text: string) => {
+        if (!text || typeof text !== 'string') return text;
+        let p = text;
+        p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
+           try { return `<div class="math-display">${katex.renderToString(formula, { displayMode: true, throwOnError: false })}</div>`; } catch (e) { return match; }
+        });
+        p = p.replace(/(?<!\$)\$([^$\n]+?)\$(?!\$)/g, (match, formula) => {
+           try { return katex.renderToString(formula, { displayMode: false, throwOnError: false }); } catch (e) { return match; }
+        });
+        return p;
+      };
       
       const parseContent = (c: any) => {
         if (!c) return null;
@@ -1192,6 +1226,15 @@ export default function MindMapViewer({ config, onExit, onEdit }: any) {
           if (typeof parsed === 'string') parsed = JSON.parse(parsed);
           if (typeof parsed === 'string') parsed = JSON.parse(parsed); // Proteção contra Double Stringify
         } catch(e) {}
+        
+        if (parsed && typeof parsed === 'object' && parsed.nodes) {
+           parsed.nodes = parsed.nodes.map((node: any) => {
+              if (node.data && node.data.label) {
+                 node.data.labelHTML = applyMarkdown(node.data.label);
+              }
+              return node;
+           });
+        }
         return parsed;
       };
 

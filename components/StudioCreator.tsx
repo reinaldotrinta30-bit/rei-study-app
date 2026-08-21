@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   ArrowLeft, Save, Loader2, CheckCircle2, Target, Zap, Network, FolderPlus, RotateCcw,
-  Bold, Italic, Strikethrough, Underline, Palette, Highlighter, List, ListOrdered, Eraser, FileText, MousePointer2, BookOpen
+  Bold, Italic, Strikethrough, Underline, Palette, Highlighter, List, ListOrdered, Eraser, FileText, MousePointer2, BookOpen, ImagePlus
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
@@ -32,8 +32,26 @@ interface RichTextareaProps {
 
 const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholder, className, variant = 'standard', minHeight = '100px', theme = 'dark', focusColorClass = 'focus-within:border-sky-500' }) => {
   const editorRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [showColor, setShowColor] = useState(false);
   const [showHighlight, setShowHighlight] = useState(false);
+
+  // MÁGICA: Conversor Instantâneo de Imagens para Base64
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result as string;
+      editorRef.current?.focus();
+      // Insere a imagem estruturada com uma classe amigável para podermos blindá-la no CSS
+      document.execCommand('insertHTML', false, `<br><img src="${base64}" alt="Imagem anexada" class="editor-image" /><br>`);
+      handleInput();
+    };
+    reader.readAsDataURL(file);
+    e.target.value = ''; // Limpa o input para poder adicionar a mesma imagem de novo se quiser
+  };
 
   useEffect(() => {
     if (editorRef.current && value !== editorRef.current.innerHTML) {
@@ -118,8 +136,12 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
 
       <div className={`w-px h-4 mx-1 ${theme === 'light' ? 'bg-borda' : 'bg-borda'}`}></div>
 
+      <button type="button" onClick={() => fileInputRef.current?.click()} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-sky-600 hover:text-sky-700 hover:bg-sky-50' : 'text-[#00a8e1] hover:text-sky-300 hover:bg-[#00a8e1]/10'}`} title="Inserir Imagem"><ImagePlus size={16} /></button>
       <button type="button" onClick={() => applyFormat('insertUnorderedList')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Lista de Tópicos"><List size={16} /></button>
       <button type="button" onClick={() => applyFormat('insertOrderedList')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Lista Numérica"><ListOrdered size={16} /></button>
+      
+      {/* Input oculto acionado pelo botão de Imagem */}
+      <input type="file" accept="image/*" ref={fileInputRef} className="hidden" onChange={handleImageUpload} />
     </div>
   );
 
@@ -654,6 +676,17 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
         .rich-editor i, .rich-editor em { font-style: italic !important; }
         .rich-editor u { text-decoration: underline !important; }
         .rich-editor strike { text-decoration: line-through !important; }
+        
+        /* MÁGICA: Blindagem Responsiva de Imagens */
+        .rich-editor img {
+          max-width: 100%;
+          height: auto;
+          border-radius: 8px;
+          margin: 1rem auto;
+          display: block;
+          box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+          border: 1px solid var(--color-borda);
+        }
       `}} />
 
       {/* CABEÇALHO CONTEXTUAL RESPONSIVO */}

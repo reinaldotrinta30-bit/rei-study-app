@@ -10,7 +10,7 @@ import 'reactflow/dist/style.css';
 import { 
   ArrowLeft, Network, Save, MousePointer2, Trash2, 
   Circle, Square, Plus, Minus, GitCommit, FileText, AlignLeft, AlignCenter, AlignRight, List, ListOrdered,
-  LayoutTemplate, Hand, Loader2, X, Focus, ZoomIn, ZoomOut, Maximize, Lock, Unlock, Check, ChevronDown, ChevronUp
+  LayoutTemplate, Hand, Loader2, X, Focus, ZoomIn, ZoomOut, Maximize, Lock, Unlock, Check, ChevronDown, ChevronUp, ImagePlus
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import OrientationLock from './OrientationLock';
@@ -364,15 +364,29 @@ const CustomNode = ({ id, data, selected }: any) => {
 
       {renderHandles()}
       
-      <textarea 
-        ref={textareaRef}
-        value={data.label}
-        onChange={handleInput}
-        style={{ fontSize: `${fontSize}px` }}
-        className={`nodrag w-full bg-transparent border-none outline-none resize-none overflow-hidden m-0 p-0 hide-scrollbar leading-tight flex-shrink-0 transition-colors ${alignClass} ${textClass} ${isBold ? 'font-bold' : 'font-normal'} ${isItalic ? 'italic' : ''}`}
-        rows={1}
-        placeholder="Digite algo..."
-      />
+      <div className="flex flex-col w-full h-full items-center justify-center pointer-events-none overflow-hidden">
+        {data.image && (
+          <div className="relative group/img pointer-events-auto mb-1 shrink-0">
+            <img src={data.image} alt="Anexo" className="max-w-full max-h-[80px] object-contain rounded-md border shadow-sm border-white/20" />
+            <button 
+              onClick={(e) => { e.stopPropagation(); setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, image: null } } : n)); }}
+              className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover/img:opacity-100 transition-opacity cursor-pointer shadow-md z-50"
+              title="Remover Imagem"
+            >
+              <X size={10} />
+            </button>
+          </div>
+        )}
+        <textarea 
+          ref={textareaRef}
+          value={data.label}
+          onChange={handleInput}
+          style={{ fontSize: `${fontSize}px` }}
+          className={`nodrag pointer-events-auto w-full bg-transparent border-none outline-none resize-none overflow-hidden m-0 p-0 hide-scrollbar leading-tight flex-shrink-0 transition-colors ${alignClass} ${textClass} ${isBold ? 'font-bold' : 'font-normal'} ${isItalic ? 'italic' : ''}`}
+          rows={1}
+          placeholder="Digite algo..."
+        />
+      </div>
     </div>
   );
 };
@@ -397,6 +411,19 @@ const FlowContent = ({ config, onExit }: any) => {
   const [interactionMode, setInteractionMode] = useState<'pan' | 'select' | 'focus'>('pan');
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result as string;
+      updateSelectedStyle('image', base64);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1687,7 +1714,14 @@ const { screenToFlowPosition, getNodes, getEdges, setNodes: setRFNodes, fitView,
                   </div>
                   <div className={`w-[1px] h-5 mx-0.5 shrink-0 transition-colors ${theme === 'light' ? 'bg-borda' : 'bg-white/5'}`}></div>
 
-                  {/* Grupo 5: Ação de Excluir */}
+                  {/* Grupo 5: Imagem e Excluir */}
+                  <button onClick={() => fileInputRef.current?.click()} className={`p-2 lg:p-1.5 shrink-0 transition-colors rounded-md shadow-sm ${theme === 'light' ? 'bg-sky-50 text-sky-600 hover:bg-sky-100 hover:text-sky-700' : 'text-sky-400 hover:text-white hover:bg-sky-400/10'}`} title="Inserir Imagem na Bolha">
+                    <ImagePlus size={14}/>
+                  </button>
+                  <input type="file" accept="image/*" ref={fileInputRef} className="hidden" onChange={handleImageUpload} />
+                  
+                  <div className={`w-[1px] h-5 mx-0.5 shrink-0 transition-colors ${theme === 'light' ? 'bg-borda' : 'bg-white/5'}`}></div>
+                  
                   <button onClick={deleteSelectedNodes} className={`p-2 lg:p-1.5 shrink-0 transition-colors rounded-md shadow-sm ${theme === 'light' ? 'bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700' : 'text-red-400/80 hover:text-red-400 hover:bg-red-400/10'}`} title="Excluir Seleção">
                     <Trash2 size={14}/>
                   </button>

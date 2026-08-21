@@ -7,6 +7,8 @@ import { calculateElo, calculateNextReview } from '../utils/algorithms';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import { useTelemetry } from '../hooks/useTelemetry';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
 
 interface SimuladosPlayerProps {
   onExit: () => void;
@@ -123,16 +125,34 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     async function loadContent() {
       setIsLoading(true);
       
-      // MÁGICA: O Tradutor Universal Blindado (Com Conversor de Markdown Automático)
+      // MÁGICA: O Tradutor Universal Blindado (Com Suporte a LaTeX Matemático)
       const applyMarkdown = (text: string) => {
         if (!text || typeof text !== 'string') return text;
-        let p = text
-          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') // Transforma **negrito**
-          .replace(/\*(.*?)\*/g, '<em>$1</em>')             // Transforma *itálico*
-          .replace(/==(.*?)==/g, '<mark class="bg-yellow-200/50 text-inherit px-1 rounded">$1</mark>') // Highlight
-          .replace(/__(.*?)__/g, '<u>$1</u>');              // Sublinhado
+        
+        let p = text;
+        
+        // 1. Renderiza Fórmulas Matemáticas (LaTeX) PRIMEIRO para evitar conflitos com Markdown
+        // Display Math (Fórmulas em blocos separados com $$...$$)
+        p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
+           try { 
+             return `<div class="math-display">${katex.renderToString(formula, { displayMode: true, throwOnError: false })}</div>`; 
+           } catch (e) { return match; }
+        });
+        
+        // Inline Math (Fórmulas no meio da frase com $...$)
+        p = p.replace(/(?<!\$)\$([^$\n]+?)\$(?!\$)/g, (match, formula) => {
+           try { 
+             return katex.renderToString(formula, { displayMode: false, throwOnError: false }); 
+           } catch (e) { return match; }
+        });
+
+        // 2. Processa o restante do Markdown normalmente
+        p = p
+          .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+          .replace(/\*(.*?)\*/g, '<em>$1</em>')
+          .replace(/==(.*?)==/g, '<mark class="bg-yellow-200/50 text-inherit px-1 rounded">$1</mark>')
+          .replace(/__(.*?)__/g, '<u>$1</u>');
           
-        // Converte quebras de linha nativas para <br/>, mas só se a IA não tiver mandado HTML estruturado em <p>
         if (!p.includes('<p>')) p = p.replace(/\n/g, '<br/>');
         return p;
       };

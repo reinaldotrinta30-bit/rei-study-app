@@ -15,7 +15,7 @@ import {
   ArrowLeft, Save, Loader2, PlusSquare, Hand, MousePointer2, 
   Trash2, GitCommit, Plus, Minus, Circle, Square,
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, List, ListOrdered,
-  AlignLeft, AlignRight, Quote, Code, AlignCenter, AlignJustify, LayoutTemplate, ZoomIn, ZoomOut, Unlock, Lock, LockOpen, Check, ChevronDown, Maximize, Focus, Table as TableIcon, X
+  AlignLeft, AlignRight, Quote, Code, AlignCenter, AlignJustify, LayoutTemplate, ZoomIn, ZoomOut, Unlock, Lock, LockOpen, Check, ChevronDown, Maximize, Focus, Table as TableIcon, X, ImagePlus
 } from 'lucide-react'; 
 import OrientationLock from './OrientationLock';
 
@@ -33,6 +33,7 @@ import { TableRow } from '@tiptap/extension-table-row';
 import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
 import { HorizontalRule } from '@tiptap/extension-horizontal-rule';
+import Image from '@tiptap/extension-image';
 
 // Criamos uma régua customizada para aceitar as classes CSS (Tracejada/Sólida)
 const CustomHorizontalRule = HorizontalRule.extend({
@@ -236,11 +237,25 @@ export const applyMindMapLayout = (getNodes: any, getEdges: any, setNodes: any, 
 const RichTextNode = ({ id, data, selected }: any) => {
   const { setNodes, setEdges, getNodes, getEdges, fitView } = useReactFlow();
   const isLight = data.theme === 'light';
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result as string;
+      editor?.chain().focus().setImage({ src: base64 }).run();
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   const editor = useEditor({
     extensions: [ 
       StarterKit.configure({ horizontalRule: false }), 
       CustomHorizontalRule, 
+      Image.configure({ inline: true, HTMLAttributes: { class: 'editor-image rounded-lg shadow-sm border border-borda max-w-full h-auto my-2 block' } }),
       Table.configure({ resizable: true }),
       TableRow,
       TableHeader,
@@ -437,6 +452,12 @@ const RichTextNode = ({ id, data, selected }: any) => {
              <button onClick={(e) => { e.stopPropagation(); setShowHrMenu(!showHrMenu); setShowTableMenu(false); }} className={`p-2 md:p-1.5 rounded-md transition-colors ${isLight ? 'text-opaco hover:text-texto hover:bg-white' : 'text-[#8197a4] hover:text-white hover:bg-white/10'}`} title="Linha Separadora">
                <Minus size={14} />
              </button>
+
+             <div className={`w-px h-4 mx-1 ${isLight ? 'bg-borda' : 'bg-white/10'}`}></div>
+             <button onClick={() => fileInputRef.current?.click()} className={`p-2 md:p-1.5 rounded-md transition-colors ${isLight ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Inserir Imagem">
+               <ImagePlus size={14} />
+             </button>
+             <input type="file" accept="image/*" ref={fileInputRef} className="hidden" onChange={handleImageUpload} />
 
              {showHrMenu && (
                <>
@@ -1112,6 +1133,23 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
         .ProseMirror .selectedCell:after { z-index: 2; position: absolute; content: ""; left: 0; right: 0; top: 0; bottom: 0; background: rgba(16, 185, 129, 0.15); pointer-events: none; }
         .ProseMirror .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: -2px; width: 4px; background-color: ${theme === 'light' ? '#0ea5e9' : '#00a8e1'}; pointer-events: none; }
         
+        /* BLINDAGEM DE IMAGENS E MATEMÁTICA (ANTI-QUEBRA DE TELA) */
+        .ProseMirror img {
+          max-width: 100%;
+          height: auto;
+          border-radius: 8px;
+          margin: 1rem auto;
+          display: block;
+          border: 1px solid var(--color-borda);
+          box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .math-display {
+          overflow-x: auto;
+          overflow-y: hidden;
+          padding-block: 0.5rem;
+          max-width: 100%;
+        }
+
         .react-flow__controls { box-shadow: 0 10px 30px rgba(0,0,0,0.1); border-radius: 8px; overflow: hidden; border: 1px solid ${theme === 'light' ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)'}; }
         .react-flow__controls-button { background-color: ${theme === 'light' ? '#ffffff' : '#19222c'} !important; border-bottom: 1px solid ${theme === 'light' ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)'} !important; fill: ${theme === 'light' ? '#52525b' : '#8197a4'} !important; transition: all 0.2s ease; }
         .react-flow__controls-button:hover { background-color: ${theme === 'light' ? '#f4f4f5' : 'rgba(255,255,255,0.1)'} !important; fill: ${theme === 'light' ? '#0ea5e9' : '#ffffff'} !important; }

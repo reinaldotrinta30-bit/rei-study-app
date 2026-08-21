@@ -11,7 +11,9 @@ import 'reactflow/dist/style.css';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
-import { 
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+import {
   ArrowLeft, ChevronLeft, ChevronRight, Inbox, Edit2, 
   Highlighter, Palette, Loader2, Hand, MousePointer2, 
   ZoomIn, ZoomOut, Maximize, BookOpen, Plus, Minus, GitCommit, Lock, Unlock, LayoutTemplate, Focus, AlertCircle, X, Bookmark, BookmarkPlus, FolderOpen, CheckCircle2
@@ -806,6 +808,23 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
         .ProseMirror hr.border-dashed { border-top-style: dashed !important; }
         .ProseMirror hr.border-solid { border-top-style: solid !important; }
         
+        /* BLINDAGEM DE IMAGENS E MATEMÁTICA (ANTI-QUEBRA DE TELA) */
+        .ProseMirror img {
+          max-width: 100%;
+          height: auto;
+          border-radius: 8px;
+          margin: 1rem auto;
+          display: block;
+          border: 1px solid var(--color-borda);
+          box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .math-display {
+          overflow-x: auto;
+          overflow-y: hidden;
+          padding-block: 0.5rem;
+          max-width: 100%;
+        }
+
         .react-flow__controls { box-shadow: 0 10px 30px rgba(0,0,0,0.1); border-radius: 8px; overflow: hidden; border: 1px solid ${theme === 'light' ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)'}; }
         .react-flow__controls-button { background-color: ${theme === 'light' ? '#ffffff' : '#19222c'} !important; border-bottom: 1px solid ${theme === 'light' ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)'} !important; fill: ${theme === 'light' ? '#52525b' : '#8197a4'} !important; transition: all 0.2s ease; }
         .react-flow__controls-button:hover { background-color: ${theme === 'light' ? '#f4f4f5' : 'rgba(255,255,255,0.1)'} !important; fill: ${theme === 'light' ? '#10b981' : '#ffffff'} !important; }
@@ -1334,6 +1353,18 @@ export default function NotesViewer({ config, onExit, onEdit }: any) {
     async function fetchNotes() {
       setIsLoading(true);
       
+      const applyMarkdown = (text: string) => {
+        if (!text || typeof text !== 'string') return text;
+        let p = text;
+        p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
+           try { return `<div class="math-display">${katex.renderToString(formula, { displayMode: true, throwOnError: false })}</div>`; } catch (e) { return match; }
+        });
+        p = p.replace(/(?<!\$)\$([^$\n]+?)\$(?!\$)/g, (match, formula) => {
+           try { return katex.renderToString(formula, { displayMode: false, throwOnError: false }); } catch (e) { return match; }
+        });
+        return p;
+      };
+
       const parseContent = (c: any) => {
         if (!c) return null;
         let parsed = c;
@@ -1341,6 +1372,10 @@ export default function NotesViewer({ config, onExit, onEdit }: any) {
           if (typeof parsed === 'string') parsed = JSON.parse(parsed);
           if (typeof parsed === 'string') parsed = JSON.parse(parsed); // Proteção contra Double Stringify
         } catch(e) {}
+        
+        if (parsed && typeof parsed === 'object') {
+           if (parsed.rawText) parsed.rawText = applyMarkdown(parsed.rawText);
+        }
         return parsed;
       };
 
