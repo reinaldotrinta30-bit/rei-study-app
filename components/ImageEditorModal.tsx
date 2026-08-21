@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
-import Cropper from 'react-easy-crop';
-import { X, Check, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import ReactCrop, { Crop } from 'react-image-crop';
+import 'react-image-crop/dist/ReactCrop.css'; // O CSS vital para a caixa de seleção livre!
+import { X, Check, RotateCw } from 'lucide-react';
 import getCroppedImg from '../utils/cropImage';
 
 interface ImageEditorModalProps {
@@ -13,22 +14,37 @@ interface ImageEditorModalProps {
 }
 
 export default function ImageEditorModal({ imageUrl, theme = 'dark', onClose, onConfirm }: ImageEditorModalProps) {
-  const [crop, setCrop] = useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
+  // Inicia com uma seleção pegando 80% do centro da imagem
+  const [crop, setCrop] = useState<Crop>({ unit: '%', width: 80, height: 80, x: 10, y: 10 });
+  const [completedCrop, setCompletedCrop] = useState<any>(null);
   const [rotation, setRotation] = useState(0);
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
-
-  const onCropComplete = useCallback((croppedArea: any, croppedAreaPixels: any) => {
-    setCroppedAreaPixels(croppedAreaPixels);
-  }, []);
+  
+  const imgRef = useRef<HTMLImageElement>(null);
 
   const handleConfirm = async () => {
-    if (!croppedAreaPixels) return;
+    // Se o usuário não tiver selecionado nada, ou a imagem não tiver carregado, aborta.
+    if (!completedCrop || !completedCrop.width || !completedCrop.height || !imgRef.current) {
+      alert("Por favor, arraste as bordas para fazer uma seleção na imagem.");
+      return;
+    }
+    
     setIsProcessing(true);
     try {
-      // Chama o nosso motor matemático para processar o corte e comprimir em WebP
-      const croppedImageBase64 = await getCroppedImg(imageUrl, croppedAreaPixels, rotation);
+      const image = imgRef.current;
+      
+      // MÁGICA MATEMÁTICA: Converte o tamanho da tela para o tamanho real dos pixels da foto!
+      const scaleX = image.naturalWidth / image.width;
+      const scaleY = image.naturalHeight / image.height;
+
+      const pixelCrop = {
+        x: completedCrop.x * scaleX,
+        y: completedCrop.y * scaleY,
+        width: completedCrop.width * scaleX,
+        height: completedCrop.height * scaleY,
+      };
+
+      const croppedImageBase64 = await getCroppedImg(imageUrl, pixelCrop, rotation);
       onConfirm(croppedImageBase64);
     } catch (e) {
       console.error(e);
@@ -40,81 +56,75 @@ export default function ImageEditorModal({ imageUrl, theme = 'dark', onClose, on
 
   const isLight = theme === 'light';
 
+  // =========================================================================
+  // ESCUDO ANTI-VAZAMENTO DE EVENTOS (Impede o React Flow de se mexer!)
+  // =========================================================================
+  const stopPropagation = (e: React.UIEvent) => e.stopPropagation();
+
   return (
-    <div className="fixed inset-0 z-[999999] flex flex-col md:items-center md:justify-center bg-black/90 backdrop-blur-sm animate-in fade-in">
+    <div 
+      // As classes 'nodrag' e 'nowheel' avisam ao React Flow para ignorar esta div!
+      className="fixed inset-0 z-[999999] flex flex-col md:items-center md:justify-center bg-black/90 backdrop-blur-sm animate-in fade-in nodrag nowheel cursor-default"
+      onPointerDown={stopPropagation}
+      onPointerMove={stopPropagation}
+      onPointerUp={stopPropagation}
+      onWheel={stopPropagation}
+      onTouchStart={stopPropagation}
+      onTouchMove={stopPropagation}
+      onTouchEnd={stopPropagation}
+      onKeyDown={stopPropagation}
+      onKeyUp={stopPropagation}
+    >
       
       {/* Container Principal */}
-      <div className={`w-full h-full md:h-auto md:max-h-[90vh] md:max-w-3xl flex flex-col transition-colors shadow-2xl md:rounded-3xl border overflow-hidden ${isLight ? 'bg-white border-borda' : 'bg-[#19222c] border-white/10'}`}>
+      <div className={`w-full h-full md:h-auto md:max-h-[90vh] md:max-w-4xl flex flex-col transition-colors shadow-2xl md:rounded-3xl border overflow-hidden ${isLight ? 'bg-white border-borda' : 'bg-[#19222c] border-white/10'}`}>
         
         {/* Cabeçalho */}
         <div className={`p-4 border-b flex items-center justify-between shrink-0 ${isLight ? 'border-borda bg-fundo/50' : 'border-white/10 bg-[#0f171e]/50'}`}>
-          <h3 className={`font-black text-lg ${isLight ? 'text-texto' : 'text-white'}`}>Ajustar Imagem</h3>
+          <h3 className={`font-black text-lg ${isLight ? 'text-texto' : 'text-white'}`}>Recorte Livre de Imagem</h3>
           <button onClick={onClose} className={`p-2 rounded-full transition-colors ${isLight ? 'hover:bg-borda text-opaco' : 'hover:bg-white/10 text-white/50 hover:text-white'}`}>
             <X size={20} />
           </button>
         </div>
 
-        {/* Área de Corte (Cropper) */}
-        <div className="relative flex-1 min-h-[300px] w-full bg-black/50">
-          <Cropper
-            image={imageUrl}
+        {/* Área de Corte Livre (Cropper) */}
+        <div className="relative flex-1 min-h-[300px] w-full bg-black/50 flex items-center justify-center p-4 overflow-auto custom-scrollbar">
+          <ReactCrop
             crop={crop}
-            zoom={zoom}
-            rotation={rotation}
-            aspect={undefined} /* undefined = Corte Livre (qualquer proporção) */
-            onCropChange={setCrop}
-            onCropComplete={onCropComplete}
-            onZoomChange={setZoom}
-            onRotationChange={setRotation}
-            classes={{
-              containerClassName: 'absolute inset-0',
-              mediaClassName: 'object-contain'
-            }}
-          />
+            onChange={(c) => setCrop(c)}
+            onComplete={(c) => setCompletedCrop(c)}
+          >
+            <img
+              ref={imgRef}
+              src={imageUrl}
+              alt="Cortar imagem"
+              className="max-h-[60vh] md:max-h-[65vh] w-auto object-contain"
+              style={{ transform: `rotate(${rotation}deg)` }}
+            />
+          </ReactCrop>
         </div>
 
         {/* Controles (Rodapé) */}
-        <div className={`p-5 flex flex-col gap-5 shrink-0 ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
+        <div className={`p-5 flex flex-col md:flex-row items-center justify-between gap-4 shrink-0 ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
           
-          {/* Sliders de Zoom e Botão de Rotação */}
-          <div className="flex flex-col md:flex-row items-center gap-4">
-            
-            <div className={`flex items-center gap-3 flex-1 w-full px-4 py-3 rounded-xl border ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
-              <ZoomOut size={18} className={isLight ? 'text-opaco' : 'text-[#8197a4]'} />
-              <input
-                type="range"
-                value={zoom}
-                min={1}
-                max={3}
-                step={0.1}
-                aria-labelledby="Zoom"
-                onChange={(e) => setZoom(Number(e.target.value))}
-                className="w-full accent-sky-500"
-              />
-              <ZoomIn size={18} className={isLight ? 'text-opaco' : 'text-[#8197a4]'} />
-            </div>
-
-            <button 
-              onClick={() => setRotation(rotation + 90)} 
-              className={`flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold border transition-colors md:w-auto w-full shrink-0 ${isLight ? 'bg-fundo border-borda text-texto hover:bg-hover' : 'bg-[#0f171e] border-white/5 text-white hover:bg-white/10'}`}
-            >
-              <RotateCw size={18} /> <span className="md:hidden">Girar 90º</span>
-            </button>
-            
-          </div>
-
-          {/* Botões de Ação */}
-          <div className="flex gap-3 pt-2">
+          <button 
+            onClick={() => setRotation(rotation + 90)} 
+            className={`flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold border transition-colors w-full md:w-auto shrink-0 ${isLight ? 'bg-fundo border-borda text-texto hover:bg-hover' : 'bg-[#0f171e] border-white/5 text-white hover:bg-white/10'}`}
+          >
+            <RotateCw size={18} /> Girar 90º
+          </button>
+          
+          <div className="flex gap-3 w-full md:w-auto flex-1 md:flex-none">
             <button 
               onClick={onClose} 
-              className={`flex-1 py-3.5 rounded-xl font-bold transition-colors border ${isLight ? 'bg-white border-borda text-opaco hover:text-texto' : 'bg-transparent border-white/10 text-[#8197a4] hover:text-white'}`}
+              className={`flex-1 md:flex-none px-6 py-3.5 rounded-xl font-bold transition-colors border ${isLight ? 'bg-white border-borda text-opaco hover:text-texto' : 'bg-transparent border-white/10 text-[#8197a4] hover:text-white'}`}
             >
               Cancelar
             </button>
             <button 
               onClick={handleConfirm} 
               disabled={isProcessing}
-              className={`flex-1 py-3.5 rounded-xl font-black text-white flex items-center justify-center gap-2 transition-all shadow-md active:scale-95 disabled:opacity-50 ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}
+              className={`flex-1 md:flex-none px-8 py-3.5 rounded-xl font-black text-white flex items-center justify-center gap-2 transition-all shadow-md active:scale-95 disabled:opacity-50 ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}
             >
               {isProcessing ? 'Processando...' : <><Check size={18} /> Confirmar Corte</>}
             </button>

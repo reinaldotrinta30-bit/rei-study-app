@@ -11,16 +11,18 @@ import 'reactflow/dist/style.css';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
+import ImageEditorModal from './ImageEditorModal';
 import { 
   ArrowLeft, Save, Loader2, PlusSquare, Hand, MousePointer2, 
   Trash2, GitCommit, Plus, Minus, Circle, Square,
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, List, ListOrdered,
-  AlignLeft, AlignRight, Quote, Code, AlignCenter, AlignJustify, LayoutTemplate, ZoomIn, ZoomOut, Unlock, Lock, LockOpen, Check, ChevronDown, Maximize, Focus, Table as TableIcon, X, ImagePlus
+  AlignLeft, AlignRight, Quote, Code, AlignCenter, AlignJustify, LayoutTemplate, ZoomIn, ZoomOut, Unlock, Lock, LockOpen, Check, ChevronDown, Maximize, Focus, Table as TableIcon, X, ImagePlus, Minimize2, Maximize2, Edit2
 } from 'lucide-react'; 
 import OrientationLock from './OrientationLock';
 
 // TipTap Hooks
 import { useEditor, EditorContent } from '@tiptap/react'; 
+import { BubbleMenu } from '@tiptap/react/menus';
 import StarterKit from '@tiptap/starter-kit';
 import { Highlight } from '@tiptap/extension-highlight';
 import { TextStyle } from '@tiptap/extension-text-style';
@@ -47,6 +49,44 @@ const CustomHorizontalRule = HorizontalRule.extend({
         },
       },
     }
+  },
+});
+
+// Extensão avançada de Imagem para TipTap com suporte a Alinhamento e Redimensionamento
+const CustomImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      align: {
+        default: 'center',
+        parseHTML: element => element.getAttribute('data-align') || 'center',
+        renderHTML: attributes => ({ 'data-align': attributes.align }),
+      },
+      width: {
+        default: '100%',
+        parseHTML: element => element.getAttribute('data-width') || '100%',
+        renderHTML: attributes => ({ 'data-width': attributes.width }),
+      },
+    };
+  },
+  renderHTML({ HTMLAttributes }) {
+    let style = 'max-width: 100%; border-radius: 8px; transition: all 0.3s ease; ';
+    
+    if (HTMLAttributes['data-align'] === 'left') {
+      style += 'float: left; margin: 0 1rem 1rem 0; ';
+    } else if (HTMLAttributes['data-align'] === 'right') {
+      style += 'float: right; margin: 0 0 1rem 1rem; ';
+    } else {
+      style += 'display: block; margin: 1rem auto; ';
+    }
+
+    if (HTMLAttributes['data-width'] === '50%') {
+      style += 'width: 50%; ';
+    } else {
+      style += 'width: 100%; ';
+    }
+
+    return ['img', { ...HTMLAttributes, style, class: 'editor-image shadow-sm border border-borda cursor-pointer hover:ring-2 hover:ring-sky-500/50' }];
   },
 });
 
@@ -238,24 +278,27 @@ const RichTextNode = ({ id, data, selected }: any) => {
   const { setNodes, setEdges, getNodes, getEdges, fitView } = useReactFlow();
   const isLight = data.theme === 'light';
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [editingImage, setEditingImage] = useState<string | null>(null);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = reader.result as string;
-      editor?.chain().focus().setImage({ src: base64 }).run();
-    };
-    reader.readAsDataURL(file);
+    const imageUrl = URL.createObjectURL(file);
+    setEditingImage(imageUrl);
     e.target.value = '';
   };
 
+  const handleCropConfirm = (base64Webp: string) => {
+    editor?.chain().focus().setImage({ src: base64Webp }).run();
+    setEditingImage(null);
+  };
+
   const editor = useEditor({
+    immediatelyRender: false,
     extensions: [ 
       StarterKit.configure({ horizontalRule: false }), 
-      CustomHorizontalRule, 
-      Image.configure({ inline: true, HTMLAttributes: { class: 'editor-image rounded-lg shadow-sm border border-borda max-w-full h-auto my-2 block' } }),
+      CustomHorizontalRule,
+      CustomImage.configure({ inline: true }),
       Table.configure({ resizable: true }),
       TableRow,
       TableHeader,
@@ -367,6 +410,7 @@ const RichTextNode = ({ id, data, selected }: any) => {
       } as React.CSSProperties}
       className={`group relative w-full h-full min-w-[200px] min-h-[100px] flex flex-col pt-6 pb-2 px-2 backdrop-blur-md transition-all duration-300 ${bWidth} ${bStyle} ${borderColorClass} ${bgColorClass} ${shapeClass} ${glowClass}`}
     >
+      {editingImage && <ImageEditorModal imageUrl={editingImage} theme={data.theme} onClose={() => setEditingImage(null)} onConfirm={handleCropConfirm} />}
       <NodeResizer color={isLight ? '#0ea5e9' : '#8197a4'} isVisible={selected} minWidth={150} minHeight={80} handleStyle={{ width: 8, height: 8, borderRadius: 2 }} />
       
       <div className={`absolute top-0 left-0 right-0 h-6 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-grab rounded-t-3xl ${isLight ? 'bg-black/5' : 'bg-white/5'}`}>
@@ -389,6 +433,25 @@ const RichTextNode = ({ id, data, selected }: any) => {
       {data.emoji && <div className="absolute -top-5 -left-5 text-4xl z-10 drop-shadow-xl">{data.emoji}</div>}
 
       <div className={`w-full h-full nodrag nowheel flex-1 relative z-0 hide-scrollbar overflow-y-auto ${isLight ? 'text-texto' : 'text-white'}`}>
+         {editor && (
+           <BubbleMenu editor={editor} shouldShow={({ editor }) => editor.isActive('image')}>
+             <div className={`flex shrink-0 items-center gap-0.5 rounded-xl p-1.5 border shadow-2xl transition-colors ${isLight ? 'bg-white border-sky-200' : 'bg-[#19222c] border-[#00a8e1]/30'}`}>
+               <button onClick={() => editor.chain().focus().updateAttributes('image', { align: 'left' }).run()} className={`p-1.5 rounded-md transition-colors ${isLight ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Alinhar à Esquerda"><AlignLeft size={16}/></button>
+               <button onClick={() => editor.chain().focus().updateAttributes('image', { align: 'center' }).run()} className={`p-1.5 rounded-md transition-colors ${isLight ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Centralizar"><AlignCenter size={16}/></button>
+               <button onClick={() => editor.chain().focus().updateAttributes('image', { align: 'right' }).run()} className={`p-1.5 rounded-md transition-colors ${isLight ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Alinhar à Direita"><AlignRight size={16}/></button>
+               
+               <div className={`w-px h-4 mx-1 ${isLight ? 'bg-sky-200' : 'bg-[#00a8e1]/30'}`}></div>
+               
+               <button onClick={() => editor.chain().focus().updateAttributes('image', { width: '50%' }).run()} className={`p-1.5 rounded-md transition-colors ${isLight ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Reduzir Tamanho (50%)"><Minimize2 size={16}/></button>
+               <button onClick={() => editor.chain().focus().updateAttributes('image', { width: '100%' }).run()} className={`p-1.5 rounded-md transition-colors ${isLight ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Tamanho Real (100%)"><Maximize2 size={16}/></button>
+               
+               <div className={`w-px h-4 mx-1 ${isLight ? 'bg-sky-200' : 'bg-[#00a8e1]/30'}`}></div>
+               
+               <button onClick={() => { setEditingImage(editor.getAttributes('image').src); }} className={`p-1.5 transition-colors rounded-md ${isLight ? 'text-sky-600 hover:bg-sky-50 shadow-sm' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Re-cortar / Editar Imagem"><Edit2 size={16}/></button>
+               <button onClick={() => editor.commands.deleteSelection()} className={`p-1.5 transition-colors rounded-md text-red-500 hover:bg-red-50 hover:text-red-600`} title="Apagar Imagem"><Trash2 size={16}/></button>
+             </div>
+           </BubbleMenu>
+         )}
          <EditorContent editor={editor} className="w-full h-full" />
       </div>
 
@@ -492,6 +555,9 @@ const RichTextNode = ({ id, data, selected }: any) => {
                <button onClick={() => editor.chain().focus().unsetHighlight().run()} className={`w-4 h-4 md:w-3.5 md:h-3.5 rounded-sm border flex items-center justify-center text-[7px] shrink-0 ${isLight ? 'border-borda-forte bg-hover text-texto' : 'border-white/20 bg-white/10'}`}>X</button>
              </div>
            </div>
+
+           
+
         </div>
       )}
     </div>
@@ -1235,8 +1301,11 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
                 </div>
               </div>
 
-              {/* 5. Lixeira */}
-              <button onClick={() => { saveHistory(); setNodes(nds => nds.filter(n => !n.selected)); }} className={`p-1.5 lg:p-2 ml-1 lg:ml-2 rounded-lg transition-colors shadow-sm shrink-0 ${theme === 'light' ? 'bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700' : 'text-red-400 hover:text-white hover:bg-red-500 bg-red-500/10'}`}>
+
+              <div className={`w-[1px] h-6 mx-1 shrink-0 transition-colors ${theme === 'light' ? 'bg-borda' : 'bg-white/5'}`}></div>
+
+              {/* 5. Lixeira (Apagar Nó Inteiro) */}
+              <button onClick={() => { saveHistory(); setNodes(nds => nds.filter(n => !n.selected)); }} className={`p-1.5 lg:p-2 rounded-lg transition-colors shadow-sm shrink-0 ${theme === 'light' ? 'bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700' : 'text-red-400 hover:text-white hover:bg-red-500 bg-red-500/10'}`} title="Excluir Bloco de Nota">
                 <Trash2 size={16} className="w-4 h-4 lg:w-4 lg:h-4"/>
               </button>
               

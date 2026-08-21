@@ -3,11 +3,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   ArrowLeft, Save, Loader2, CheckCircle2, Target, Zap, Network, FolderPlus, RotateCcw,
-  Bold, Italic, Strikethrough, Underline, Palette, Highlighter, List, ListOrdered, Eraser, FileText, MousePointer2, BookOpen, ImagePlus
+  Bold, Italic, Strikethrough, Underline, Palette, Highlighter, List, ListOrdered, Eraser, FileText, MousePointer2, BookOpen, ImagePlus, AlignLeft, AlignCenter, AlignRight, Edit2, Trash2, Minimize2, Maximize2
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
+import ImageEditorModal from './ImageEditorModal';
 
 interface StudioCreatorProps {
   initialContext?: any;
@@ -35,22 +36,44 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showColor, setShowColor] = useState(false);
   const [showHighlight, setShowHighlight] = useState(false);
+  const [editingImage, setEditingImage] = useState<string | null>(null);
+  
+  // NOVOS ESTADOS PARA SELEÇÃO E EDIÇÃO DE IMAGEM INLINE
+  const [selectedImg, setSelectedImg] = useState<HTMLImageElement | null>(null);
+  const [targetImgToUpdate, setTargetImgToUpdate] = useState<HTMLImageElement | null>(null);
 
-  // MÁGICA: Conversor Instantâneo de Imagens para Base64
+  // MÁGICA: Escuta os cliques dentro do editor de texto
+  const handleEditorClick = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.tagName === 'IMG') {
+      setSelectedImg(target as HTMLImageElement);
+    } else {
+      setSelectedImg(null);
+    }
+  };
+
+  // MÁGICA: Prepara a imagem e abre o Modal de Corte
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    
+    // Cria uma URL local apenas para o cropper ler a imagem temporariamente
+    const imageUrl = URL.createObjectURL(file);
+    setEditingImage(imageUrl);
+    e.target.value = ''; 
+  };
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = reader.result as string;
-      editorRef.current?.focus();
-      // Insere a imagem estruturada com uma classe amigável para podermos blindá-la no CSS
-      document.execCommand('insertHTML', false, `<br><img src="${base64}" alt="Imagem anexada" class="editor-image" /><br>`);
-      handleInput();
-    };
-    reader.readAsDataURL(file);
-    e.target.value = ''; // Limpa o input para poder adicionar a mesma imagem de novo se quiser
+  // Recebe a imagem processada, cortada, comprimida em WebP e injeta no texto ou substitui a existente
+  const handleCropConfirm = (base64Webp: string) => {
+    if (targetImgToUpdate) {
+       targetImgToUpdate.src = base64Webp;
+       setTargetImgToUpdate(null);
+    } else {
+       editorRef.current?.focus();
+       document.execCommand('insertHTML', false, `<br><img src="${base64Webp}" alt="Imagem anexada" style="max-width: 100%; border-radius: 8px; margin: 1rem auto; display: block;" /><br>`);
+    }
+    handleInput();
+    setEditingImage(null);
   };
 
   useEffect(() => {
@@ -145,16 +168,37 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
     </div>
   );
 
-  const baseClasses = `rich-editor w-full bg-transparent border-none focus:outline-none hide-scrollbar text-left transition-colors ${theme === 'light' ? 'text-texto' : 'text-texto'} ${className}`;
+  const baseClasses = `rich-editor w-full bg-transparent border-none focus:outline-none hide-scrollbar text-left transition-colors ${theme === 'light' ? 'text-texto' : 'text-texto'}${className}`;
+
+  const modalUI = editingImage ? (
+    <ImageEditorModal imageUrl={editingImage} theme={theme} onClose={() => setEditingImage(null)} onConfirm={handleCropConfirm} />
+  ) : null;
 
   if (variant === 'standard') {
     return (
       <div className={`group relative border rounded-xl transition-all flex flex-col shadow-sm ${theme === 'light' ? 'bg-white border-borda' : 'bg-fundo border-borda'} ${focusColorClass}`}>
+        {modalUI}
+        
+        {/* MENU MÁGICO DE IMAGEM (Aparece ao clicar numa imagem) */}
+        {selectedImg && (
+          <div className={`absolute z-50 top-12 left-1/2 -translate-x-1/2 flex items-center gap-1.5 p-1.5 rounded-xl shadow-2xl border transition-colors ${theme === 'light' ? 'bg-white border-sky-200' : 'bg-[#19222c] border-[#00a8e1]/30'}`}>
+             <button type="button" onClick={() => { selectedImg.style.float = 'left'; selectedImg.style.margin = '0 1rem 1rem 0'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Esquerda"><AlignLeft size={16}/></button>
+             <button type="button" onClick={() => { selectedImg.style.float = 'none'; selectedImg.style.display = 'block'; selectedImg.style.margin = '1rem auto'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Centralizar"><AlignCenter size={16}/></button>
+             <button type="button" onClick={() => { selectedImg.style.float = 'right'; selectedImg.style.margin = '0 0 1rem 1rem'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Direita"><AlignRight size={16}/></button>
+             <div className="w-px h-4 mx-1 bg-borda"></div>
+             <button type="button" onClick={() => { selectedImg.style.width = '50%'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Reduzir Tamanho (50%)"><Minimize2 size={16}/></button>
+             <button type="button" onClick={() => { selectedImg.style.width = '100%'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Tamanho Real (100%)"><Maximize2 size={16}/></button>
+             <div className="w-px h-4 mx-1 bg-borda"></div>
+             <button type="button" onClick={() => { setTargetImgToUpdate(selectedImg); setEditingImage(selectedImg.src); }} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-[#00a8e1]/10'}`} title="Re-cortar / Editar Imagem"><Edit2 size={16}/></button>
+             <button type="button" onClick={() => { selectedImg.remove(); setSelectedImg(null); handleInput(); }} className="p-1.5 rounded text-red-500 hover:bg-red-500/10" title="Apagar"><Trash2 size={16}/></button>
+          </div>
+        )}
+
         <div className={`flex items-center overflow-x-auto hide-scrollbar rounded-t-xl px-2 py-1.5 border-b opacity-50 group-focus-within:opacity-100 transition-opacity ${theme === 'light' ? 'bg-fundo border-borda' : 'bg-hover border-borda'}`}>
           <ToolbarButtons />
         </div>
         <div
-          ref={editorRef} onInput={handleInput} onBlur={handleInput}
+          ref={editorRef} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
           contentEditable suppressContentEditableWarning
           data-placeholder={placeholder}
           className={`${baseClasses} p-4`}
@@ -164,9 +208,26 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
     );
   }
 
+  // Interface do Menu Mágico Isolada para Reutilização
+  const imageMenuUI = selectedImg ? (
+    <div className={`absolute z-50 top-2 left-1/2 -translate-x-1/2 flex items-center gap-1.5 p-1.5 rounded-xl shadow-2xl border transition-colors ${theme === 'light' ? 'bg-white border-sky-200' : 'bg-[#19222c] border-[#00a8e1]/30'}`}>
+       <button type="button" onClick={() => { selectedImg.style.float = 'left'; selectedImg.style.margin = '0 1rem 1rem 0'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Esquerda"><AlignLeft size={16}/></button>
+       <button type="button" onClick={() => { selectedImg.style.float = 'none'; selectedImg.style.display = 'block'; selectedImg.style.margin = '1rem auto'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Centralizar"><AlignCenter size={16}/></button>
+       <button type="button" onClick={() => { selectedImg.style.float = 'right'; selectedImg.style.margin = '0 0 1rem 1rem'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Direita"><AlignRight size={16}/></button>
+       <div className="w-px h-4 mx-1 bg-borda"></div>
+       <button type="button" onClick={() => { selectedImg.style.width = '50%'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Reduzir Tamanho (50%)"><Minimize2 size={16}/></button>
+       <button type="button" onClick={() => { selectedImg.style.width = '100%'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Tamanho Real (100%)"><Maximize2 size={16}/></button>
+       <div className="w-px h-4 mx-1 bg-borda"></div>
+       <button type="button" onClick={() => { setTargetImgToUpdate(selectedImg); setEditingImage(selectedImg.src); }} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-[#00a8e1]/10'}`} title="Re-cortar / Editar Imagem"><Edit2 size={16}/></button>
+       <button type="button" onClick={() => { selectedImg.remove(); setSelectedImg(null); handleInput(); }} className="p-1.5 rounded text-red-500 hover:bg-red-500/10" title="Apagar"><Trash2 size={16}/></button>
+    </div>
+  ) : null;
+
   if (variant === 'flashcard') {
     return (
       <div className="group relative flex flex-col w-full h-full pointer-events-auto">
+        {modalUI}
+        {imageMenuUI}
         <div className={`absolute -top-[48px] left-1/2 -translate-x-1/2 backdrop-blur-md border rounded-xl shadow-lg px-2 py-1 z-[100] opacity-0 group-focus-within:opacity-100 transition-all duration-300 pointer-events-none group-focus-within:pointer-events-auto w-max ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/90 border-borda'}`}>
           <ToolbarButtons />
         </div>
@@ -174,7 +235,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
         <div className="flex-1 overflow-y-auto hide-scrollbar flex flex-col w-full">
           <div className="flex-1 min-h-0 pointer-events-none"></div>
           <div
-            ref={editorRef} onInput={handleInput} onBlur={handleInput}
+            ref={editorRef} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
             contentEditable suppressContentEditableWarning
             data-placeholder={placeholder}
             className={`${baseClasses} shrink-0 relative z-10`}
@@ -189,11 +250,13 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
   if (variant === 'inline') {
     return (
       <div className="group relative flex-1 flex flex-col justify-center min-w-0">
+        {modalUI}
+        {imageMenuUI}
         <div className={`absolute -top-12 right-0 md:left-1/2 md:-translate-x-1/2 backdrop-blur-md border rounded-xl shadow-xl px-2 py-1 z-[100] opacity-0 group-focus-within:opacity-100 transition-all duration-300 pointer-events-none group-focus-within:pointer-events-auto w-max ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/90 border-borda'}`}>
           <ToolbarButtons />
         </div>
         <div
-          ref={editorRef} onInput={handleInput} onBlur={handleInput}
+          ref={editorRef} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
           contentEditable suppressContentEditableWarning
           data-placeholder={placeholder}
           className={`${baseClasses} py-2 text-sm overflow-hidden break-words`}
@@ -490,36 +553,44 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
     }
 }
 
+    // Nova função inteligente para verificar se há conteúdo (Texto OU Imagem)
+    const hasContent = (html: string) => {
+      if (!html) return false;
+      if (html.includes('<img')) return true; // Considera válido imediatamente se tiver uma imagem
+      return html.replace(/<[^>]*>?/gm, '').replace(/&nbsp;/g, '').trim().length > 0;
+    };
+    
+    // Mantém o stripHTML para gerar o itemName (título limpo) na base de dados
     const stripHTML = (html: string) => html ? html.replace(/<[^>]*>?/gm, '').trim() : '';
     let itemName = ''; 
 
     if (type === 'multiple_choice') {
-      const validOptions = options.map((opt, i) => ({ id: String.fromCharCode(65 + i), text: opt })).filter(o => stripHTML(o.text) !== '');
-      if (!stripHTML(prompt) || validOptions.length < 2) {
-        alert("Preencha o enunciado e pelo menos 2 alternativas.");
+      const validOptions = options.map((opt, i) => ({ id: String.fromCharCode(65 + i), text: opt })).filter(o => hasContent(o.text));
+      if (!hasContent(prompt) || validOptions.length < 2) {
+        alert("Preencha o enunciado (texto ou imagem) e pelo menos 2 alternativas válidas.");
         setIsLoading(false); return;
       }
       payloadContent = { type: 'multiple_choice', prompt, options: validOptions, correct_answer: [String.fromCharCode(65 + correctOption)], explanation };
     } else if (type === 'true_false') {
-      if (!stripHTML(prompt)) { alert("Preencha o enunciado."); setIsLoading(false); return; }
+      if (!hasContent(prompt)) { alert("Preencha o enunciado com texto ou imagem."); setIsLoading(false); return; }
       payloadContent = { type: 'true_false', prompt, options: [{ id: 'C', text: 'Certo' }, { id: 'E', text: 'Errado' }], correct_answer: [correctOption === 0 ? 'C' : 'E'], explanation };
     } else if (type === 'flashcard') {
-      if (!stripHTML(front) || !stripHTML(back)) { alert("Preencha a frente e o verso."); setIsLoading(false); return; }
+      if (!hasContent(front) || !hasContent(back)) { alert("Preencha a frente e o verso (texto ou imagem)."); setIsLoading(false); return; }
       payloadContent = { type: 'flashcard', front, back };
     } else if (type === 'mindmap') {
-      if (!stripHTML(prompt) || !stripHTML(explanation)) { 
+      if (!hasContent(prompt) || !hasContent(explanation)) { 
         alert("Preencha o Título do mapa e a Estrutura de Tópicos."); 
         setIsLoading(false); return; 
       }
       payloadContent = { type: 'mindmap', prompt: prompt, rawText: explanation };
-      itemName = stripHTML(prompt); 
+      itemName = stripHTML(prompt) || 'Mapa Mental sem título'; // Fallback se for só imagem
     } else if (type === 'note') {
-      if (!stripHTML(prompt)) { 
+      if (!hasContent(prompt)) { 
         alert("Sua Nota precisa de um título."); 
         setIsLoading(false); return; 
       }
       payloadContent = { type: 'note', title: prompt, rawText: '' };
-      itemName = stripHTML(prompt); 
+      itemName = stripHTML(prompt) || 'Nota de Estudo'; // Fallback
     }
 
     try {
