@@ -60,15 +60,18 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   // MÁGICA: Escuta de Navegação Externa (Ex: Clicks no Bottom Menu da Agenda)
   useEffect(() => {
     const processNavigation = (dest: string) => {
+      // MÁGICA: Limpeza rigorosa do Módulo de Itens (selectedCategory)
+      const resetCategory = () => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); };
+
       if (dest === 'home') {
         onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false);
-        sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath');
+        sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); resetCategory();
       } else if (dest === 'notebooks') {
         onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(true);
-        sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath');
+        sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); resetCategory();
       } else if (dest === 'attention') {
         onSelectTrack(null); setFolderPath([]); setIsNotebookMode(false); setIsAttentionMode(true);
-        sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath');
+        sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); resetCategory();
       } else if (dest === 'create') {
         setIsAddMenuOpen(true);
       } else if (dest === 'import') {
@@ -1140,11 +1143,6 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
 
     const isCrossEnvironment = (isNotebookMode && destMode === 'tracks') || (!isNotebookMode && destMode === 'notebooks');
 
-    // === TRAVA DE SEGURANÇA GLOBAL ===
-    if (moveCopyModal.action === 'move' && isCrossEnvironment) {
-       return alert("Restrição de Integridade: Não é permitido MOVER itens (pastas ou arquivos soltos) entre Trilhas e Cadernos para não quebrar a estrutura original do sistema. Por favor, use a opção de COPIAR.");
-    }
-
     setIsProcessingAction(true);
     
     try {
@@ -1154,7 +1152,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
          // =================================================================
          // 🚀 SUPER MOTOR IN-MEMORY PRO (VELOCIDADE ABSOLUTA & ANTI-CONFLITO)
          // =================================================================
-         const executarCopiaEmLote = async (rootId: string, rootType: 'discipline' | 'topic' | 'notebook', rootName: string) => {
+         const executarCopiaEmLote = async (rootId: string, rootType: 'discipline' | 'topic' | 'notebook', rootName: string, isMoveAction: boolean = false) => {
             // 1. LEITURA EM MASSA (Traz a árvore inteira para a RAM de uma só vez)
             let allSourceFolders: any[] = [];
             let allSourceFiles: any[] = [];
@@ -1231,24 +1229,42 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   folderFiles = allSourceFiles.filter(f => (f.topicId === sourceId || f._raw?.topic_id === sourceId));
                }
 
-               // Clonagem ou vínculo dos arquivos filhos
+               // Clonagem, Vínculo ou Transmutação dos arquivos filhos
                for (const f of folderFiles) {
                   if (targetEnv === 'notebooks') {
+                     if (isMoveAction && !isNotebookMode) {
+                        const qUpdate = f.prepareUpdate((q: any) => {
+                           q.disciplineId = null; (q as any)._raw.discipline_id = null;
+                           q.topicId = null; (q as any)._raw.topic_id = null;
+                        });
+                        batchPrepared.push(qUpdate);
+                     }
                      const link = database.get('notebook_items').prepareCreate((ni: any) => {
                         ni.notebookId = currentFolderId;
                         ni.itemId = f.id;
                      });
                      batchPrepared.push(link);
                   } else {
-                     const q = database.get('questions').prepareCreate((q: any) => {
-                        q.type = f.type || f._raw?.type;
-                        q.content = f._raw?.content || (typeof f.content === 'object' ? JSON.stringify(f.content) : f.content);
-                        q.name = f.name || f._raw?.name;
-                        q.metadata = f._raw?.metadata || (typeof f.metadata === 'object' ? JSON.stringify(f.metadata) : f.metadata);
-                        q.disciplineId = currentTrackDiscId || ''; // Blindagem contra null
-                        q.topicId = (targetParentId === null && !targetDisciplineId) ? null : currentFolderId;
-                     });
-                     batchPrepared.push(q);
+                     if (isMoveAction && isNotebookMode) {
+                        const qUpdate = f.prepareUpdate((q: any) => {
+                           q.disciplineId = currentTrackDiscId || ''; (q as any)._raw.discipline_id = currentTrackDiscId || '';
+                           q.topicId = (targetParentId === null && !targetDisciplineId) ? null : currentFolderId;
+                           (q as any)._raw.topic_id = (targetParentId === null && !targetDisciplineId) ? null : currentFolderId;
+                        });
+                        batchPrepared.push(qUpdate);
+                        const oldLinks = allSourceLinks.filter(l => l.itemId === f.id || l._raw?.item_id === f.id);
+                        for (const ol of oldLinks) batchPrepared.push(ol.prepareMarkAsDeleted());
+                     } else {
+                        const q = database.get('questions').prepareCreate((q: any) => {
+                           q.type = f.type || f._raw?.type;
+                           q.content = f._raw?.content || (typeof f.content === 'object' ? JSON.stringify(f.content) : f.content);
+                           q.name = f.name || f._raw?.name;
+                           q.metadata = f._raw?.metadata || (typeof f.metadata === 'object' ? JSON.stringify(f.metadata) : f.metadata);
+                           q.disciplineId = currentTrackDiscId || ''; 
+                           q.topicId = (targetParentId === null && !targetDisciplineId) ? null : currentFolderId;
+                        });
+                        batchPrepared.push(q);
+                     }
                   }
                }
 
@@ -1263,11 +1279,19 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                }
 
                for (const sf of subFolders) {
-                  // MÁGICA DE INTEGRIDADE: Se a pasta atual gerou uma Disciplina nova no passo A,
-                  // o primeiro nível de subpastas dela entra na tabela 'topics' com parent_id = null.
-                  const isMotherDisc = (targetParentId === null && !targetDisciplineId);
-                  const nextParentId = isMotherDisc ? null : currentFolderId;
-                  const nextDiscId = isMotherDisc ? currentFolderId : currentTrackDiscId;
+                  // MÁGICA DE INTEGRIDADE HIERÁRQUICA: Define quem será o pai da próxima subpasta!
+                  let nextParentId = null;
+                  let nextDiscId = null;
+
+                  if (targetEnv === 'notebooks') {
+                     // Nos cadernos, a hierarquia é infinita e direta: o pai é sempre a pasta que acabou de ser criada
+                     nextParentId = currentFolderId;
+                  } else {
+                     // Nas trilhas, precisamos respeitar a regra: Disciplina -> Tópico -> Subtópico
+                     const justCreatedDiscipline = (targetParentId === null && !targetDisciplineId);
+                     nextParentId = justCreatedDiscipline ? null : currentFolderId;
+                     nextDiscId = justCreatedDiscipline ? currentFolderId : currentTrackDiscId;
+                  }
 
                   mapearEmMemoria(
                      sf.id, 
@@ -1275,7 +1299,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                      sf.name || sf._raw?.name || '', 
                      targetEnv, 
                      nextParentId, 
-                     nextDiscId // Repassa o ID correto da disciplina mãe sem perigo de ser null
+                     nextDiscId
                   );
                }
             };
@@ -1295,6 +1319,31 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
             }
             
             mapearEmMemoria(rootId, rootType, rootName, destMode, targetParentId, targetDiscId);
+
+            // MÁGICA 3: O Toque Final (Destrói a árvore de pastas original apenas no MOVE)
+            if (isMoveAction) {
+                const getAllDescendants = (id: string, type: string): any[] => {
+                    let res: any[] = [];
+                    const children = allSourceFolders.filter(sf => {
+                        if (type === 'notebook') return sf.parentId === id || sf._raw?.parent_id === id;
+                        if (type === 'discipline') return (sf.disciplineId === id || sf._raw?.discipline_id === id) && !(sf.parentId || sf._raw?.parent_id);
+                        return sf.parentId === id || sf._raw?.parent_id === id;
+                    });
+                    for (const child of children) {
+                        res.push(child);
+                        res = res.concat(getAllDescendants(child.id, type === 'notebook' ? 'notebook' : 'topic'));
+                    }
+                    return res;
+                };
+                
+                const tableStr = rootType === 'discipline' ? 'disciplines' : rootType === 'topic' ? 'topics' : 'notebooks';
+                const originalRoot = await database.get(tableStr).find(rootId);
+                const foldersToDestroy = [originalRoot, ...getAllDescendants(rootId, rootType)];
+                
+                for (const fToDel of foldersToDestroy) {
+                    batchPrepared.push(fToDel.prepareMarkAsDeleted());
+                }
+            }
 
             // 4. GRAVAÇÃO EM LOTE RESTRITA (Evita estouro de pilha)
             if (batchPrepared.length > 0) {
@@ -1378,25 +1427,30 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                }
              } else {
                // MOVER PASTA INTEIRA
-               if (destMode === 'notebooks' && isNotebookMode) {
-                  const nb = await database.get('notebooks').find(item.id);
-                  await nb.update((r: any) => { r.parentId = targetFolder ? targetFolder.id : null; (r as any)._raw.parent_id = targetFolder ? targetFolder.id : null; });
-               } else if (destMode === 'tracks' && !isNotebookMode) {
-                  if (item.type === 'topic') {
-                     if (targetFolder?.type === 'track') throw new Error("Um Assunto não pode ser solto na raiz da Trilha. Selecione uma Disciplina.");
-                     const topic = await database.get('topics').find(item.id);
-                     await topic.update((r: any) => { 
-                         r.disciplineId = targetDiscId; (r as any)._raw.discipline_id = targetDiscId;
-                         r.parentId = targetTopId; (r as any)._raw.parent_id = targetTopId;
-                     });
-                     
-                     // === A MÁGICA DO DEEP MOVE ===
-                     // Se você moveu a pasta para outra Disciplina, atualizamos a disciplina de TODOS os arquivos e subpastas internos!
-                     await deepMoveTopic(item.id, targetDiscId);
-                     
-                  } else if (item.type === 'discipline') {
-                     throw new Error("Não é possível mover uma Disciplina inteira, apenas copiá-la.");
-                  }
+               if (isCrossEnvironment) {
+                   // A Metamorfose acontece aqui! (passando "true" para isMoveAction)
+                   await executarCopiaEmLote(item.id, item.type, item.name, true);
+               } else {
+                   if (destMode === 'notebooks' && isNotebookMode) {
+                      const nb = await database.get('notebooks').find(item.id);
+                      await nb.update((r: any) => { r.parentId = targetFolder ? targetFolder.id : null; (r as any)._raw.parent_id = targetFolder ? targetFolder.id : null; });
+                   } else if (destMode === 'tracks' && !isNotebookMode) {
+                      if (item.type === 'topic') {
+                         if (targetFolder?.type === 'track') throw new Error("Um Assunto não pode ser solto na raiz da Trilha. Selecione uma Disciplina.");
+                         const topic = await database.get('topics').find(item.id);
+                         await topic.update((r: any) => { 
+                             r.disciplineId = targetDiscId; (r as any)._raw.discipline_id = targetDiscId;
+                             r.parentId = targetTopId; (r as any)._raw.parent_id = targetTopId;
+                         });
+                         
+                         // === A MÁGICA DO DEEP MOVE ===
+                         // Se você moveu a pasta para outra Disciplina, atualizamos a disciplina de TODOS os arquivos e subpastas internos!
+                         await deepMoveTopic(item.id, targetDiscId);
+                         
+                      } else if (item.type === 'discipline') {
+                         throw new Error("Não é possível mover uma Disciplina inteira, apenas copiá-la.");
+                      }
+                   }
                }
              }
            }
@@ -1751,7 +1805,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
 
         <nav className="flex flex-col flex-1 overflow-y-auto pb-5 custom-scrollbar">
           
-          <button onClick={() => { onSelectTrack(null); setFolderPath([]); sessionStorage.removeItem('reino_activeTrack'); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
+          <button onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(null); setFolderPath([]); sessionStorage.removeItem('reino_activeTrack'); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
              <LayoutGrid size={18} /> Visão Geral
           </button>
 
@@ -1762,7 +1816,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
           
           {tracks.map(track => (
             <div key={track.id} className="relative group">
-              <button onClick={() => { onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 pr-20 flex items-center text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
+              <button onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 pr-20 flex items-center text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
                 <span className="truncate">{track.name}</span>
               </button>
               <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -1777,7 +1831,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
             <span className="text-[11px] uppercase text-opaco font-bold tracking-widest transition-colors">Sua Biblioteca</span>
           </div>
           <button 
-            onClick={() => { setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); }} 
+            onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); }} 
             className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors w-full text-left cursor-pointer border-l-4 ${isNotebookMode ? (theme === 'light' ? 'border-purple-600 bg-purple-50 text-purple-700' : 'border-purple-500 bg-purple-500/10 text-purple-400') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}
           >
             <FolderOpen size={18} className={isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-400') : 'text-opaco'} /> Meus Cadernos
@@ -1798,7 +1852,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
           </button>
           
           <button 
-            onClick={() => { setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); }} 
+            onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); }} 
             className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors w-full text-left cursor-pointer border-l-4 ${isAttentionMode ? (theme === 'light' ? 'border-red-600 bg-red-50 text-red-700' : 'border-red-500 bg-red-500/10 text-red-500') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}
           >
             <AlertCircle size={18} className={isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco'} /> Central de Atenção
@@ -1826,7 +1880,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
          {/* CARROSSEL INTELIGENTE (Contínuo com lacunas fantasma alinhadas ao centro) */}
          <div className="flex w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory relative z-10 pointer-events-auto">
            
-           <button onClick={() => startTransition(() => { onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : 'text-opaco hover:text-texto'}`}>
               <LayoutGrid size={20} />
               <span className="text-[9px] font-bold">Início</span>
            </button>
@@ -1839,12 +1893,12 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
            {/* ESPAÇADOR FANTASMA 1 (Centro da View 1) */}
            <div className="w-[20%] shrink-0 snap-center pointer-events-none opacity-0"></div>
            
-           <button onClick={() => startTransition(() => { setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-500') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-500') : 'text-opaco hover:text-texto'}`}>
               <FolderOpen size={20} />
               <span className="text-[9px] font-bold">Cadernos</span>
            </button>
 
-           <button onClick={() => startTransition(() => { setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco hover:text-texto'}`}>
               <AlertCircle size={20} />
               <span className="text-[9px] font-bold">Atenção</span>
            </button>
@@ -2051,7 +2105,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                 {tracks.map(track => (
                   <div 
                     key={track.id}
-                    onClick={() => { onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }}
+                    onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }}
                     className={`shrink-0 snap-center w-full p-3 rounded-2xl border transition-all cursor-pointer flex flex-row items-center justify-between shadow-sm relative group ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'bg-sky-50 border-sky-500 text-sky-700' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-texto') : (theme === 'light' ? 'bg-white border-borda text-opaco hover:border-sky-300' : 'bg-superficie border-borda text-white hover:border-[#00a8e1]/50')}`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
