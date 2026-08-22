@@ -613,18 +613,19 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
         /* BLINDAGEM DE IMAGENS E MATEMÁTICA (ANTI-QUEBRA DE TELA) */
-        .react-flow__node img {
+        main img {
           max-width: 100%;
           height: auto;
           border-radius: 8px;
           margin: 0.5rem auto;
           display: block;
-          border: 1px solid var(--color-borda);
+          border: 1px solid rgba(150, 150, 150, 0.2);
+          box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
         }
         .math-display {
           overflow-x: auto;
           overflow-y: hidden;
-          padding-block: 0.2rem;
+          padding-block: 0.5rem;
           max-width: 100%;
         }
 
@@ -894,6 +895,22 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
       <style dangerouslySetInnerHTML={{__html: `
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* BLINDAGEM DE IMAGENS E MATEMÁTICA (ANTI-QUEBRA DE TELA) */
+        main img {
+          max-width: 100%;
+          height: auto;
+          border-radius: 8px;
+          margin: 0.25rem auto;
+          box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .math-display {
+          overflow-x: auto;
+          overflow-y: hidden;
+          padding-block: 0.5rem;
+          max-width: 100%;
+        }
+
         .perspective-1000 { perspective: 1000px; }
         .transform-style-3d { transform-style: preserve-3d; }
         .backface-hidden { backface-visibility: hidden; }

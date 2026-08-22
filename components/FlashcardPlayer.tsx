@@ -609,6 +609,24 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
         .rotate-y-180 { transform: rotateY(180deg); }
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* BLINDAGEM DE IMAGENS E MATEMÁTICA (ANTI-QUEBRA DE TELA) */
+        main img {
+          max-width: 100%;
+          height: auto;
+          border-radius: 8px;
+          margin: 0.25rem auto;
+          display: block;
+          border: 1px solid rgba(150, 150, 150, 0.2);
+          box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .math-display {
+          overflow-x: auto;
+          overflow-y: hidden;
+          padding-block: 0.5rem;
+          max-width: 100%;
+        }
+
         .flashcard-content ul { list-style-type: disc !important; padding-left: 1.5rem !important; text-align: left; }
         .flashcard-content ol { list-style-type: decimal !important; padding-left: 1.5rem !important; text-align: left; }
         

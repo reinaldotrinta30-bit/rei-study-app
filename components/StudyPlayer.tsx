@@ -520,6 +520,23 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
         <style dangerouslySetInnerHTML={{__html: `
           .hide-scrollbar::-webkit-scrollbar { display: none; }
           .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+          /* BLINDAGEM DE IMAGENS E MATEMÁTICA (ANTI-QUEBRA DE TELA) */
+          main img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 8px;
+            margin: 0.25rem auto;
+            display: block;
+            border: 1px solid rgba(150, 150, 150, 0.2);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+          }
+          .math-display {
+            overflow-x: auto;
+            overflow-y: hidden;
+            padding-block: 0.5rem;
+            max-width: 100%;
+          }
         `}} />
         
         <header className={`grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
@@ -590,6 +607,24 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
       <style dangerouslySetInnerHTML={{__html: `
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* BLINDAGEM DE IMAGENS E MATEMÁTICA (ANTI-QUEBRA DE TELA) */
+        main img {
+          max-width: 100%;
+          height: auto;
+          border-radius: 8px;
+          margin: 0.25rem auto;
+          display: block;
+          border: 1px solid rgba(150, 150, 150, 0.2);
+          box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .math-display {
+          overflow-x: auto;
+          overflow-y: hidden;
+          padding-block: 0.5rem;
+          max-width: 100%;
+        }
+
         .question-content ul, .question-explanation ul { list-style-type: disc !important; padding-left: 1.5rem !important; }
         .question-content ol, .question-explanation ol { list-style-type: decimal !important; padding-left: 1.5rem !important; }
         
