@@ -22,10 +22,20 @@ export default function ImageEditorModal({ imageUrl, theme = 'dark', onClose, on
   
   const imgRef = useRef<HTMLImageElement>(null);
 
+  // MÁGICA: Captura a seleção visual padrão (80% do centro) assim que a imagem carrega!
+  const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const { width, height } = e.currentTarget;
+    setCompletedCrop({
+      x: width * 0.1,
+      y: height * 0.1,
+      width: width * 0.8,
+      height: height * 0.8,
+    });
+  };
+
   const handleConfirm = async () => {
-    // Se o usuário não tiver selecionado nada, ou a imagem não tiver carregado, aborta.
     if (!completedCrop || !completedCrop.width || !completedCrop.height || !imgRef.current) {
-      alert("Por favor, arraste as bordas para fazer uma seleção na imagem.");
+      alert("Por favor, aguarde a imagem carregar para confirmar o corte.");
       return;
     }
     
@@ -100,6 +110,7 @@ export default function ImageEditorModal({ imageUrl, theme = 'dark', onClose, on
               alt="Cortar imagem"
               className="max-h-[60vh] md:max-h-[65vh] w-auto object-contain"
               style={{ transform: `rotate(${rotation}deg)` }}
+              onLoad={onImageLoad}
             />
           </ReactCrop>
         </div>

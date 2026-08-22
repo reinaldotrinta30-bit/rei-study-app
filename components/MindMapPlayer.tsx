@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import ReactFlow, { 
+import { createPortal } from 'react-dom';
+import ReactFlow, {
   Background, Controls, applyNodeChanges, applyEdgeChanges, 
   addEdge, Handle, Position, Panel, ReactFlowProvider, useReactFlow,
   ConnectionMode, NodeResizer, SelectionMode 
@@ -10,12 +11,13 @@ import 'reactflow/dist/style.css';
 import { 
   ArrowLeft, Network, Save, MousePointer2, Trash2, 
   Circle, Square, Plus, Minus, GitCommit, FileText, AlignLeft, AlignCenter, AlignRight, List, ListOrdered,
-  LayoutTemplate, Hand, Loader2, X, Focus, ZoomIn, ZoomOut, Maximize, Lock, Unlock, Check, ChevronDown, ChevronUp, ImagePlus
+  LayoutTemplate, Hand, Loader2, X, Focus, ZoomIn, ZoomOut, Maximize, Lock, Unlock, Check, ChevronDown, ChevronUp, ImagePlus, Edit2, Minimize2, Maximize2
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import OrientationLock from './OrientationLock';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
+import ImageEditorModal from './ImageEditorModal';
 
 // ============================================================================
 // MOTOR MATEMÁTICO DE LAYOUTS (Múltiplos Eixos com Espaçamento Dinâmico)
@@ -205,6 +207,33 @@ export const applyMindMapLayout = (getNodes: any, getEdges: any, setNodes: any, 
 const CustomNode = ({ id, data, selected }: any) => {
   const { setNodes, setEdges, getNodes, getEdges, fitView } = useReactFlow();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const imgContainerRef = useRef<HTMLDivElement>(null);
+  
+  // ESTADOS MÁGICOS DE INTERAÇÃO
+  const [localEditingImage, setLocalEditingImage] = useState<string | null>(null);
+  const [isImgSelected, setIsImgSelected] = useState(false);
+
+  // MÁGICA: Detecção super-robusta de clique fora da imagem
+  // 1. O nó perdeu a seleção nativamente (clique no fundo do mapa ou em outro nó)? Fecha a barra!
+  useEffect(() => {
+    if (!selected) setIsImgSelected(false);
+  }, [selected]);
+
+  // 2. Força a detecção de clique usando "pointerdown" e "capture" para driblar o bloqueio do React Flow
+  useEffect(() => {
+    const handleClickOutside = (event: Event) => {
+      if (imgContainerRef.current && !imgContainerRef.current.contains(event.target as Node)) {
+        setIsImgSelected(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleClickOutside, { capture: true });
+    return () => document.removeEventListener('pointerdown', handleClickOutside, { capture: true });
+  }, []);
+
+  const handleLocalCropConfirm = (base64Webp: string) => {
+    setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, image: base64Webp } } : n));
+    setLocalEditingImage(null);
+  };
   
   const isLight = data.theme === 'light';
 
@@ -242,14 +271,12 @@ const CustomNode = ({ id, data, selected }: any) => {
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault(); 
     e.stopPropagation();
-
     if (data.saveViewport) data.saveViewport();
 
     const allNodes = getNodes();
     const allEdges = getEdges();
     const currentNode = allNodes.find(n => n.id === id);
     const selectedNodes = allNodes.filter(n => n.selected);
-
     let nodesToFit = [];
 
     if (currentNode?.selected && selectedNodes.length > 1) {
@@ -262,15 +289,11 @@ const CustomNode = ({ id, data, selected }: any) => {
         const current = queue.shift();
         const children = allEdges.filter(e => e.source === current).map(e => e.target);
         children.forEach(c => {
-          if (!descendants.has(c)) {
-            descendants.add(c);
-            queue.push(c);
-          }
+          if (!descendants.has(c)) { descendants.add(c); queue.push(c); }
         });
       }
       nodesToFit = allNodes.filter(n => descendants.has(n.id));
     }
-
     fitView({ nodes: nodesToFit, duration: 800, padding: 0.1 });
   };
 
@@ -289,19 +312,19 @@ const CustomNode = ({ id, data, selected }: any) => {
         if (node.id === id) {
           const currentStyle = node.style || {};
           const currentHeight = (currentStyle.height as number) || 60;
-          const requiredHeight = scrollHeight + 40; 
+          
+          // MÁGICA: Se tem imagem mas não tem texto e NÃO está selecionado, o texto some de verdade!
+          const isTextHidden = !data.label && !selected && data.image;
+          const requiredHeight = isTextHidden ? 80 : scrollHeight + (data.image ? 80 : 40); 
           
           if (requiredHeight > currentHeight) {
-            return {
-              ...node,
-              style: { ...currentStyle, height: requiredHeight }
-            };
+            return { ...node, style: { ...currentStyle, height: requiredHeight } };
           }
         }
         return node;
       }));
     }
-  }, [data.label, data.fontSize, id, setNodes]);
+  }, [data.label, data.fontSize, id, setNodes, selected, data.image]);
 
   const colorSchemes: Record<string, { borderDark: string, bgDark: string, textDark: string, borderLight: string, bgLight: string, textLight: string }> = {
     yellow: { borderDark: 'border-yellow-500', bgDark: 'bg-yellow-500/10', textDark: 'text-yellow-500', borderLight: 'border-amber-400', bgLight: 'bg-amber-50', textLight: 'text-amber-700' },
@@ -347,8 +370,15 @@ const CustomNode = ({ id, data, selected }: any) => {
   return (
     <div 
       onContextMenu={handleContextMenu}
+      // NOTA DA ENGENHARIA: Sem cursores forçados, devolvendo o arraste nativo liso!
       className={`group relative w-full h-full min-w-[150px] min-h-[60px] transition-all shadow-lg backdrop-blur-sm flex items-center justify-center p-4 ${borderClass} ${backgroundClass} ${currentShapeClass} ${selected ? (isLight ? 'ring-2 ring-amber-500/50 shadow-[0_10px_30px_rgba(245,158,11,0.15)] scale-[1.02]' : 'ring-2 ring-white ring-offset-2 ring-offset-[#0f171e]') : ''}`}
     >
+      {/* PORTAL DE REEDIÇÃO DA IMAGEM DO NÓ */}
+      {localEditingImage && typeof document !== 'undefined' ? createPortal(
+        <ImageEditorModal imageUrl={localEditingImage} theme={data.theme} onClose={() => setLocalEditingImage(null)} onConfirm={handleLocalCropConfirm} />,
+        document.body
+      ) : null}
+
       <NodeResizer color={isLight ? '#f59e0b' : '#eab308'} isVisible={selected} minWidth={100} minHeight={50} handleStyle={{ width: 8, height: 8, borderRadius: 2 }} />
 
       {hasChildren && (
@@ -364,27 +394,50 @@ const CustomNode = ({ id, data, selected }: any) => {
 
       {renderHandles()}
       
-      <div className="flex flex-col w-full h-full items-center justify-center pointer-events-none overflow-hidden">
+      <div className="flex flex-col w-full h-full justify-center pointer-events-none overflow-visible">
         {data.image && (
-          <div className="relative group/img pointer-events-auto mb-1 shrink-0">
-            <img src={data.image} alt="Anexo" className="max-w-full max-h-[80px] object-contain rounded-md border shadow-sm border-white/20" />
-            <button 
-              onClick={(e) => { e.stopPropagation(); setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, image: null } } : n)); }}
-              className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover/img:opacity-100 transition-opacity cursor-pointer shadow-md z-50"
-              title="Remover Imagem"
-            >
-              <X size={10} />
-            </button>
+          <div 
+            ref={imgContainerRef}
+            className={`relative pointer-events-auto flex shrink min-h-0 ${data.imageAlign === 'left' ? 'self-start' : data.imageAlign === 'right' ? 'self-end' : 'self-center'} ${data.imageWidth === '50%' ? 'w-1/2' : 'w-full'} ${data.imageAlign === 'left' ? 'justify-start' : data.imageAlign === 'right' ? 'justify-end' : 'justify-center'}`}
+          >
+            <img 
+              src={data.image} 
+              alt="Anexo" 
+              onClick={(e) => { e.stopPropagation(); setIsImgSelected(true); }}
+              className={`max-w-full max-h-[150px] object-contain rounded-md border shadow-sm cursor-pointer transition-all ${isImgSelected ? 'ring-2 ring-sky-500 scale-[1.02]' : ''} ${isLight ? 'border-amber-500/20 hover:border-amber-400' : 'border-white/20 hover:border-white/50'}`} 
+            />
+            
+            {/* TOOLBAR SLIM PREMIUM DA IMAGEM */}
+            {isImgSelected && (
+              <div 
+                onMouseDown={(e) => e.preventDefault()}
+                className={`absolute -top-12 left-1/2 -translate-x-1/2 flex shrink-0 items-center gap-0.5 rounded-lg p-1 border shadow-xl animate-in fade-in zoom-in-95 z-[100] pointer-events-auto w-max ${isLight ? 'bg-white border-sky-200' : 'bg-[#19222c] border-[#00a8e1]/30'}`}
+              >
+                 <button onClick={(e) => { e.stopPropagation(); setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, imageAlign: 'left' } } : n)); }} className={`p-1 rounded-md transition-colors ${isLight ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Alinhar à Esquerda"><AlignLeft size={14}/></button>
+                 <button onClick={(e) => { e.stopPropagation(); setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, imageAlign: 'center' } } : n)); }} className={`p-1 rounded-md transition-colors ${isLight ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Centralizar"><AlignCenter size={14}/></button>
+                 <button onClick={(e) => { e.stopPropagation(); setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, imageAlign: 'right' } } : n)); }} className={`p-1 rounded-md transition-colors ${isLight ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Alinhar à Direita"><AlignRight size={14}/></button>
+                 <div className={`w-px h-4 mx-0.5 ${isLight ? 'bg-sky-200' : 'bg-[#00a8e1]/30'}`}></div>
+                 <button onClick={(e) => { e.stopPropagation(); setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, imageWidth: '50%' } } : n)); }} className={`p-1 rounded-md transition-colors ${isLight ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Reduzir Tamanho (50%)"><Minimize2 size={14}/></button>
+                 <button onClick={(e) => { e.stopPropagation(); setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, imageWidth: '100%' } } : n)); }} className={`p-1 rounded-md transition-colors ${isLight ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Tamanho Real (100%)"><Maximize2 size={14}/></button>
+                 <div className={`w-px h-4 mx-0.5 ${isLight ? 'bg-sky-200' : 'bg-[#00a8e1]/30'}`}></div>
+                 <button onClick={(e) => { e.stopPropagation(); setLocalEditingImage(data.image); setIsImgSelected(false); }} className={`p-1 transition-colors rounded-md ${isLight ? 'text-sky-600 hover:bg-sky-50 shadow-sm' : 'text-[#00a8e1] hover:bg-white/10'}`} title="Re-cortar / Editar Imagem"><Edit2 size={14}/></button>
+                 <button onClick={(e) => { e.stopPropagation(); setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, image: null } } : n)); }} className={`p-1 transition-colors rounded-md text-red-500 hover:bg-red-50 hover:text-red-600`} title="Apagar Imagem"><Trash2 size={14}/></button>
+              </div>
+            )}
           </div>
         )}
+        
         <textarea 
           ref={textareaRef}
           value={data.label}
           onChange={handleInput}
+          onFocus={() => {
+            setIsImgSelected(false); // Fecha a barra da imagem imediatamente ao focar no texto
+            setNodes((nds) => nds.map((node) => node.id === id ? { ...node, selected: true } : node)); 
+          }}
           style={{ fontSize: `${fontSize}px` }}
-          className={`nodrag pointer-events-auto w-full bg-transparent border-none outline-none resize-none overflow-hidden m-0 p-0 hide-scrollbar leading-tight flex-shrink-0 transition-colors ${alignClass} ${textClass} ${isBold ? 'font-bold' : 'font-normal'} ${isItalic ? 'italic' : ''}`}
+          className={`nodrag pointer-events-auto w-full bg-transparent border-none outline-none resize-none m-0 p-0 hide-scrollbar leading-tight shrink-0 transition-all ${alignClass} ${textClass} ${isBold ? 'font-bold' : 'font-normal'} ${isItalic ? 'italic' : ''} ${(!data.label && !selected && data.image) ? 'h-0 opacity-0 absolute pointer-events-none' : 'h-auto opacity-100 relative'} ${data.image && (data.label || selected) ? 'mt-2' : ''}`}
           rows={1}
-          placeholder="Digite algo..."
         />
       </div>
     </div>
@@ -413,16 +466,20 @@ const FlowContent = ({ config, onExit }: any) => {
   const [isLoading, setIsLoading] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // MÁGICA GLOBAL: Estado para processar novas imagens da barra de ferramentas
+  const [editingImage, setEditingImage] = useState<string | null>(null);
+
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = reader.result as string;
-      updateSelectedStyle('image', base64);
-    };
-    reader.readAsDataURL(file);
+    const imageUrl = URL.createObjectURL(file);
+    setEditingImage(imageUrl);
     e.target.value = '';
+  };
+
+  const handleCropConfirm = (base64Webp: string) => {
+    updateSelectedStyle('image', base64Webp);
+    setEditingImage(null);
   };
 
   useEffect(() => {
@@ -1364,6 +1421,12 @@ const { screenToFlowPosition, getNodes, getEdges, setNodes: setRFNodes, fitView,
   return (
     <div className={`flex flex-col h-[100dvh] w-screen font-sans overflow-hidden transition-colors ${theme === 'light' ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
       
+      {/* PORTAL GLOBAL PARA NOVAS IMAGENS */}
+      {editingImage && typeof document !== 'undefined' ? createPortal(
+        <ImageEditorModal imageUrl={editingImage} theme={theme} onClose={() => setEditingImage(null)} onConfirm={handleCropConfirm} />,
+        document.body
+      ) : null}
+
       {/* BLOQUEIO DE TELA PARA MOBILE EM PÉ */}
       <OrientationLock />
       

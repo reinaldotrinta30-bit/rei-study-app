@@ -34,6 +34,7 @@ import { TableRow } from '@tiptap/extension-table-row';
 import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
 import { HorizontalRule } from '@tiptap/extension-horizontal-rule';
+import Image from '@tiptap/extension-image';
 
 // Régua customizada adaptada para opacidade no modo claro/escuro
 const CustomHorizontalRule = HorizontalRule.extend({
@@ -43,10 +44,48 @@ const CustomHorizontalRule = HorizontalRule.extend({
         default: 'border-solid',
         parseHTML: element => element.getAttribute('class'),
         renderHTML: attributes => {
-          return { class: `my-4 border-t-2 opacity-30 ${attributes.class}` };
+          return { class: `my-1 border-t-2 opacity-30 ${attributes.class}` };
         },
       },
     }
+  },
+});
+
+// Extensão de Imagem espelhada do Editor (Lê e desenha o alinhamento e tamanho)
+const CustomImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      align: {
+        default: 'center',
+        parseHTML: element => element.getAttribute('data-align') || 'center',
+        renderHTML: attributes => ({ 'data-align': attributes.align }),
+      },
+      width: {
+        default: '100%',
+        parseHTML: element => element.getAttribute('data-width') || '100%',
+        renderHTML: attributes => ({ 'data-width': attributes.width }),
+      },
+    };
+  },
+  renderHTML({ HTMLAttributes }) {
+    let style = 'max-width: 100%; border-radius: 8px; transition: all 0.3s ease; ';
+    
+    if (HTMLAttributes['data-align'] === 'left') {
+      style += 'float: left; margin: 0.25rem 1rem 0.25rem 0; ';
+    } else if (HTMLAttributes['data-align'] === 'right') {
+      style += 'float: right; margin: 0.25rem 0 0.25rem 1rem; ';
+    } else {
+      style += 'display: block; margin: 0.25rem auto; ';
+    }
+
+    if (HTMLAttributes['data-width'] === '50%') {
+      style += 'width: 50%; ';
+    } else {
+      style += 'width: 100%; ';
+    }
+
+    return ['img', { ...HTMLAttributes, style, class: 'editor-image shadow-sm border border-borda' }];
   },
 });
 
@@ -243,9 +282,11 @@ const ViewerNode = ({ id, data, selected }: any) => {
   const isLight = data.theme === 'light';
 
   const editor = useEditor({
+    immediatelyRender: false,
     extensions: [ 
       StarterKit.configure({ horizontalRule: false }), 
       CustomHorizontalRule,
+      CustomImage.configure({ inline: false, allowBase64: true }),
       Table.configure({ resizable: true }),
       TableRow,
       TableHeader,
@@ -268,6 +309,13 @@ const ViewerNode = ({ id, data, selected }: any) => {
   const edges = getEdges();
   const hasChildren = edges.some(e => e.source === id);
   const isCollapsed = data.isCollapsed || false;
+
+  // MÁGICA DE SINCRONIZAÇÃO: Garante que o TipTap sempre leia o HTML atualizado do banco!
+  useEffect(() => {
+    if (editor && data.text && editor.getHTML() !== data.text) {
+      editor.commands.setContent(data.text);
+    }
+  }, [data.text, editor]);
 
   const handleToggleCollapse = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -798,7 +846,11 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
         .ProseMirror ol { list-style-type: decimal !important; padding-left: 1.5rem !important; }
         .ProseMirror blockquote { border-left: 4px solid var(--node-theme-color, #10b981); padding-left: 1rem; color: ${theme === 'light' ? '#52525b' : '#8197a4'}; font-style: italic; background: var(--node-theme-bg, rgba(16,185,129,0.05)); border-radius: 4px;}
         .ProseMirror pre { background: ${theme === 'light' ? '#f4f4f5' : '#0f171e'}; color: ${theme === 'light' ? '#27272a' : '#e2e8f0'}; font-family: monospace; padding: 0.75rem 1rem; border-radius: 0.5rem; border: 1px solid ${theme === 'light' ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)'}; }
-       
+        
+        /* Remoção de espaços fantasmas */
+        .ProseMirror p { margin-top: 0.25em !important; margin-bottom: 0.25em !important; }
+        .ProseMirror hr { margin: 0.5rem 0 !important; }
+        
         .ProseMirror table { border-collapse: collapse; table-layout: fixed; width: 100%; margin: 1rem 0; overflow: hidden; border-radius: 8px; }
         .ProseMirror td, .ProseMirror th { min-width: 1em; border: 1px solid ${theme === 'light' ? 'rgba(0,0,0,0.1)' : 'rgba(255, 255, 255, 0.1)'}; padding: 8px 12px; vertical-align: top; box-sizing: border-box; position: relative; }
         .ProseMirror th { font-weight: bold; text-align: left; background-color: ${theme === 'light' ? 'rgba(0,0,0,0.05)' : 'rgba(255, 255, 255, 0.05)'}; }
@@ -813,7 +865,7 @@ const ViewerCanvasContent = ({ currentNote, onExit, onEdit, slideProps, toggleAt
           max-width: 100%;
           height: auto;
           border-radius: 8px;
-          margin: 1rem auto;
+          margin: 0.25rem auto !important;
           display: block;
           border: 1px solid var(--color-borda);
           box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);

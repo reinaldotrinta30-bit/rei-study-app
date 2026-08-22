@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import ReactFlow, { 
+import { createPortal } from 'react-dom';
+import ReactFlow, {
   Background, Controls, ReactFlowProvider, Handle, Position, 
   applyNodeChanges, applyEdgeChanges, addEdge, Panel, SelectionMode,
   useReactFlow, NodeResizer, ConnectionMode
@@ -45,7 +46,7 @@ const CustomHorizontalRule = HorizontalRule.extend({
         default: 'border-solid',
         parseHTML: element => element.getAttribute('class'),
         renderHTML: attributes => {
-          return { class: `my-4 border-t-2 opacity-30 ${attributes.class}` }; 
+          return { class: `my-1 border-t-2 opacity-30 ${attributes.class}` }; 
         },
       },
     }
@@ -73,11 +74,11 @@ const CustomImage = Image.extend({
     let style = 'max-width: 100%; border-radius: 8px; transition: all 0.3s ease; ';
     
     if (HTMLAttributes['data-align'] === 'left') {
-      style += 'float: left; margin: 0 1rem 1rem 0; ';
+      style += 'float: left; margin: 0.25rem 1rem 0.25rem 0; ';
     } else if (HTMLAttributes['data-align'] === 'right') {
-      style += 'float: right; margin: 0 0 1rem 1rem; ';
+      style += 'float: right; margin: 0.25rem 0 0.25rem 1rem; ';
     } else {
-      style += 'display: block; margin: 1rem auto; ';
+      style += 'display: block; margin: 0.25rem auto; ';
     }
 
     if (HTMLAttributes['data-width'] === '50%') {
@@ -288,6 +289,8 @@ const RichTextNode = ({ id, data, selected }: any) => {
     e.target.value = '';
   };
 
+  const [isFocused, setIsFocused] = useState(false); // NOVO: Controla se o usuário está com o cursor dentro do texto
+
   const handleCropConfirm = (base64Webp: string) => {
     editor?.chain().focus().setImage({ src: base64Webp }).run();
     setEditingImage(null);
@@ -298,7 +301,7 @@ const RichTextNode = ({ id, data, selected }: any) => {
     extensions: [ 
       StarterKit.configure({ horizontalRule: false }), 
       CustomHorizontalRule,
-      CustomImage.configure({ inline: true }),
+      CustomImage.configure({ inline: false, allowBase64: true }),
       Table.configure({ resizable: true }),
       TableRow,
       TableHeader,
@@ -311,6 +314,8 @@ const RichTextNode = ({ id, data, selected }: any) => {
     ],
     content: data.text || '',
     onUpdate: ({ editor }) => { data.onChange(id, editor.getHTML()); },
+    onFocus: () => setIsFocused(true), // Avisa que o usuário entrou no texto
+    onBlur: () => setIsFocused(false), // Avisa que o usuário saiu do texto
     editorProps: {
       attributes: { class: `prose max-w-none focus:outline-none w-full h-full p-4 ${isLight ? '' : 'prose-invert text-white'}` }
     }
@@ -410,7 +415,12 @@ const RichTextNode = ({ id, data, selected }: any) => {
       } as React.CSSProperties}
       className={`group relative w-full h-full min-w-[200px] min-h-[100px] flex flex-col pt-6 pb-2 px-2 backdrop-blur-md transition-all duration-300 ${bWidth} ${bStyle} ${borderColorClass} ${bgColorClass} ${shapeClass} ${glowClass}`}
     >
-      {editingImage && <ImageEditorModal imageUrl={editingImage} theme={data.theme} onClose={() => setEditingImage(null)} onConfirm={handleCropConfirm} />}
+      {/* MÁGICA DO PORTAL: Joga o modal para fora do React Flow, cobrindo a tela toda! */}
+      {editingImage && typeof document !== 'undefined' ? createPortal(
+        <ImageEditorModal imageUrl={editingImage} theme={data.theme} onClose={() => setEditingImage(null)} onConfirm={handleCropConfirm} />,
+        document.body
+      ) : null}
+
       <NodeResizer color={isLight ? '#0ea5e9' : '#8197a4'} isVisible={selected} minWidth={150} minHeight={80} handleStyle={{ width: 8, height: 8, borderRadius: 2 }} />
       
       <div className={`absolute top-0 left-0 right-0 h-6 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-grab rounded-t-3xl ${isLight ? 'bg-black/5' : 'bg-white/5'}`}>
@@ -456,8 +466,11 @@ const RichTextNode = ({ id, data, selected }: any) => {
       </div>
 
       {/* PAINEL DE FORMATAÇÃO FLUTUANTE (CARROSSEL NO MOBILE) */}
-      {isOnlySelected && editor && (
-        <div className={`absolute -top-[70px] md:-top-[60px] left-1/2 -translate-x-1/2 border p-1 md:p-1.5 rounded-xl flex items-center gap-1.5 md:gap-1 z-[100] w-[90vw] md:w-max overflow-x-auto md:overflow-visible hide-scrollbar animate-in fade-in zoom-in-95 duration-200 transition-colors ${isLight ? 'bg-white border-borda shadow-[0_15px_40px_rgba(0,0,0,0.1)]' : 'bg-[#1e293b] border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.8)]'}`}>
+      {(isOnlySelected || isFocused) && editor && (
+        <div 
+          onMouseDown={(e) => e.preventDefault()} // MÁGICA: Impede o clique nos botões de roubar o foco do texto!
+          className={`absolute -top-[70px] md:-top-[60px] left-1/2 -translate-x-1/2 border p-1 md:p-1.5 rounded-xl flex items-center gap-1.5 md:gap-1 z-[100] w-[90vw] md:w-max overflow-x-auto md:overflow-visible hide-scrollbar animate-in fade-in zoom-in-95 duration-200 transition-colors ${isLight ? 'bg-white border-borda shadow-[0_15px_40px_rgba(0,0,0,0.1)]' : 'bg-[#1e293b] border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.8)]'}`}
+        >
            
            <div className={`flex shrink-0 rounded-lg p-0.5 border ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
              {[1, 2, 3].map(level => (
@@ -1193,6 +1206,10 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
         .ProseMirror blockquote { border-left: 4px solid var(--node-theme-color, #10b981); padding-left: 1rem; color: ${theme === 'light' ? '#52525b' : '#8197a4'}; font-style: italic; background: var(--node-theme-bg, rgba(16,185,129,0.05)); border-radius: 4px;}
         .ProseMirror pre { background: ${theme === 'light' ? '#f4f4f5' : '#0f171e'}; color: ${theme === 'light' ? '#27272a' : '#e2e8f0'}; font-family: monospace; padding: 0.75rem 1rem; border-radius: 0.5rem; border: 1px solid ${theme === 'light' ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)'}; }
         
+        /* Remoção de espaços fantasmas */
+        .ProseMirror p { margin-top: 0.5em !important; margin-bottom: 0.5em !important; }
+        .ProseMirror hr { margin: 0.5rem 0 !important; }
+        
         .ProseMirror table { border-collapse: collapse; table-layout: fixed; width: 100%; margin: 1rem 0; overflow: hidden; border-radius: 8px; }
         .ProseMirror td, .ProseMirror th { min-width: 1em; border: 1px solid ${theme === 'light' ? 'rgba(0,0,0,0.1)' : 'rgba(255, 255, 255, 0.1)'}; padding: 8px 12px; vertical-align: top; box-sizing: border-box; position: relative; }
         .ProseMirror th { font-weight: bold; text-align: left; background-color: ${theme === 'light' ? 'rgba(0,0,0,0.05)' : 'rgba(255, 255, 255, 0.05)'}; }
@@ -1204,7 +1221,7 @@ const NoteCanvasContent = ({ fileId, onExit }: any) => {
           max-width: 100%;
           height: auto;
           border-radius: 8px;
-          margin: 1rem auto;
+          margin: 0.50rem auto !important;
           display: block;
           border: 1px solid var(--color-borda);
           box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);

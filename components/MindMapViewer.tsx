@@ -317,13 +317,20 @@ const ReadOnlyNode = ({ id, data, selected }: any) => {
 
       {renderHandles()}
       
-      <div className="flex flex-col w-full h-full items-center justify-center overflow-hidden">
+      {/* Removemos o overflow-hidden para não cortar a imagem e espelhamos o alinhamento */}
+      <div className="flex flex-col w-full h-full justify-center overflow-visible">
         {data.image && (
-          <img src={data.image} alt="Anexo" className="max-w-full max-h-[80px] object-contain rounded-md border shadow-sm border-white/20 mb-1 shrink-0" />
+          <div className={`relative flex shrink min-h-0 ${data.imageAlign === 'left' ? 'self-start' : data.imageAlign === 'right' ? 'self-end' : 'self-center'} ${data.imageWidth === '50%' ? 'w-1/2' : 'w-full'} ${data.imageAlign === 'left' ? 'justify-start' : data.imageAlign === 'right' ? 'justify-end' : 'justify-center'} ${data.label || data.labelHTML ? 'mb-2' : ''}`}>
+            <img 
+              src={data.image} 
+              alt="Anexo" 
+              className={`max-w-full max-h-[150px] object-contain rounded-md border shadow-sm ${isLight ? 'border-amber-500/20' : 'border-white/20'}`} 
+            />
+          </div>
         )}
         <div 
           style={{ fontSize: `${fontSize}px` }}
-          className={`w-full leading-tight whitespace-pre-wrap break-words transition-colors ${alignClass} ${textClass} ${isBold ? 'font-bold' : 'font-normal'} ${isItalic ? 'italic' : ''}`}
+          className={`w-full leading-tight whitespace-pre-wrap break-words transition-colors ${alignClass} ${textClass} ${isBold ? 'font-bold' : 'font-normal'} ${isItalic ? 'italic' : ''} ${(!data.label && !data.labelHTML && data.image) ? 'hidden' : ''}`}
           dangerouslySetInnerHTML={{ __html: data.labelHTML || data.label || '' }}
         />
       </div>
