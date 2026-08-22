@@ -1,10 +1,19 @@
 export const createImage = (url: string): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
     const image = new Image()
+    
+    // MÁGICA: Só aplica o CORS se a imagem for da internet
+    const isExternal = url.startsWith('http');
+    if (isExternal) {
+      image.crossOrigin = "anonymous";
+      image.setAttribute('crossOrigin', 'anonymous');
+    }
+    
     image.addEventListener('load', () => resolve(image))
     image.addEventListener('error', (error) => reject(error))
-    image.setAttribute('crossOrigin', 'anonymous') // Evita problemas de CORS
-    image.src = url
+    
+    // Injeta o Cache Buster na URL final para driblar o cache quebrado do navegador
+    image.src = isExternal ? `${url}?cb=${Date.now()}` : url;
   })
 
 export function getRadianAngle(degreeValue: number) {
@@ -40,21 +49,27 @@ export default async function getCroppedImg(
     safeArea / 2 - image.height / 2
   )
 
-  // Agora extrai APENAS a área que o usuário selecionou
+  // Arredondamento seguro para evitar casas decimais no Canvas
+  const cropX = Math.round(safeArea / 2 - image.width / 2 + pixelCrop.x);
+  const cropY = Math.round(safeArea / 2 - image.height / 2 + pixelCrop.y);
+  const cropWidth = Math.max(1, Math.round(pixelCrop.width));
+  const cropHeight = Math.max(1, Math.round(pixelCrop.height));
+
+  // Agora extrai APENAS a área que o usuário selecionou com coordenadas inteiras
   const data = ctx.getImageData(
-    safeArea / 2 - image.width / 2 + pixelCrop.x,
-    safeArea / 2 - image.height / 2 + pixelCrop.y,
-    pixelCrop.width,
-    pixelCrop.height
-  )
+    cropX,
+    cropY,
+    cropWidth,
+    cropHeight
+  );
 
   // Redimensiona o canvas para o tamanho final do corte
-  canvas.width = pixelCrop.width
-  canvas.height = pixelCrop.height
+  canvas.width = cropWidth;
+  canvas.height = cropHeight;
 
   // Cola a imagem final cortada
-  ctx.putImageData(data, 0, 0)
+  ctx.putImageData(data, 0, 0);
 
   // Retorna a imagem em Base64 no formato WebP (Mais leve e otimizado!)
-  return canvas.toDataURL('image/webp', 0.8)
+  return canvas.toDataURL('image/webp', 0.8);
 }

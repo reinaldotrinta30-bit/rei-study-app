@@ -1,6 +1,8 @@
 import { synchronize } from '@nozbe/watermelondb/sync';
 import { database } from './index';
 import { supabase } from '../lib/supabase';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Capacitor } from '@capacitor/core';
 
 // === O CADEADO DE SEGURANÇA GLOBAL ===
 let isSyncing = false;
@@ -70,49 +72,98 @@ export async function syncDatabase() {
           supabase.from('user_behavior_metrics').select('*').gt('updated_at', lastPulledISO).limit(100000)
         ]);
 
-        // Tradutor Seguro: Converte datas e empacota objetos apenas se a coluna existir!
-        const format = (records: any[]) => (records || []).map(r => {
-          const cleanRecord = { ...r };
-          
-          if (cleanRecord.created_at) cleanRecord.created_at = new Date(cleanRecord.created_at).getTime();
-          if (cleanRecord.updated_at) cleanRecord.updated_at = new Date(cleanRecord.updated_at).getTime();
-          if (cleanRecord.last_review) cleanRecord.last_review = new Date(cleanRecord.last_review).getTime();
-          if (cleanRecord.next_review) cleanRecord.next_review = new Date(cleanRecord.next_review).getTime();
+        // Tradutor Seguro e OFFLINE-FIRST: Converte datas, empacota e BAIXA IMAGENS
+        const format = async (records: any[]) => {
+          const formatted = [];
+          for (const r of records || []) {
+            const cleanRecord = { ...r };
+            
+            if (cleanRecord.created_at) cleanRecord.created_at = new Date(cleanRecord.created_at).getTime();
+            if (cleanRecord.updated_at) cleanRecord.updated_at = new Date(cleanRecord.updated_at).getTime();
+            if (cleanRecord.last_review) cleanRecord.last_review = new Date(cleanRecord.last_review).getTime();
+            if (cleanRecord.next_review) cleanRecord.next_review = new Date(cleanRecord.next_review).getTime();
 
-          if ('content' in cleanRecord && typeof cleanRecord.content === 'object' && cleanRecord.content !== null) {
-            cleanRecord.content = JSON.stringify(cleanRecord.content);
+            // === SPRINT 3: A MÁGICA DO CACHE OFFLINE ===
+            if ('content' in cleanRecord && cleanRecord.content !== null) {
+              let contentStr = typeof cleanRecord.content === 'object' ? JSON.stringify(cleanRecord.content) : cleanRecord.content;
+
+              // Só intercepta e faz o download físico se estiver rodando no Android/iOS nativo
+              if (Capacitor.isNativePlatform()) {
+                // Regex para encontrar os links da Cloudflare R2 dentro do texto da questão
+                const r2Regex = /https:\/\/pub-[a-zA-Z0-9-]+\.r2\.dev\/[^\s"'>]+/g;
+                const urls = contentStr.match(r2Regex);
+
+                if (urls && urls.length > 0) {
+                  for (const url of urls) {
+                    try {
+                      const filename = url.split('/').pop();
+                      const filePath = `reino_cache/${filename}`;
+                      let fileUri = '';
+
+                      try {
+                        // 1. Tenta ver se a imagem já foi baixada antes (Evita gastar bateria e dados à toa)
+                        const stat = await Filesystem.stat({ path: filePath, directory: Directory.Data });
+                        fileUri = stat.uri;
+                      } catch (e) {
+                        // 2. Se não existe, faz o download silencioso em segundo plano para o cofre do celular!
+                        const downloadResult = await Filesystem.downloadFile({
+                          url: url,
+                          path: filePath,
+                          directory: Directory.Data,
+                        });
+                        // Extrai o caminho local (Capacitor 5+ usa apenas 'path' na tipagem oficial)
+                        fileUri = downloadResult.path || ''; 
+                      }
+
+                      if (fileUri) {
+                        // 3. Converte a rota de sistema do Android para uma rota que o HTML nativo consiga ler (capacitor://...)
+                        const localWebUrl = Capacitor.convertFileSrc(fileUri);
+                        
+                        // 4. A GRANDE TROCA: Substitui a URL do Wi-Fi pela URL offline local!
+                        contentStr = contentStr.replace(url, localWebUrl);
+                      }
+                    } catch (err) {
+                      console.error('Erro ao interceptar imagem para o modo offline:', url, err);
+                      // Fallback super seguro: se der falha de rede ao baixar, o texto mantém o link da internet!
+                    }
+                  }
+                }
+              }
+              
+              cleanRecord.content = contentStr; // Empacota a string de volta
+            }
+
+            if ('metadata' in cleanRecord && typeof cleanRecord.metadata === 'object' && cleanRecord.metadata !== null) {
+              cleanRecord.metadata = JSON.stringify(cleanRecord.metadata);
+            }
+
+            formatted.push(cleanRecord);
           }
-          if ('metadata' in cleanRecord && typeof cleanRecord.metadata === 'object' && cleanRecord.metadata !== null) {
-            cleanRecord.metadata = JSON.stringify(cleanRecord.metadata);
-          }
+          return formatted;
+        };
 
-          return cleanRecord;
-        });
-
-       const categorize = (records: any[]) => {
-          const formatted = format(records);
+        const categorize = async (records: any[]) => {
+          const formatted = await format(records);
           
-          // MÁGICA: Como usamos 'sendCreatedAsUpdated: true', o WatermelonDB exige
-          // que TUDO (mesmo no banco zerado) venha obrigatoriamente no array de 'updated'.
-          // Ele próprio tem a inteligência nativa de criar o registro caso não exista no SQLite.
+          // Como usamos 'sendCreatedAsUpdated: true', tudo vai pro updated
           return { created: [], updated: formatted, deleted: [] };
         };
 
         return {
           changes: {
-            tracks: categorize(tracks || []),
-            disciplines: categorize(disciplines || []),
-            topics: categorize(topics || []),
-            questions: categorize(questions || []),
-            flashcards: categorize(flashcards || []),
-            notebooks: categorize(notebooks || []),
-            notebook_items: categorize(notebook_items || []),
-            planner_tasks: categorize(planner_tasks || []),
-            study_plans: categorize(study_plans || []),
-            flashcard_reviews: categorize(flashcard_reviews || []),
-            question_attempts: categorize(question_attempts || []),
-            user_stats: categorize(user_stats || []),
-            user_behavior_metrics: categorize(user_behavior_metrics || [])
+            tracks: await categorize(tracks || []),
+            disciplines: await categorize(disciplines || []),
+            topics: await categorize(topics || []),
+            questions: await categorize(questions || []),
+            flashcards: await categorize(flashcards || []),
+            notebooks: await categorize(notebooks || []),
+            notebook_items: await categorize(notebook_items || []),
+            planner_tasks: await categorize(planner_tasks || []),
+            study_plans: await categorize(study_plans || []),
+            flashcard_reviews: await categorize(flashcard_reviews || []),
+            question_attempts: await categorize(question_attempts || []),
+            user_stats: await categorize(user_stats || []),
+            user_behavior_metrics: await categorize(user_behavior_metrics || [])
           },
           // 🛡️ MÁGICA: Escudo de 5 minutos para impedir que itens recém-criados fiquem no ponto cego
           timestamp: Date.now() - 300000, 

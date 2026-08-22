@@ -22,20 +22,26 @@ export default function ImageEditorModal({ imageUrl, theme = 'dark', onClose, on
   
   const imgRef = useRef<HTMLImageElement>(null);
 
-  // MÁGICA: Captura a seleção visual padrão (80% do centro) assim que a imagem carrega!
+  // MÁGICA: Gera a URL segura apenas UMA VEZ na abertura do modal, impedindo o loop de recarregamento!
+  const [secureImageUrl] = useState(() => {
+    return imageUrl.startsWith('http') ? `${imageUrl}?cb=${Date.now()}` : imageUrl;
+  });
+  const isExternal = imageUrl.startsWith('http');
+
+  // MÁGICA 1: Forçar a seleção inicial em Porcentagem Absoluta
   const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    const { width, height } = e.currentTarget;
     setCompletedCrop({
-      x: width * 0.1,
-      y: height * 0.1,
-      width: width * 0.8,
-      height: height * 0.8,
+      unit: '%',
+      x: 10,
+      y: 10,
+      width: 80,
+      height: 80,
     });
   };
 
   const handleConfirm = async () => {
     if (!completedCrop || !completedCrop.width || !completedCrop.height || !imgRef.current) {
-      alert("Por favor, aguarde a imagem carregar para confirmar o corte.");
+      alert("Por favor, selecione uma área válida para cortar.");
       return;
     }
     
@@ -43,15 +49,20 @@ export default function ImageEditorModal({ imageUrl, theme = 'dark', onClose, on
     try {
       const image = imgRef.current;
       
-      // MÁGICA MATEMÁTICA: Converte o tamanho da tela para o tamanho real dos pixels da foto!
-      const scaleX = image.naturalWidth / image.width;
-      const scaleY = image.naturalHeight / image.height;
+      // Validação de segurança no tamanho original e não no tamanho da tela
+      if (!image.naturalWidth || !image.naturalHeight) {
+         alert("A imagem ainda está sendo processada. Tente novamente.");
+         setIsProcessing(false);
+         return;
+      }
 
+      // MÁGICA 3: Matemática Suprema (Porcentagem vs Tamanho Real da Foto)
+      // Completamente imune a bugs de CSS, zoom da tela ou resolução de monitor!
       const pixelCrop = {
-        x: completedCrop.x * scaleX,
-        y: completedCrop.y * scaleY,
-        width: completedCrop.width * scaleX,
-        height: completedCrop.height * scaleY,
+        x: Math.round((completedCrop.x / 100) * image.naturalWidth),
+        y: Math.round((completedCrop.y / 100) * image.naturalHeight),
+        width: Math.max(1, Math.round((completedCrop.width / 100) * image.naturalWidth)),
+        height: Math.max(1, Math.round((completedCrop.height / 100) * image.naturalHeight)),
       };
 
       const croppedImageBase64 = await getCroppedImg(imageUrl, pixelCrop, rotation);
@@ -101,16 +112,17 @@ export default function ImageEditorModal({ imageUrl, theme = 'dark', onClose, on
         <div className="relative flex-1 min-h-[300px] w-full bg-black/50 flex items-center justify-center p-4 overflow-auto custom-scrollbar">
           <ReactCrop
             crop={crop}
-            onChange={(c) => setCrop(c)}
-            onComplete={(c) => setCompletedCrop(c)}
+            onChange={(pixelCrop, percentCrop) => setCrop(percentCrop)}
+            onComplete={(pixelCrop, percentCrop) => setCompletedCrop(percentCrop)}
           >
             <img
               ref={imgRef}
-              src={imageUrl}
+              src={secureImageUrl}
               alt="Cortar imagem"
               className="max-h-[60vh] md:max-h-[65vh] w-auto object-contain"
               style={{ transform: `rotate(${rotation}deg)` }}
               onLoad={onImageLoad}
+              crossOrigin={isExternal ? "anonymous" : undefined}
             />
           </ReactCrop>
         </div>

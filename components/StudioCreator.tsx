@@ -52,6 +52,28 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
     }
   };
 
+  // MÁGICA DO CTRL+V: Intercepta imagens da área de transferência (Print Screen)
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf('image') !== -1) {
+        e.preventDefault(); // Impede o navegador de colar a imagem gigante bruta
+        const blob = items[i].getAsFile();
+        if (blob) {
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            const base64 = event.target?.result as string;
+            // Abre a imagem no nosso modal de recorte/compressão para garantir o padrão WebP!
+            setEditingImage(base64);
+          };
+          reader.readAsDataURL(blob);
+        }
+      }
+    }
+  };
+
   // MÁGICA: Prepara a imagem e abre o Modal de Corte
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -63,17 +85,35 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
     e.target.value = ''; 
   };
 
-  // Recebe a imagem processada, cortada, comprimida em WebP e injeta no texto ou substitui a existente
-  const handleCropConfirm = (base64Webp: string) => {
-    if (targetImgToUpdate) {
-       targetImgToUpdate.src = base64Webp;
-       setTargetImgToUpdate(null);
-    } else {
-       editorRef.current?.focus();
-       document.execCommand('insertHTML', false, `<br><img src="${base64Webp}" alt="Imagem anexada" style="max-width: 100%; border-radius: 8px; margin: 1rem auto; display: block;" /><br>`);
+  // Recebe a imagem processada, envia para a Nuvem (R2) e injeta a URL final
+  const handleCropConfirm = async (base64Webp: string) => {
+    setEditingImage(null); // Fecha o modal imediatamente para não travar a tela
+    
+    try {
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64Webp })
+      });
+
+      const data = await response.json();
+      
+      if (data.success) {
+        if (targetImgToUpdate) {
+           targetImgToUpdate.src = data.url;
+           setTargetImgToUpdate(null);
+        } else {
+           editorRef.current?.focus();
+           document.execCommand('insertHTML', false, `<br><img src="${data.url}" alt="Imagem anexada" style="max-width: 100%; border-radius: 8px; margin: 1rem auto; display: block;" /><br>`);
+        }
+        handleInput();
+      } else {
+        alert('Erro ao enviar imagem para a nuvem: ' + data.error);
+      }
+    } catch (error) {
+      console.error("Erro no upload do estúdio:", error);
+      alert('Falha na conexão ao enviar a imagem.');
     }
-    handleInput();
-    setEditingImage(null);
   };
 
   useEffect(() => {
@@ -198,7 +238,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
           <ToolbarButtons />
         </div>
         <div
-          ref={editorRef} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
+          ref={editorRef} onPaste={handlePaste} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
           contentEditable suppressContentEditableWarning
           data-placeholder={placeholder}
           className={`${baseClasses} p-4`}
@@ -235,7 +275,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
         <div className="flex-1 overflow-y-auto hide-scrollbar flex flex-col w-full">
           <div className="flex-1 min-h-0 pointer-events-none"></div>
           <div
-            ref={editorRef} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
+            ref={editorRef} onPaste={handlePaste} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
             contentEditable suppressContentEditableWarning
             data-placeholder={placeholder}
             className={`${baseClasses} shrink-0 relative z-10`}
@@ -256,7 +296,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
           <ToolbarButtons />
         </div>
         <div
-          ref={editorRef} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
+          ref={editorRef} onPaste={handlePaste} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
           contentEditable suppressContentEditableWarning
           data-placeholder={placeholder}
           className={`${baseClasses} py-2 text-sm overflow-hidden break-words`}

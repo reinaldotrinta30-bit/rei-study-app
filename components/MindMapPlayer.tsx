@@ -230,9 +230,28 @@ const CustomNode = ({ id, data, selected }: any) => {
     return () => document.removeEventListener('pointerdown', handleClickOutside, { capture: true });
   }, []);
 
-  const handleLocalCropConfirm = (base64Webp: string) => {
-    setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, image: base64Webp } } : n));
-    setLocalEditingImage(null);
+  const handleLocalCropConfirm = async (base64Webp: string) => {
+    setLocalEditingImage(null); // Fecha o modal imediatamente
+    
+    try {
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64Webp })
+      });
+
+      const data = await response.json();
+      
+      if (data.success) {
+        // Se a nuvem aceitou, injetamos a URL pública no nó!
+        setNodes(nds => nds.map(n => n.id === id ? { ...n, data: { ...n.data, image: data.url } } : n));
+      } else {
+        alert('Erro ao enviar imagem para a nuvem: ' + data.error);
+      }
+    } catch (error) {
+      console.error("Erro no upload do nó:", error);
+      alert('Falha na conexão ao enviar a imagem.');
+    }
   };
   
   const isLight = data.theme === 'light';
@@ -477,9 +496,28 @@ const FlowContent = ({ config, onExit }: any) => {
     e.target.value = '';
   };
 
-  const handleCropConfirm = (base64Webp: string) => {
-    updateSelectedStyle('image', base64Webp);
-    setEditingImage(null);
+  const handleCropConfirm = async (base64Webp: string) => {
+    setEditingImage(null); // Fecha o modal imediatamente
+    
+    try {
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64Webp })
+      });
+
+      const data = await response.json();
+      
+      if (data.success) {
+        // Injeta a URL pública da Cloudflare no mapa!
+        updateSelectedStyle('image', data.url);
+      } else {
+        alert('Erro ao enviar imagem para a nuvem: ' + data.error);
+      }
+    } catch (error) {
+      console.error("Erro no upload do mapa:", error);
+      alert('Falha na conexão ao enviar a imagem.');
+    }
   };
 
   useEffect(() => {

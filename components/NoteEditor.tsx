@@ -291,9 +291,30 @@ const RichTextNode = ({ id, data, selected }: any) => {
 
   const [isFocused, setIsFocused] = useState(false); // NOVO: Controla se o usuário está com o cursor dentro do texto
 
-  const handleCropConfirm = (base64Webp: string) => {
-    editor?.chain().focus().setImage({ src: base64Webp }).run();
+  const handleCropConfirm = async (base64Webp: string) => {
+    // 1. Fecha o modal de recorte na hora para não travar a tela do usuário
     setEditingImage(null);
+    
+    try {
+      // 2. Chama a nossa API mágica passando a imagem recortada
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64Webp })
+      });
+
+      const data = await response.json();
+      
+      // 3. Se a nuvem aceitou, injetamos a URL pública no TipTap!
+      if (data.success) {
+        editor?.chain().focus().setImage({ src: data.url }).run();
+      } else {
+        alert('Erro ao enviar imagem para a nuvem: ' + data.error);
+      }
+    } catch (error) {
+      console.error("Erro no upload:", error);
+      alert('Falha na conexão ao enviar a imagem.');
+    }
   };
 
   const editor = useEditor({
