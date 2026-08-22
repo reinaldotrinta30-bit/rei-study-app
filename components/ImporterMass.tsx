@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ArrowLeft, Database, Code2, Loader2, CheckCircle2, AlertTriangle, Crown, ChevronRight, Folder, FolderOpen, Wand2, X, Copy, FileText, BrainCircuit, BookOpen, Paperclip } from 'lucide-react';
+import { ArrowLeft, Database, Code2, Loader2, CheckCircle2, AlertTriangle, Crown, ChevronRight, Folder, FolderOpen, Wand2, X, Copy, FileText, BrainCircuit, BookOpen, Paperclip, Image as ImageIcon, UploadCloud } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
+import ImageEditorModal from './ImageEditorModal';
 
 interface ImporterMassProps {
   onExit?: () => void;
@@ -89,6 +90,11 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
   const [selectedProvider, setSelectedProvider] = useState<'gemini' | 'gemini_lite' | 'openai' | 'groq'>('gemini');
   const [attachments, setAttachments] = useState<{name: string, type: string, base64: string}[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // === MÁGICA: INTERCEPTADOR DE IMAGENS PENDENTES ===
+  const [editingImage, setEditingImage] = useState<string | null>(null);
+  const uploadFileInputRef = useRef<HTMLInputElement>(null);
+  const pendingCount = (jsonText.match(/\[IMAGEM_PENDENTE\]/g) || []).length;
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -276,6 +282,11 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
       if (pbFoco === 'Lei Seca') p += `\nFoque na "Letra da Lei" (Lei Seca), explorando prazos, exceções e trocas de palavras clássicas de bancas.\n`;
       if (pbFoco === 'Jurisprudência') p += `\nFoque na jurisprudência predominante e nas súmulas dos tribunais superiores (STF/STJ) sobre o tema.\n`;
       if (pbFoco === 'Casos Práticos') p += `\nCrie as questões utilizando Situações Hipotéticas (Casos Práticos) para que o candidato aplique a teoria no caso concreto.\n`;
+    }
+
+    // === MÁGICA: REFORÇO DA REGRA DE IMAGENS PARA O FORMATO JSON ===
+    if (pbOrigem === 'extrair_pdf') {
+      p += `\nREGRA DE IMAGENS E GRÁFICOS: Se no material original a questão exigir análise de uma imagem, tirinha, tabela ou gráfico que você não consegue ler, NÃO tente adivinhar. Insira EXATAMENTE a tag [IMAGEM_PENDENTE] no meio do texto (enunciado, alternativa ou justificativa) onde a imagem deveria estar, preservando o resto da estrutura JSON intacta.\n`;
     }
 
     p += `\nRegra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois, sem introduções ou explicações. O JSON deve seguir estritamente esta estrutura e nomes de chaves:\n\n`;
@@ -466,6 +477,63 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
     finally { setIsGeneratingNOB(false); }
   };
 
+  // === MÁGICA DA IMAGEM: Upload e Substituição no JSON ===
+  const handleCropConfirm = async (base64Webp: string) => {
+    setEditingImage(null); // Fecha o modal imediatamente
+    setStatus({ tipo: 'idle', msg: 'Enviando imagem para a nuvem...' });
+    
+    try {
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64Webp })
+      });
+      const data = await response.json();
+      
+      if (data.success) {
+        // MÁGICA 1: Margens perfeitamente simétricas controladas apenas via CSS (sem <br> duplos)
+        const imgHtml = `<img src='${data.url}' alt='Imagem anexada' style='max-width: 100%; border-radius: 8px; margin: 1.5rem auto; display: block;' />`;
+        
+        // MÁGICA 2: A função () => imgHtml garante que o JavaScript injete o texto exato, sem bugar o resto do arquivo!
+        setJsonText(prev => prev.replace(/\[IMAGEM_PENDENTE\]/, () => imgHtml));
+        
+        setStatus({ tipo: 'success', msg: 'Imagem processada e injetada com sucesso no código JSON!' });
+      } else {
+        setStatus({ tipo: 'error', msg: 'Erro ao enviar imagem: ' + data.error });
+      }
+    } catch (error) {
+      setStatus({ tipo: 'error', msg: 'Falha na conexão ao enviar a imagem.' });
+    }
+  };
+
+  const handlePasteImage = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (pendingCount > 0) {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.indexOf('image') !== -1) {
+          e.preventDefault(); // Bloqueia a colagem bruta do Windows/Mac
+          const blob = items[i].getAsFile();
+          if (blob) {
+            const reader = new FileReader();
+            reader.onload = (event) => setEditingImage(event.target?.result as string);
+            reader.readAsDataURL(blob);
+          }
+          return;
+        }
+      }
+    }
+  };
+
+  const handleUploadImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => setEditingImage(event.target?.result as string);
+    reader.readAsDataURL(file);
+    if (e.target) e.target.value = '';
+  };
+
   // === IMPORTAÇÃO MANUAL CLÁSSICA ===
   const handleImport = async () => {
     if (!jsonText.trim()) { setStatus({ tipo: 'error', msg: 'Cole o código JSON gerado pela IA antes de continuar.' }); return; }
@@ -480,6 +548,11 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
 
   return (
     <div className="fixed inset-0 z-[99999] flex flex-col h-[100dvh] w-screen bg-fundo text-texto font-sans overflow-hidden animate-in fade-in zoom-in-95 duration-200 transition-colors">
+
+      {/* PORTAL DO EDITOR DE IMAGENS */}
+      {editingImage && (
+        <ImageEditorModal imageUrl={editingImage} theme={theme} onClose={() => setEditingImage(null)} onConfirm={handleCropConfirm} />
+      )}
 
       <input type="file" multiple ref={fileInputRef} className="hidden" onChange={handleFileSelect} accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" />
       
@@ -581,6 +654,27 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
               </div>
             </div>
 
+            {/* O RADAR DE IMAGENS PENDENTES */}
+            {pendingCount > 0 && (
+              <div className={`mb-6 border p-4 md:p-5 rounded-2xl flex flex-col gap-3 shadow-md animate-in zoom-in-95 transition-colors ${isLight ? 'bg-amber-50 border-amber-300' : 'bg-yellow-500/10 border-yellow-500/30'}`}>
+                <div className="flex items-center gap-3">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isLight ? 'bg-amber-200 text-amber-700' : 'bg-yellow-500/20 text-yellow-500'}`}>
+                    <ImageIcon size={20} />
+                  </div>
+                  <div>
+                    <h3 className={`font-black text-sm md:text-base ${isLight ? 'text-amber-700' : 'text-yellow-500'}`}>{pendingCount} {pendingCount === 1 ? 'Imagem Pendente Detectada' : 'Imagens Pendentes Detectadas'}</h3>
+                    <p className={`text-xs md:text-sm mt-0.5 ${isLight ? 'text-amber-700/80' : 'text-yellow-500/80'}`}>O NOB deixou espaços para imagens. Clique na caixa de código abaixo e dê <strong>CTRL+V</strong> para colar a próxima imagem, ou faça o upload manualmente.</p>
+                  </div>
+                </div>
+                <div className="flex justify-end mt-2">
+                   <button onClick={() => uploadFileInputRef.current?.click()} className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-sm ${isLight ? 'bg-white border border-amber-300 text-amber-700 hover:bg-amber-100' : 'bg-fundo border border-yellow-500/30 text-yellow-500 hover:bg-yellow-500/10'}`}>
+                     <UploadCloud size={16} /> Subir Imagem do PC
+                   </button>
+                   <input type="file" accept="image/*" ref={uploadFileInputRef} className="hidden" onChange={handleUploadImage} />
+                </div>
+              </div>
+            )}
+
             {/* CAIXA DE CÓDIGO */}
             <div className="flex flex-col flex-1">
               <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider block mb-2 flex justify-between">
@@ -589,8 +683,9 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
               <textarea 
                 value={jsonText} 
                 onChange={(e) => setJsonText(e.target.value)} 
+                onPaste={handlePasteImage}
                 placeholder='Cole o bloco de código [ { ... } ] aqui...'
-                className={`w-full h-[200px] md:h-[300px] bg-fundo border border-borda rounded-2xl p-4 md:p-5 text-xs md:text-sm font-mono whitespace-pre focus:outline-none hide-scrollbar md:custom-scrollbar shadow-inner transition-colors ${isLight ? 'text-emerald-700 placeholder:text-emerald-700/60 focus:border-sky-500' : 'text-[#a6e22e] placeholder:text-[#a6e22e]/60 focus:border-[#00a8e1]'}`}
+                className={`w-full h-[200px] md:h-[300px] bg-fundo border border-borda rounded-2xl p-4 md:p-5 text-xs md:text-sm font-mono whitespace-pre focus:outline-none hide-scrollbar md:custom-scrollbar shadow-inner transition-colors ${pendingCount > 0 ? (isLight ? 'ring-2 ring-amber-400 border-amber-400' : 'ring-2 ring-yellow-500 border-yellow-500') : (isLight ? 'text-emerald-700 placeholder:text-emerald-700/60 focus:border-sky-500' : 'text-[#a6e22e] placeholder:text-[#a6e22e]/60 focus:border-[#00a8e1]')}`}
               />
             </div>
 

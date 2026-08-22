@@ -650,7 +650,12 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
           .rotate-y-180 { transform: rotateY(180deg); } 
           .question-content ul, .question-explanation ul { list-style-type: disc !important; padding-left: 1.5rem !important; } 
           .question-content ol, .question-explanation ol { list-style-type: decimal !important; padding-left: 1.5rem !important; } 
-          ${isLight ? `.question-content, .question-explanation { color: var(--color-texto); font-weight: 500; } .question-content strong, .question-explanation strong { color: #111827; }` : ''}
+          ${isLight ? `.question-content, .question-explanation, .flashcard-content { color: var(--color-texto); font-weight: 500; } .question-content strong, .question-explanation strong, .flashcard-content strong { color: #111827; }` : ''}
+          
+          /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
+          .question-content p, .question-explanation p, .flashcard-content p { margin-bottom: 0.75rem; }
+          .question-content p:last-child, .question-explanation p:last-child, .flashcard-content p:last-child { margin-bottom: 0; }
+          .question-content img, .question-explanation img, .flashcard-content img { margin: 1.5rem auto !important; }
         `}} />
         <header className={`grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
           <div className="flex justify-start"><button onClick={() => setIsAnalyzing(false)} className="flex items-center gap-2 text-opaco hover:text-texto font-bold"><ArrowLeft size={20} /> <span className="hidden md:inline">Voltar ao Resumo</span></button></div>
@@ -688,7 +693,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                     <div className="p-5 md:p-8">
                        {isQ ? (
                          <div className="flex flex-col gap-5 md:gap-6">
-                            <div className="text-base md:text-lg font-medium leading-relaxed break-words whitespace-pre-wrap question-content" dangerouslySetInnerHTML={{ __html: item.content.prompt }} />
+                            <div className="text-base md:text-lg font-medium leading-relaxed break-words   question-content" dangerouslySetInnerHTML={{ __html: item.content.prompt }} />
                             <div className="flex flex-col gap-2 md:gap-3">
                                {(item?.content?.options || []).map((opt: any) => {
                                  const isCorrect = item?.content?.correct_answer?.[0] === opt.id;
@@ -699,7 +704,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                                  return (
                                    <div key={opt.id} className={`p-3 md:p-4 border rounded-2xl flex items-start gap-3 md:gap-4 transition-colors ${bgClass}`}>
                                       <div className={`w-6 h-6 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-xs md:text-sm border mt-0.5 md:mt-0 ${isCorrect ? (isLight ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-green-500 text-white border-green-500') : isSelected && !isCorrect ? (isLight ? 'bg-red-500 text-white border-red-500' : 'bg-red-500 text-white border-red-500') : (isLight ? 'bg-white text-opaco border-borda shadow-sm' : 'border-white/10 text-[#8197a4]')}`}>{isCorrect ? <CheckCircle2 size={14} className="md:w-4 md:h-4"/> : isSelected && !isCorrect ? <XCircle size={14} className="md:w-4 md:h-4"/> : opt.id}</div>
-                                      <div className="flex-1 min-w-0 flex items-center min-h-[24px] md:min-h-[32px]"><span className={`text-sm md:text-base leading-relaxed block break-words whitespace-pre-wrap ${isCorrect ? (isLight ? 'text-emerald-700 font-bold' : 'text-green-400 font-medium') : isSelected && !isCorrect ? (isLight ? 'text-red-700' : 'text-red-400') : (isLight ? 'text-texto' : 'text-[#8197a4]')}`} dangerouslySetInnerHTML={{ __html: opt.text }} /></div>
+                                      <div className="flex-1 min-w-0 flex items-center min-h-[24px] md:min-h-[32px]"><span className={`text-sm md:text-base leading-relaxed block break-words   ${isCorrect ? (isLight ? 'text-emerald-700 font-bold' : 'text-green-400 font-medium') : isSelected && !isCorrect ? (isLight ? 'text-red-700' : 'text-red-400') : (isLight ? 'text-texto' : 'text-[#8197a4]')}`} dangerouslySetInnerHTML={{ __html: opt.text }} /></div>
                                    </div>
                                  )
                                })}
@@ -707,7 +712,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                             {item.content.explanation && (
                               <div className={`mt-2 md:mt-4 p-5 md:p-6 rounded-2xl border shadow-inner ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
                                 <h4 className={`text-[11px] md:text-sm font-bold uppercase tracking-wider mb-3 md:mb-4 flex items-center gap-1.5 md:gap-2 ${isLight ? 'text-purple-600' : 'text-[#8197a4]'}`}><Target size={14} className="md:w-4 md:h-4"/> Comentário da Questão</h4>
-                                <div className="text-xs md:text-sm leading-relaxed break-words whitespace-pre-wrap question-explanation" dangerouslySetInnerHTML={{ __html: item.content.explanation }} />
+                                <div className="text-xs md:text-sm leading-relaxed break-words   question-explanation" dangerouslySetInnerHTML={{ __html: item.content.explanation }} />
                               </div>
                             )}
                          </div>
@@ -715,11 +720,11 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                          <div className="flex flex-col gap-4 md:gap-6">
                             <div className={`p-5 md:p-6 rounded-2xl border text-center shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
                               <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-2 block">Frente (Pergunta)</span>
-                              <div className="text-base md:text-lg font-bold leading-relaxed break-words whitespace-pre-wrap question-content" dangerouslySetInnerHTML={{ __html: item.content.front }} />
+                              <div className="text-base md:text-lg font-bold leading-relaxed break-words   question-content" dangerouslySetInnerHTML={{ __html: item.content.front }} />
                             </div>
                             <div className={`p-5 md:p-6 rounded-2xl border text-center shadow-sm ${isLight ? 'bg-orange-50 border-orange-200' : 'bg-orange-500/5 border-orange-500/20'}`}>
                               <span className={`text-[10px] font-bold uppercase tracking-widest mb-2 block ${isLight ? 'text-orange-700' : 'text-orange-500'}`}>Verso (Resposta Oculta)</span>
-                              <div className="text-base md:text-lg font-medium leading-relaxed break-words whitespace-pre-wrap question-content" dangerouslySetInnerHTML={{ __html: item.content.back }} />
+                              <div className="text-base md:text-lg font-medium leading-relaxed break-words   question-content" dangerouslySetInnerHTML={{ __html: item.content.back }} />
                             </div>
                          </div>
                        )}
@@ -925,6 +930,11 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
           .question-content, .question-explanation, .flashcard-content { color: var(--color-texto); font-weight: 500; }
           .question-content strong, .question-explanation strong, .flashcard-content strong { color: #111827; }
         ` : ''}
+
+        /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
+        .question-content p, .question-explanation p, .flashcard-content p { margin-bottom: 0.75rem; }
+        .question-content p:last-child, .question-explanation p:last-child, .flashcard-content p:last-child { margin-bottom: 0; }
+        .question-content img, .question-explanation img, .flashcard-content img { margin: 1.5rem auto !important; }
       `}} />
       
       {/* CABEÇALHO HÍBRIDO ESTRATÉGICO */}
@@ -1002,7 +1012,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
               </div>
               
               <div className="px-5 md:px-8 pt-0 pb-6 flex flex-col gap-6 md:gap-8 w-full">
-                 <h2 className="text-lg md:text-2xl font-bold leading-relaxed break-words whitespace-pre-wrap question-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
+                 <h2 className="text-lg md:text-2xl font-bold leading-relaxed break-words   question-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
                  <div className="flex flex-col gap-2 md:gap-3 w-full">
                     {(currentItem?.content?.options || []).map((opt: any) => {
                       const isOptSelected = selectedOption === opt.id || responses[currentIndex]?.option === opt.id;
@@ -1032,7 +1042,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                               {isAnswered && isOptCorrect ? <CheckCircle2 size={14} className="md:w-4 md:h-4"/> : isAnswered && isOptSelected && !isOptCorrect ? <XCircle size={14} className="md:w-4 md:h-4"/> : opt.id}
                             </div>
                             <div className="flex-1 min-w-0 flex items-center min-h-[28px] md:min-h-[32px]">
-                               <span className={`text-sm md:text-base leading-relaxed block break-words whitespace-pre-wrap transition-colors w-full ${!isAnswered && isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
+                               <span className={`text-sm md:text-base leading-relaxed block break-words   transition-colors w-full ${!isAnswered && isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
                             </div>
                           </div>
                         </div>
@@ -1046,7 +1056,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                            <h4 className={`text-xs md:text-sm font-bold uppercase tracking-wider flex items-center gap-1.5 md:gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-[#8197a4]'}`}><Target size={14} className="md:w-4 md:h-4"/> Comentário da Questão</h4>
                            {responses[currentIndex]?.isCorrect && !forceShowExp && <button onClick={() => setForceShowExp(true)} className="font-bold text-[10px] md:text-xs px-3 py-1.5 md:px-4 md:py-2 rounded-lg transition-colors cursor-pointer shadow-sm border text-sky-600 border-sky-100 hover:border-sky-300">Revelar</button>}
                          </div>
-                         {(!responses[currentIndex]?.isCorrect || forceShowExp) && <div className={`text-xs md:text-sm leading-relaxed break-words whitespace-pre-wrap question-explanation mt-3 md:mt-4 pt-3 md:pt-4 border-t transition-colors ${isLight ? 'border-borda text-texto' : 'text-white/90 border-white/5'}`} dangerouslySetInnerHTML={{ __html: currentItem.content.explanation }} />}
+                         {(!responses[currentIndex]?.isCorrect || forceShowExp) && <div className={`text-xs md:text-sm leading-relaxed break-words   question-explanation mt-3 md:mt-4 pt-3 md:pt-4 border-t transition-colors ${isLight ? 'border-borda text-texto' : 'text-white/90 border-white/5'}`} dangerouslySetInnerHTML={{ __html: currentItem.content.explanation }} />}
                        </div>
                     </div>
                  )}
@@ -1107,7 +1117,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                          <span className={`absolute top-6 left-6 transition-colors pointer-events-none ${isLight ? 'text-orange-200 group-hover:text-orange-600' : 'text-orange-500/30 group-hover:text-orange-500'}`}><Zap size={28}/></span>
                          <div className={`absolute top-16 bottom-16 left-6 right-6 overflow-hidden flex ${isDraggingCard ? 'pointer-events-none' : 'pointer-events-auto'}`} style={{ touchAction: 'none' }}>
                              <div className="m-auto w-full py-2 pointer-events-none">
-                               <h2 className="text-xl md:text-2xl font-bold leading-relaxed whitespace-pre-wrap break-words flashcard-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.front }} />
+                               <h2 className="text-xl md:text-2xl font-bold leading-relaxed   break-words flashcard-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.front }} />
                              </div>
                          </div>
                          {!isFlipped && <span className={`absolute bottom-6 font-bold text-[10px] md:text-xs uppercase tracking-widest animate-pulse flex items-center gap-2 px-4 py-2 rounded-full border shadow-sm pointer-events-none transition-colors ${isLight ? 'text-opaco bg-fundo border-borda' : 'text-[#8197a4] bg-[#0f171e] border-white/5'}`}>Toque no centro para virar</span>}
@@ -1118,7 +1128,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                          <span className={`absolute top-6 right-6 pointer-events-none ${isLight ? 'text-emerald-500/50' : 'text-green-500/30'}`}><CheckCircle2 size={28}/></span>
                          <div className={`absolute top-16 bottom-16 left-6 right-6 overflow-hidden flex ${isDraggingCard ? 'pointer-events-none' : 'pointer-events-auto'}`} style={{ touchAction: 'none' }}>
                              <div className="m-auto w-full py-2 pointer-events-none">
-                               <h3 className="text-lg md:text-xl font-medium leading-relaxed whitespace-pre-wrap break-words flashcard-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.back }} />
+                               <h3 className="text-lg md:text-xl font-medium leading-relaxed   break-words flashcard-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.back }} />
                              </div>
                          </div>
                          <span className={`absolute bottom-6 font-bold text-[10px] md:text-xs uppercase tracking-widest animate-pulse flex items-center gap-2 px-4 py-2 rounded-full border shadow-sm pointer-events-none transition-colors ${isLight ? 'text-opaco bg-fundo border-borda' : 'text-[#8197a4] bg-[#0f171e] border-white/5'}`}>Arraste para responder</span>

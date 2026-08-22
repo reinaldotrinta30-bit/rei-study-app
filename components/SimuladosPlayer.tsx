@@ -649,12 +649,18 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
           .transform-style-3d { transform-style: preserve-3d; }
           .backface-hidden { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
           .rotate-y-180 { transform: rotateY(180deg); }
-          .question-content ul, .question-explanation ul { list-style-type: disc !important; padding-left: 1.5rem !important; }
-          .question-content ol, .question-explanation ol { list-style-type: decimal !important; padding-left: 1.5rem !important; }
+          .question-content ul, .question-explanation ul, .flashcard-content ul { list-style-type: disc !important; padding-left: 1.5rem !important; }
+          .question-content ol, .question-explanation ol, .flashcard-content ol { list-style-type: decimal !important; padding-left: 1.5rem !important; }
+          
           ${isLight ? `
-            .question-content, .question-explanation { color: var(--color-texto); font-weight: 500; }
-            .question-content strong, .question-explanation strong { color: #111827; }
+            .question-content, .question-explanation, .flashcard-content { color: var(--color-texto); font-weight: 500; }
+            .question-content strong, .question-explanation strong, .flashcard-content strong { color: #111827; }
           ` : ''}
+
+          /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
+          .question-content p, .question-explanation p, .flashcard-content p { margin-bottom: 0.75rem; }
+          .question-content p:last-child, .question-explanation p:last-child, .flashcard-content p:last-child { margin-bottom: 0; }
+          .question-content img, .question-explanation img, .flashcard-content img { margin: 1.5rem auto !important; }
         `}} />
         
         <header className={`grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
@@ -707,7 +713,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                     <div className="p-5 md:p-8">
                        {isQ ? (
                          <div className="flex flex-col gap-5 md:gap-6">
-                            <div className="text-base md:text-lg font-medium leading-relaxed break-words whitespace-pre-wrap question-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.prompt }} />
+                            <div className="text-base md:text-lg font-medium leading-relaxed break-words   question-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.prompt }} />
                             <div className="flex flex-col gap-2 md:gap-3">
                                {(item?.content?.options || []).map((opt: any) => {
                                  const isCorrect = item?.content?.correct_answer?.[0] === opt.id;
@@ -723,7 +729,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                                         {isCorrect ? <CheckCircle2 size={14} className="md:w-4 md:h-4"/> : isSelected && !isCorrect ? <XCircle size={14} className="md:w-4 md:h-4"/> : opt.id}
                                       </div>
                                       <div className="flex-1 min-w-0 flex items-center min-h-[24px] md:min-h-[32px]">
-                                        <span className={`text-sm md:text-base leading-relaxed block break-words whitespace-pre-wrap transition-colors ${isCorrect ? (isLight ? 'text-emerald-700 font-bold' : 'text-green-400 font-medium') : isSelected && !isCorrect ? (isLight ? 'text-red-700' : 'text-red-400') : (isLight ? 'text-texto' : 'text-[#8197a4]')}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
+                                        <span className={`text-sm md:text-base leading-relaxed block break-words   transition-colors ${isCorrect ? (isLight ? 'text-emerald-700 font-bold' : 'text-green-400 font-medium') : isSelected && !isCorrect ? (isLight ? 'text-red-700' : 'text-red-400') : (isLight ? 'text-texto' : 'text-[#8197a4]')}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
                                       </div>
                                    </div>
                                  )
@@ -732,7 +738,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                             {item.content.explanation && (
                               <div className={`mt-2 md:mt-4 p-5 md:p-6 rounded-2xl border transition-colors ${isLight ? 'bg-fundo border-borda shadow-inner' : 'bg-[#0f171e] border-white/5'}`}>
                                 <h4 className={`text-[11px] md:text-sm font-bold uppercase tracking-wider mb-3 md:mb-4 flex items-center gap-1.5 md:gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-[#8197a4]'}`}><Target size={14} className="md:w-4 md:h-4"/> Comentário da Questão</h4>
-                                <div className="text-xs md:text-sm leading-relaxed break-words whitespace-pre-wrap question-explanation transition-colors" dangerouslySetInnerHTML={{ __html: item.content.explanation }} />
+                                <div className="text-xs md:text-sm leading-relaxed break-words   question-explanation transition-colors" dangerouslySetInnerHTML={{ __html: item.content.explanation }} />
                               </div>
                             )}
                          </div>
@@ -740,11 +746,11 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                          <div className="flex flex-col gap-4 md:gap-6">
                             <div className={`p-5 md:p-6 rounded-2xl border text-center transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
                               <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-2 md:mb-3 block transition-colors">Frente (Pergunta)</span>
-                              <div className="text-base md:text-lg font-bold leading-relaxed break-words whitespace-pre-wrap question-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.front }} />
+                              <div className="text-base md:text-lg font-bold leading-relaxed break-words   question-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.front }} />
                             </div>
                             <div className={`p-5 md:p-6 rounded-2xl border text-center relative overflow-hidden transition-colors shadow-sm ${isLight ? 'bg-orange-50 border-orange-200' : 'bg-orange-500/5 border-orange-500/20'}`}>
                               <span className={`text-[10px] font-bold uppercase tracking-widest mb-2 md:mb-3 block transition-colors ${isLight ? 'text-orange-700' : 'text-orange-500'}`}>Verso (Resposta Oculta)</span>
-                              <div className="text-base md:text-lg font-medium leading-relaxed break-words whitespace-pre-wrap question-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.back }} />
+                              <div className="text-base md:text-lg font-medium leading-relaxed break-words   question-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.back }} />
                             </div>
                          </div>
                        )}
@@ -936,12 +942,18 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
           max-width: 100%;
         }
 
-        .question-content ul, .question-explanation ul { list-style-type: disc !important; padding-left: 1.5rem !important; }
-        .question-content ol, .question-explanation ol { list-style-type: decimal !important; padding-left: 1.5rem !important; }
+        .question-content ul, .question-explanation ul, .flashcard-content ul { list-style-type: disc !important; padding-left: 1.5rem !important; text-align: left; }
+        .question-content ol, .question-explanation ol, .flashcard-content ol { list-style-type: decimal !important; padding-left: 1.5rem !important; text-align: left; }
+        
         ${isLight ? `
-          .question-content, .question-explanation { color: var(--color-texto); font-weight: 500; }
-          .question-content strong, .question-explanation strong { color: #111827; }
+          .question-content, .question-explanation, .flashcard-content { color: var(--color-texto); font-weight: 500; }
+          .question-content strong, .question-explanation strong, .flashcard-content strong { color: #111827; }
         ` : ''}
+
+        /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
+        .question-content p, .question-explanation p, .flashcard-content p { margin-bottom: 0.75rem; }
+        .question-content p:last-child, .question-explanation p:last-child, .flashcard-content p:last-child { margin-bottom: 0; }
+        .question-content img, .question-explanation img, .flashcard-content img { margin: 1.5rem auto !important; }
       `}} />
       
       <header className={`flex justify-between items-center p-4 md:p-6 border-b z-30 shrink-0 transition-colors shadow-md ${isLight ? 'bg-white border-borda' : 'bg-[#19222c] border-white/5'}`}>
@@ -1009,7 +1021,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
               {isQuestion ? (
                 <div className="flex flex-col w-full h-full">
                   <div className="px-5 md:px-8 pt-0 pb-6 flex flex-col gap-6 md:gap-8 w-full">
-                     <h2 className="text-lg md:text-2xl font-bold leading-relaxed break-words whitespace-pre-wrap question-content transition-colors mt-2 md:mt-4" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
+                     <h2 className="text-lg md:text-2xl font-bold leading-relaxed break-words   question-content transition-colors mt-2 md:mt-4" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
                      
                      <div className="flex flex-col gap-2 md:gap-3 w-full">
                         {(currentItem?.content?.options || []).map((opt: any) => {
@@ -1053,7 +1065,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                                    {opt.id}
                                  </div>
                                  <div className="flex-1 min-w-0 flex items-center min-h-[28px] md:min-h-[32px]">
-                                   <span className={`text-sm md:text-base leading-relaxed block break-words whitespace-pre-wrap transition-colors w-full ${isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
+                                   <span className={`text-sm md:text-base leading-relaxed block break-words   transition-colors w-full ${isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
                                  </div>
                                </div>
                             </div>
@@ -1101,7 +1113,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                            {/* Textos bloqueados ao toque direto para evitar seleção que trava o card */}
                            <div className="absolute inset-0 pt-20 pb-16 px-6 flex flex-col overflow-hidden" style={{ touchAction: 'none' }}>
                               <div className="m-auto w-full py-2 pointer-events-none">
-                                <h2 className="text-lg md:text-2xl font-bold leading-relaxed whitespace-pre-wrap break-words question-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.front }} />
+                                <h2 className="text-lg md:text-2xl font-bold leading-relaxed   break-words question-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.front }} />
                               </div>
                            </div>
 

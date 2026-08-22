@@ -199,7 +199,7 @@ export async function syncDatabase() {
                   
                   if (levelChunk.length > 0) {
                      // 2. Envia apenas a camada atual para a nuvem
-                     const { error } = await supabase.from(tableName).insert(levelChunk);
+                     const { error } = await supabase.from(tableName).upsert(levelChunk);
                      if (error) {
                         console.error(`Erro na nuvem ao subir lote de ${tableName}:`, error);
                         break; // Se a camada falhar, aborta para não quebrar os filhos nem as planner_tasks
@@ -210,13 +210,13 @@ export async function syncDatabase() {
                      pending = pending.filter(p => !chunkIds.includes(p.id));
                   } else {
                      // Fuga de segurança: Se sobrar itens com referência fantasma, empurra de uma vez
-                     await supabase.from(tableName).insert(pending);
+                     await supabase.from(tableName).upsert(pending);
                      break;
                   }
                }
             } else {
                // Para arquivos comuns (questões, notas), envia tudo de uma vez
-               const { error } = await supabase.from(tableName).insert(cleanCreated);
+               const { error } = await supabase.from(tableName).upsert(cleanCreated);
                if (error) console.error(`Erro ao enviar novos dados para ${tableName}:`, error);
             }
           }

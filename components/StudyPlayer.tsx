@@ -518,26 +518,40 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
     return (
       <div className={`h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
         <style dangerouslySetInnerHTML={{__html: `
-          .hide-scrollbar::-webkit-scrollbar { display: none; }
-          .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-          /* BLINDAGEM DE IMAGENS E MATEMÁTICA (ANTI-QUEBRA DE TELA) */
-          main img {
-            max-width: 100%;
-            height: auto;
-            border-radius: 8px;
-            margin: 0.25rem auto;
-            display: block;
-            border: 1px solid rgba(150, 150, 150, 0.2);
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-          }
-          .math-display {
-            overflow-x: auto;
-            overflow-y: hidden;
-            padding-block: 0.5rem;
-            max-width: 100%;
-          }
-        `}} />
+        /* BLINDAGEM DE IMAGENS E MATEMÁTICA (ANTI-QUEBRA DE TELA) */
+        main img {
+          max-width: 100%;
+          height: auto;
+          border-radius: 8px;
+          margin: 0.25rem auto;
+          display: block;
+          border: 1px solid rgba(150, 150, 150, 0.2);
+          box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .math-display {
+          overflow-x: auto;
+          overflow-y: hidden;
+          padding-block: 0.5rem;
+          max-width: 100%;
+        }
+
+        .question-content ul, .question-explanation ul { list-style-type: disc !important; padding-left: 1.5rem !important; }
+        .question-content ol, .question-explanation ol { list-style-type: decimal !important; padding-left: 1.5rem !important; }
+        
+        /* Ajuste fino de tipografia no modo Claro para a questão ser perfeitamente legível */
+        ${isLight ? `
+          .question-content, .question-explanation { color: var(--color-texto); font-weight: 500; }
+          .question-content strong, .question-explanation strong { color: #111827; }
+        ` : ''}
+
+        /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
+        .question-content p, .question-explanation p { margin-bottom: 0.75rem; }
+        .question-content p:last-child, .question-explanation p:last-child { margin-bottom: 0; }
+        .question-content img, .question-explanation img { margin: 1.5rem auto !important; }
+      `}} />
         
         <header className={`grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
           <div className="flex justify-start">
@@ -722,7 +736,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
               <div className="px-5 md:px-8 pt-0 pb-6 flex flex-col gap-6 md:gap-8 w-full">
                  
                  <h2 
-                    className="text-lg md:text-2xl font-bold leading-relaxed break-words whitespace-pre-wrap question-content transition-colors"
+                    className="text-lg md:text-2xl font-bold leading-relaxed break-words question-content transition-colors"
                     dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }}
                  />
                  
@@ -788,7 +802,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
                             
                             <div className="flex-1 min-w-0 flex items-center min-h-[28px] md:min-h-[32px]">
                               <span 
-                                 className={`text-sm md:text-base leading-relaxed block break-words whitespace-pre-wrap transition-colors w-full ${!isAnswered && isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`}
+                                 className={`text-sm md:text-base leading-relaxed block break-words transition-colors w-full ${!isAnswered && isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`}
                                  dangerouslySetInnerHTML={{ __html: opt.text }}
                               />
                             </div>
@@ -818,7 +832,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
                          
                          {(!responses[currentIndex]?.isCorrect || forceShowExp) && (
                            <div 
-                              className={`text-xs md:text-sm leading-relaxed break-words whitespace-pre-wrap question-explanation mt-3 md:mt-4 pt-3 md:pt-4 border-t transition-colors ${isLight ? 'border-borda text-texto' : 'text-white/90 border-white/5'}`}
+                              className={`text-xs md:text-sm leading-relaxed break-words question-explanation mt-3 md:mt-4 pt-3 md:pt-4 border-t transition-colors ${isLight ? 'border-borda text-texto' : 'text-white/90 border-white/5'}`}
                               dangerouslySetInnerHTML={{ __html: currentItem.content.explanation }}
                            />
                          )}
