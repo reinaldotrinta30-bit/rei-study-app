@@ -96,6 +96,34 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
   const uploadFileInputRef = useRef<HTMLInputElement>(null);
   const pendingCount = (jsonText.match(/\[IMAGEM_PENDENTE\]/g) || []).length;
 
+  // NOVO: EXTRAÇÃO DO CONTEXTO DA IMAGEM (Teleprompter Avançado)
+  let imageContext = "";
+  let previewItem: any = null;
+
+  if (pendingCount > 0) {
+    try {
+      // 1. TENTA LER O JSON E ACHAR A QUESTÃO PERFEITA
+      const parsed = JSON.parse(jsonText);
+      const arrayDados = Array.isArray(parsed.dados) ? parsed.dados : [parsed.dados];
+      
+      // Procura exatamente qual objeto de questão contém a tag pendente
+      previewItem = arrayDados.find((item: any) => JSON.stringify(item).includes('[IMAGEM_PENDENTE]'));
+    } catch(e) {
+      // 2. PLANO B: Se o JSON estiver quebrado (ex: apagou aspas sem querer), usa o fallback de texto limpo
+      const firstIndex = jsonText.indexOf('[IMAGEM_PENDENTE]');
+      if (firstIndex !== -1) {
+         const start = Math.max(0, firstIndex - 100);
+         const end = Math.min(jsonText.length, firstIndex + '[IMAGEM_PENDENTE]'.length + 100);
+         const rawSnippet = jsonText.substring(start, end);
+         let cleanText = rawSnippet.replace(/\\[nrt]/g, ' ').replace(/\n/g, ' ');
+         cleanText = cleanText.replace(/"[a-zA-Z0-9_]+"\s*:\s*/g, '');
+         cleanText = cleanText.replace(/"(multipla_escolha|certo_errado|flashcard|extracao_mista)"/g, '');
+         cleanText = cleanText.replace(/["{}\\,\n]/g, ' ');
+         imageContext = cleanText.replace(/\s+/g, ' ').trim();
+      }
+    }
+  }
+
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     files.forEach(file => {
@@ -112,6 +140,15 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
   const removeAttachment = (index: number) => {
     setAttachments(prev => prev.filter((_, i) => i !== index));
   };
+
+  // === MÁGICA: RESGATE DO RASCUNHO ENVIADO PELO NOB ===
+  useEffect(() => {
+    const draft = localStorage.getItem('reino_import_draft');
+    if (draft) {
+       setJsonText(draft);
+       localStorage.removeItem('reino_import_draft'); // Limpa a memória para não resgatar repetido depois
+    }
+  }, []);
 
   // MÁGICA: FUNÇÃO DE SAÍDA SEGURA E DO ESCUDO PROTETOR
   const handleSafeClose = useCallback(() => {
@@ -466,6 +503,16 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
       if (!data.success) throw new Error(data.error);
 
       let jsonExtracted = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+
+      // === MÁGICA: INTERCEPTADOR LOCAL (Joga pra caixa de texto em vez do banco) ===
+      if (jsonExtracted.includes('[IMAGEM_PENDENTE]')) {
+         setJsonText(jsonExtracted); // Joga o JSON na caixa
+         setIsPromptBuilderOpen(false); // Fecha o Estúdio
+         setAttachments([]); // Limpa a memória
+         setStatus({ tipo: 'success', msg: `📸 Imagens Detectadas! Insira as imagens no código abaixo antes de concluir.` });
+         return; // 🛑 ABORTA a injeção cega no banco de dados!
+      }
+
       const count = await executeInjection(jsonExtracted);
 
       setStatus({ tipo: 'success', msg: `✅ Fantástico! O NOB fabricou e injetou ${count} itens na sua pasta de destino.` });
@@ -663,9 +710,55 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                   </div>
                   <div>
                     <h3 className={`font-black text-sm md:text-base ${isLight ? 'text-amber-700' : 'text-yellow-500'}`}>{pendingCount} {pendingCount === 1 ? 'Imagem Pendente Detectada' : 'Imagens Pendentes Detectadas'}</h3>
-                    <p className={`text-xs md:text-sm mt-0.5 ${isLight ? 'text-amber-700/80' : 'text-yellow-500/80'}`}>O NOB deixou espaços para imagens. Clique na caixa de código abaixo e dê <strong>CTRL+V</strong> para colar a próxima imagem, ou faça o upload manualmente.</p>
+                    <p className={`text-xs md:text-sm mt-0.5 ${isLight ? 'text-amber-700/80' : 'text-yellow-500/80'}`}>O NOB deixou espaços para imagens. Dê <strong>CTRL+V</strong> na caixa abaixo para colar a próxima imagem.</p>
                   </div>
                 </div>
+
+                {/* NOVO: CAIXA DE CONTEXTO (PRÉVIA DO PLAYER) */}
+                {previewItem ? (
+                  <div className={`mt-2 p-4 md:p-5 rounded-2xl border shadow-md transition-colors ${isLight ? 'bg-white border-amber-300' : 'bg-superficie border-yellow-500/30'}`}>
+                    <div className="flex items-center gap-2 mb-4 border-b pb-3 border-borda/50">
+                       <span className={`px-2 py-1 rounded font-bold text-[9px] md:text-[10px] uppercase tracking-wider ${isLight ? 'bg-sky-50 text-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1]'}`}>Prévia da Questão</span>
+                       <span className={`text-[10px] md:text-xs font-bold ${isLight ? 'text-amber-700/70' : 'text-yellow-500/70'}`}>Veja onde a imagem se encaixa na prova:</span>
+                    </div>
+
+                    <div 
+                      className="text-sm md:text-base font-bold leading-relaxed mb-4" 
+                      dangerouslySetInnerHTML={{ 
+                        __html: (previewItem.enunciado || previewItem.pergunta || previewItem.frente || '').replace(/\[IMAGEM_PENDENTE\]/g, `<span style="display:inline-block; padding: 2px 8px; margin: 0 4px; border-radius: 6px; background: rgba(234, 179, 8, 0.15); color: #ca8a04; border: 1px dashed rgba(234, 179, 8, 0.6); font-size: 11px; font-weight: 800; animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;">📸 INSIRA A IMAGEM AQUI</span>`) 
+                      }} 
+                    />
+
+                    {previewItem.alternativas && (
+                      <div className="flex flex-col gap-2">
+                        {previewItem.alternativas.map((alt: string, i: number) => (
+                          <div 
+                            key={i} 
+                            className={`p-3 rounded-xl border text-xs md:text-sm font-medium ${isLight ? 'bg-fundo border-borda text-texto' : 'bg-[#0f171e] border-white/5 text-[#8197a4]'}`} 
+                            dangerouslySetInnerHTML={{ 
+                              __html: alt.replace(/\[IMAGEM_PENDENTE\]/g, `<span style="display:inline-block; padding: 2px 8px; margin: 0 4px; border-radius: 6px; background: rgba(234, 179, 8, 0.15); color: #ca8a04; border: 1px dashed rgba(234, 179, 8, 0.6); font-size: 11px; font-weight: 800; animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;">📸 INSIRA A IMAGEM AQUI</span>`) 
+                            }} 
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {previewItem.formato === 'flashcard' && previewItem.verso && (
+                      <div 
+                        className={`mt-3 p-4 rounded-xl border text-xs md:text-sm font-bold ${isLight ? 'bg-orange-50 border-orange-200 text-orange-800' : 'bg-orange-500/10 border-orange-500/20 text-orange-200'}`} 
+                        dangerouslySetInnerHTML={{ 
+                          __html: previewItem.verso.replace(/\[IMAGEM_PENDENTE\]/g, `<span style="display:inline-block; padding: 2px 8px; margin: 0 4px; border-radius: 6px; background: rgba(234, 179, 8, 0.15); color: #ca8a04; border: 1px dashed rgba(234, 179, 8, 0.6); font-size: 11px; font-weight: 800; animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;">📸 INSIRA A IMAGEM AQUI</span>`) 
+                        }} 
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <div className={`mt-1 p-3 rounded-xl border text-xs md:text-sm font-mono shadow-inner transition-colors ${isLight ? 'bg-white/60 border-amber-200 text-amber-900' : 'bg-black/20 border-yellow-500/20 text-yellow-500/90'}`}>
+                    <strong className="block mb-1 text-[10px] md:text-xs uppercase tracking-widest opacity-80">Conteúdo da Questão:</strong>
+                    "... {imageContext} ..."
+                  </div>
+                )}
+
                 <div className="flex justify-end mt-2">
                    <button onClick={() => uploadFileInputRef.current?.click()} className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-sm ${isLight ? 'bg-white border border-amber-300 text-amber-700 hover:bg-amber-100' : 'bg-fundo border border-yellow-500/30 text-yellow-500 hover:bg-yellow-500/10'}`}>
                      <UploadCloud size={16} /> Subir Imagem do PC

@@ -987,6 +987,8 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       ${qtyRule}
       3. LIMITE REAL DO ARQUIVO: Se o documento (ou a seção do tema) tiver menos itens do que a meta solicitada, retorne APENAS os itens que existem na íntegra. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar questões para tentar atingir a meta.
       
+      🚨 REGRA DE IMAGENS E GRÁFICOS: Se no material original a questão exigir análise de uma imagem, tirinha, tabela ou gráfico que você não consegue ler, NÃO tente adivinhar. Insira EXATAMENTE a tag [IMAGEM_PENDENTE] no meio do texto (enunciado, alternativa ou justificativa) onde a imagem deveria estar, preservando o resto da estrutura JSON intacta.
+      
       Extraia todos os itens em seus formatos originais (Certo/Errado ou Múltipla escolha, conforme o caso) respeitando o escopo definido acima.
       
       Para questões de Certo/Errado, é OBRIGATÓRIO incluir TODO o texto de comando e contexto que antecede a assertiva, removendo apenas a numeração e as informações de banca e prova.
@@ -1035,6 +1037,22 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       if (!data.success) throw new Error(data.error);
 
       let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      
+      // === MÁGICA: TELETRANSPORTE IMEDIATO PARA O IMPORTADOR ===
+      if (jsonText.includes('[IMAGEM_PENDENTE]')) {
+         // 1. Salva o rascunho na gaveta do navegador
+         localStorage.setItem('reino_import_draft', jsonText);
+         
+         // 2. Avisa o usuário e sai do Chat imediatamente
+         alert("📸 Imagens Detectadas na extração!\n\nEstou te enviando para a tela de Importação Inteligente para você inserir as imagens.");
+         
+         // 3. Dispara um sinal universal (Caso o seu Dashboard queira interceptar para mudar de aba automaticamente)
+         window.dispatchEvent(new CustomEvent('reino_force_open_importer'));
+         
+         handleSafeClose();
+         return; // Aborta a injeção cega no banco!
+      }
+
       let objetoJson = JSON.parse(jsonText);
 
       if (objetoJson.tipo_importacao !== 'extracao_mista' || !objetoJson.dados) throw new Error("Formato JSON inválido para Extração Mista.");
@@ -1136,6 +1154,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
        } else {
          comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Sua única missão é ler o documento fornecido na base e TRANSCREVER as informações para o formato JSON de flashcards (Frente e Verso). NÃO altere o sentido original.`;
        }
+    comportamentIA += `\n🚨 REGRA DE IMAGENS E GRÁFICOS: Se no material original a questão exigir análise de uma imagem, tirinha, tabela ou gráfico que você não consegue ler, NÃO tente adivinhar. Insira EXATAMENTE a tag [IMAGEM_PENDENTE] no meio do texto (frente ou verso) onde a imagem deveria estar, preservando o resto da estrutura JSON intacta.`;
     } else if (origemOverride === 'gerar_pdf') {
        comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar flashcards novos inspirados nele. Não copie grandes blocos literalmente e não use fontes externas.";
     }
@@ -1185,6 +1204,22 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       if (!data.success) throw new Error(data.error);
 
       let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      
+      // === MÁGICA: TELETRANSPORTE IMEDIATO PARA O IMPORTADOR ===
+      if (jsonText.includes('[IMAGEM_PENDENTE]')) {
+         // 1. Salva o rascunho na gaveta do navegador
+         localStorage.setItem('reino_import_draft', jsonText);
+         
+         // 2. Avisa o usuário e sai do Chat imediatamente
+         alert("📸 Imagens Detectadas na extração!\n\nEstou te enviando para a tela de Importação Inteligente para você inserir as imagens.");
+         
+         // 3. Dispara um sinal universal (Caso o seu Dashboard queira interceptar para mudar de aba automaticamente)
+         window.dispatchEvent(new CustomEvent('reino_force_open_importer'));
+         
+         handleSafeClose();
+         return; // Aborta a injeção cega no banco!
+      }
+
       let objetoJson = JSON.parse(jsonText);
 
       if (objetoJson.tipo_importacao !== 'flashcard' || !objetoJson.dados) {
@@ -1295,6 +1330,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
        } else {
          comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Sua única missão é ler o documento fornecido na base e TRANSCREVER as questões que já existem lá para o formato JSON. NÃO invente alternativas novas, NÃO altere o texto original.`;
        }
+    comportamentIA += `\n🚨 REGRA DE IMAGENS E GRÁFICOS: Se no material original a questão exigir análise de uma imagem, tirinha, tabela ou gráfico que você não consegue ler, NÃO tente adivinhar. Insira EXATAMENTE a tag [IMAGEM_PENDENTE] no meio do texto (enunciado, alternativa ou justificativa) onde a imagem deveria estar, preservando o resto da estrutura JSON intacta.`;
     } else if (origemOverride === 'gerar_pdf') {
        comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar questões novas inspiradas nele. Não copie literalmente e não use fontes externas.";
     }
@@ -1346,6 +1382,22 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       if (!data.success) throw new Error(data.error);
 
       let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      
+      // === MÁGICA: TELETRANSPORTE IMEDIATO PARA O IMPORTADOR ===
+      if (jsonText.includes('[IMAGEM_PENDENTE]')) {
+         // 1. Salva o rascunho na gaveta do navegador
+         localStorage.setItem('reino_import_draft', jsonText);
+         
+         // 2. Avisa o usuário e sai do Chat imediatamente
+         alert("📸 Imagens Detectadas na extração!\n\nEstou te enviando para a tela de Importação Inteligente para você inserir as imagens.");
+         
+         // 3. Dispara um sinal universal (Caso o seu Dashboard queira interceptar para mudar de aba automaticamente)
+         window.dispatchEvent(new CustomEvent('reino_force_open_importer'));
+         
+         handleSafeClose();
+         return; // Aborta a injeção cega no banco!
+      }
+
       let objetoJson = JSON.parse(jsonText);
 
       if (objetoJson.tipo_importacao !== 'multipla_escolha' || !objetoJson.dados) {
@@ -1466,6 +1518,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
        } else {
          comportamentIA = `ATENÇÃO: AJA COMO UM SCANNER LITERÁRIO. Extraia APENAS o que existir no documento. Se eu pedir ${quantidadeFinal} itens mas só existirem menos no texto, retorne APENAS os que existem. É ESTRITAMENTE PROIBIDO inventar, criar ou adaptar itens. Lembre-se: é OBRIGATÓRIO incluir TODO o comando e contexto que antecede a assertiva (Ex: 'Com base na lei X, julgue o item. Assertiva...'), removendo apenas a numeração.`;
        }
+    comportamentIA += `\n🚨 REGRA DE IMAGENS E GRÁFICOS: Se no material original a questão exigir análise de uma imagem, tirinha, tabela ou gráfico que você não consegue ler, NÃO tente adivinhar. Insira EXATAMENTE a tag [IMAGEM_PENDENTE] no meio do texto (enunciado ou justificativa) onde a imagem deveria estar, preservando o resto da estrutura JSON intacta.`;
     } else if (origemOverride === 'gerar_pdf') {
        comportamentIA = "ATENÇÃO: Use o documento anexo EXCLUSIVAMENTE como base de conhecimento para criar assertivas novas inspiradas nele. Não use fontes externas.";
     }
@@ -1514,6 +1567,22 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       if (!data.success) throw new Error(data.error);
 
       let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      
+      // === MÁGICA: TELETRANSPORTE IMEDIATO PARA O IMPORTADOR ===
+      if (jsonText.includes('[IMAGEM_PENDENTE]')) {
+         // 1. Salva o rascunho na gaveta do navegador
+         localStorage.setItem('reino_import_draft', jsonText);
+         
+         // 2. Avisa o usuário e sai do Chat imediatamente
+         alert("📸 Imagens Detectadas na extração!\n\nEstou te enviando para a tela de Importação Inteligente para você inserir as imagens.");
+         
+         // 3. Dispara um sinal universal (Caso o seu Dashboard queira interceptar para mudar de aba automaticamente)
+         window.dispatchEvent(new CustomEvent('reino_force_open_importer'));
+         
+         handleSafeClose();
+         return; // Aborta a injeção cega no banco!
+      }
+
       let objetoJson = JSON.parse(jsonText);
 
       if (objetoJson.tipo_importacao !== 'certo_errado' || !objetoJson.dados) {
@@ -1659,6 +1728,22 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       if (!data.success) throw new Error(data.error);
 
       let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      
+      // === MÁGICA: TELETRANSPORTE IMEDIATO PARA O IMPORTADOR ===
+      if (jsonText.includes('[IMAGEM_PENDENTE]')) {
+         // 1. Salva o rascunho na gaveta do navegador
+         localStorage.setItem('reino_import_draft', jsonText);
+         
+         // 2. Avisa o usuário e sai do Chat imediatamente
+         alert("📸 Imagens Detectadas na extração!\n\nEstou te enviando para a tela de Importação Inteligente para você inserir as imagens.");
+         
+         // 3. Dispara um sinal universal (Caso o seu Dashboard queira interceptar para mudar de aba automaticamente)
+         window.dispatchEvent(new CustomEvent('reino_force_open_importer'));
+         
+         handleSafeClose();
+         return; // Aborta a injeção cega no banco!
+      }
+
       let objetoJson = JSON.parse(jsonText);
 
       if (objetoJson.tipo_importacao !== 'mapa_mental' || !objetoJson.dados) throw new Error("Formato JSON inválido para Mapa Mental.");
@@ -1772,6 +1857,22 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       if (!data.success) throw new Error(data.error);
 
       let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      
+      // === MÁGICA: TELETRANSPORTE IMEDIATO PARA O IMPORTADOR ===
+      if (jsonText.includes('[IMAGEM_PENDENTE]')) {
+         // 1. Salva o rascunho na gaveta do navegador
+         localStorage.setItem('reino_import_draft', jsonText);
+         
+         // 2. Avisa o usuário e sai do Chat imediatamente
+         alert("📸 Imagens Detectadas na extração!\n\nEstou te enviando para a tela de Importação Inteligente para você inserir as imagens.");
+         
+         // 3. Dispara um sinal universal (Caso o seu Dashboard queira interceptar para mudar de aba automaticamente)
+         window.dispatchEvent(new CustomEvent('reino_force_open_importer'));
+         
+         handleSafeClose();
+         return; // Aborta a injeção cega no banco!
+      }
+
       let objetoJson = JSON.parse(jsonText);
 
       if (objetoJson.tipo_importacao !== 'nota_estudo' || !objetoJson.dados) throw new Error("Formato JSON inválido para Nota de Estudo.");
@@ -2303,8 +2404,17 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         }
       }
       handleSafeClose();
+    } else if (action.type === 'open_importer') {
+       // Salva o código em uma gaveta secreta do navegador para a outra tela buscar
+       localStorage.setItem('reino_import_draft', action.payload.json);
+       
+       // Copia para a área de transferência como backup de segurança extra
+       navigator.clipboard.writeText(action.payload.json).catch(()=>{});
+       
+       alert("✅ Código enviado com sucesso! Feche o chat e abra a aba 'Importação Inteligente (IA)' no seu menu para colar as imagens.");
+       handleSafeClose();
     }
-  };  
+  };
 
   // Componente Reutilizável: O Navegador de Pastas do Contexto
   const ContextNavigator = () => (
@@ -2550,6 +2660,22 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       if (!data.success) throw new Error(data.error);
 
       let jsonText = data.text.replace(/```json/g, '').replace(/```/g, '').trim();
+      
+      // === MÁGICA: TELETRANSPORTE IMEDIATO PARA O IMPORTADOR ===
+      if (jsonText.includes('[IMAGEM_PENDENTE]')) {
+         // 1. Salva o rascunho na gaveta do navegador
+         localStorage.setItem('reino_import_draft', jsonText);
+         
+         // 2. Avisa o usuário e sai do Chat imediatamente
+         alert("📸 Imagens Detectadas na extração!\n\nEstou te enviando para a tela de Importação Inteligente para você inserir as imagens.");
+         
+         // 3. Dispara um sinal universal (Caso o seu Dashboard queira interceptar para mudar de aba automaticamente)
+         window.dispatchEvent(new CustomEvent('reino_force_open_importer'));
+         
+         handleSafeClose();
+         return; // Aborta a injeção cega no banco!
+      }
+
       let objetoJson = JSON.parse(jsonText);
 
       if (objetoJson.tipo_importacao !== 'edital_trilha' || !objetoJson.disciplinas) throw new Error("Formato JSON inválido para o Edital.");
@@ -2856,6 +2982,16 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs md:text-sm font-bold transition-all cursor-pointer shadow-sm border ${isLight ? 'bg-white border-borda text-opaco hover:text-sky-600 hover:border-sky-300' : 'bg-[#0f171e] border-white/10 text-[#8197a4] hover:text-[#00a8e1] hover:bg-white/5'}`}
                             >
                               <FolderOpen size={14} /> Ver na Pasta
+                            </button>
+                          );
+                        }
+                        if (act.type === 'open_importer') {
+                          return (
+                            <button 
+                              key={i} onClick={() => handleActionClick(act)} 
+                              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs md:text-sm font-bold transition-all cursor-pointer shadow-md hover:scale-105 ${isLight ? 'bg-amber-100 text-amber-700 border border-amber-400 hover:bg-amber-200' : 'bg-yellow-500/20 text-yellow-500 border border-yellow-500/40 hover:bg-yellow-500/30'}`}
+                            >
+                              <Wand2 size={14} /> Levar para o Importador
                             </button>
                           );
                         }

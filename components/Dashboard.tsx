@@ -84,6 +84,10 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     const handleExternalNavigation = (e: any) => processNavigation(e.detail);
     window.addEventListener('reino_navigation', handleExternalNavigation);
 
+    // === MÁGICA: ESCUTA O GRITO DO NOB PARA TELETRANSPORTE (IMAGENS PENDENTES) ===
+    const handleForceImporter = () => onOpenModule('importer_mass');
+    window.addEventListener('reino_force_open_importer', handleForceImporter);
+
     // O SEGREDO DA FLUIDEZ: Lê o correio deixado pela Agenda caso o Dashboard estivesse desmontado
     const pendingNav = sessionStorage.getItem('reino_pending_navigation');
     if (pendingNav) {
@@ -91,7 +95,10 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       setTimeout(() => processNavigation(pendingNav), 10); // setTimeout garante a montagem antes do re-render
     }
 
-    return () => window.removeEventListener('reino_navigation', handleExternalNavigation);
+    return () => {
+      window.removeEventListener('reino_navigation', handleExternalNavigation);
+      window.removeEventListener('reino_force_open_importer', handleForceImporter);
+    };
   }, [onSelectTrack, onOpenModule]);
 
   useEffect(() => { folderPathRef.current = folderPath; }, [folderPath]);
