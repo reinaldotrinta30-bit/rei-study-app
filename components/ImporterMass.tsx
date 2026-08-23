@@ -530,7 +530,8 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
     setStatus({ tipo: 'idle', msg: 'Enviando imagem para a nuvem...' });
     
     try {
-      const response = await fetch('/api/upload', {
+      const apiUrl = 'https://rei-study-app.vercel.app';
+      const response = await fetch(`${apiUrl}/api/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageBase64: base64Webp })

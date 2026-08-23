@@ -14,8 +14,8 @@ interface ImageEditorModalProps {
 }
 
 export default function ImageEditorModal({ imageUrl, theme = 'dark', onClose, onConfirm }: ImageEditorModalProps) {
-  // Inicia com uma seleção pegando 80% do centro da imagem
-  const [crop, setCrop] = useState<Crop>({ unit: '%', width: 80, height: 80, x: 10, y: 10 });
+  // Inicia com uma seleção pegando 100% da imagem
+  const [crop, setCrop] = useState<Crop>({ unit: '%', width: 100, height: 100, x: 0, y: 0 });
   const [completedCrop, setCompletedCrop] = useState<any>(null);
   const [rotation, setRotation] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -28,14 +28,14 @@ export default function ImageEditorModal({ imageUrl, theme = 'dark', onClose, on
   });
   const isExternal = imageUrl.startsWith('http');
 
-  // MÁGICA 1: Forçar a seleção inicial em Porcentagem Absoluta
+ // MÁGICA 1: Forçar a seleção inicial em Porcentagem Absoluta (100%)
   const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
     setCompletedCrop({
       unit: '%',
-      x: 10,
-      y: 10,
-      width: 80,
-      height: 80,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
     });
   };
 

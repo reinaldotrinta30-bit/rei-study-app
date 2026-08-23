@@ -234,7 +234,8 @@ const CustomNode = ({ id, data, selected }: any) => {
     setLocalEditingImage(null); // Fecha o modal imediatamente
     
     try {
-      const response = await fetch('/api/upload', {
+      const apiUrl = 'https://rei-study-app.vercel.app';
+      const response = await fetch(`${apiUrl}/api/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageBase64: base64Webp })
@@ -500,7 +501,8 @@ const FlowContent = ({ config, onExit }: any) => {
     setEditingImage(null); // Fecha o modal imediatamente
     
     try {
-      const response = await fetch('/api/upload', {
+      const apiUrl = 'https://rei-study-app.vercel.app';
+      const response = await fetch(`${apiUrl}/api/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageBase64: base64Webp })

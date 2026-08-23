@@ -90,7 +90,8 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
     setEditingImage(null); // Fecha o modal imediatamente para não travar a tela
     
     try {
-      const response = await fetch('/api/upload', {
+      const apiUrl = 'https://rei-study-app.vercel.app';
+      const response = await fetch(`${apiUrl}/api/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageBase64: base64Webp })

@@ -297,7 +297,8 @@ const RichTextNode = ({ id, data, selected }: any) => {
     
     try {
       // 2. Chama a nossa API mágica passando a imagem recortada
-      const response = await fetch('/api/upload', {
+      const apiUrl = 'https://rei-study-app.vercel.app';
+      const response = await fetch(`${apiUrl}/api/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageBase64: base64Webp })
