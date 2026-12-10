@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ArrowLeft, Database, Code2, Loader2, CheckCircle2, AlertTriangle, Crown, ChevronRight, Folder, FolderOpen, Wand2, X, Copy, FileText, BrainCircuit, BookOpen, Paperclip, Image as ImageIcon, UploadCloud } from 'lucide-react';
+import { ArrowLeft, Database, Code2, Loader2, CheckCircle2, AlertTriangle, Crown, ChevronRight, Folder, FolderOpen, Wand2, X, Copy, FileText, BrainCircuit, BookOpen, Paperclip, Image as ImageIcon, UploadCloud, RotateCcw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
@@ -64,6 +64,16 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
   const [jsonText, setJsonText] = useState("");
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<{ tipo: 'idle' | 'success' | 'error', msg: string }>({ tipo: 'idle', msg: '' });
+
+  // === DESFAZER ÚLTIMA IMPORTAÇÃO ===
+  const [lastImportBatch, setLastImportBatch] = useState<{
+    questionIds: string[];
+    notebookItemIds: string[];
+    count: number;
+    destLabel: string;
+    timestamp: number;
+  } | null>(null);
+  const [isUndoing, setIsUndoing] = useState(false);
 
   // === CONTROLES DE DESTINO ===
   const [destMode, setDestMode] = useState<'tracks' | 'notebooks'>('tracks'); // MÁGICA: Controla o alvo!
@@ -141,13 +151,17 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
     setAttachments(prev => prev.filter((_, i) => i !== index));
   };
 
-  // === MÁGICA: RESGATE DO RASCUNHO ENVIADO PELO NOB ===
+  // === MÁGICA: RESGATE DO RASCUNHO ENVIADO PELO NOB + HISTÓRICO DE DESFAZER ===
   useEffect(() => {
     const draft = localStorage.getItem('reino_import_draft');
     if (draft) {
        setJsonText(draft);
        localStorage.removeItem('reino_import_draft'); // Limpa a memória para não resgatar repetido depois
     }
+    try {
+      const savedBatch = localStorage.getItem('reino_last_import_batch');
+      if (savedBatch) setLastImportBatch(JSON.parse(savedBatch));
+    } catch {}
   }, []);
 
   // MÁGICA: FUNÇÃO DE SAÍDA SEGURA E DO ESCUDO PROTETOR
@@ -457,6 +471,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
     }
 
     const insertedIds: string[] = [];
+    const insertedNotebookItemIds: string[] = [];
     await database.write(async () => {
       for (const p of payloadParaSalvar) {
          const record = await database.get('questions').create((q: any) => {
@@ -467,9 +482,28 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
          insertedIds.push(record.id);
       }
       if (destMode === 'notebooks' && targetNotebookId && insertedIds.length > 0) {
-        for (const id of insertedIds) { await database.get('notebook_items').create((ni: any) => { ni.notebookId = targetNotebookId; ni.itemId = id; }); }
+        for (const id of insertedIds) {
+          const niRecord = await database.get('notebook_items').create((ni: any) => {
+            ni.notebookId = targetNotebookId; ni.itemId = id;
+          });
+          insertedNotebookItemIds.push(niRecord.id);
+        }
       }
     });
+
+    // Salva o lote para permitir desfazer com 1 clique
+    if (insertedIds.length > 0) {
+      const destLabel = destPath.length > 0 ? destPath[destPath.length - 1].name : 'Pasta selecionada';
+      const batch = {
+        questionIds: insertedIds,
+        notebookItemIds: insertedNotebookItemIds,
+        count: insertedIds.length,
+        destLabel,
+        timestamp: Date.now()
+      };
+      setLastImportBatch(batch);
+      try { localStorage.setItem('reino_last_import_batch', JSON.stringify(batch)); } catch {}
+    }
 
     return insertedIds.length;
   };
@@ -592,6 +626,46 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
       setJsonText(""); 
     } catch (erro: any) { setStatus({ tipo: 'error', msg: erro.message }); } 
     finally { setLoading(false); }
+  };
+
+  // === DESFAZER ÚLTIMA IMPORTAÇÃO (OFFLINE + SYNC) ===
+  const handleUndoLastImport = async () => {
+    if (!lastImportBatch) return;
+    const confirmed = window.confirm(
+      `Deseja remover os ${lastImportBatch.count} itens da última importação em "${lastImportBatch.destLabel}"?`
+    );
+    if (!confirmed) return;
+
+    setIsUndoing(true);
+    try {
+      let removedCount = 0;
+      await database.write(async () => {
+        for (const niId of lastImportBatch.notebookItemIds || []) {
+          try {
+            const ni = await database.get('notebook_items').find(niId);
+            await ni.markAsDeleted();
+          } catch {}
+        }
+        for (const qId of lastImportBatch.questionIds || []) {
+          try {
+            const q = await database.get('questions').find(qId);
+            await q.markAsDeleted();
+            removedCount++;
+          } catch {}
+        }
+      });
+
+      localStorage.removeItem('reino_last_import_batch');
+      setLastImportBatch(null);
+      setStatus({
+        tipo: 'success',
+        msg: `Importação desfeita! ${removedCount} ${removedCount === 1 ? 'item removido' : 'itens removidos'} com sucesso.`
+      });
+    } catch (err: any) {
+      setStatus({ tipo: 'error', msg: 'Erro ao desfazer importação: ' + err.message });
+    } finally {
+      setIsUndoing(false);
+    }
   };
 
   return (
@@ -792,6 +866,36 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
             {status.tipo === 'success' && (
               <div className={`mt-4 border p-4 rounded-xl flex items-center gap-3 text-xs md:text-sm font-medium animate-in fade-in transition-colors ${isLight ? 'bg-emerald-50 border-emerald-200 text-emerald-600' : 'bg-green-500/10 border-green-500/20 text-green-400'}`}>
                 <CheckCircle2 className="shrink-0" size={20} /> {status.msg}
+              </div>
+            )}
+
+            {/* BARRA DE DESFAZER ÚLTIMA IMPORTAÇÃO */}
+            {lastImportBatch && (
+              <div className={`mt-4 border p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in transition-colors ${isLight ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-amber-500/10 border-amber-500/20 text-amber-200'}`}>
+                <div className="text-xs md:text-sm">
+                  <strong className="block">Última importação: {lastImportBatch.count} {lastImportBatch.count === 1 ? 'item' : 'itens'}</strong>
+                  <span className="opacity-80">Destino: {lastImportBatch.destLabel}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={handleUndoLastImport}
+                    disabled={isUndoing}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${isLight ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500 hover:text-white'}`}
+                  >
+                    {isUndoing ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
+                    {isUndoing ? 'Removendo...' : 'Desfazer Importação'}
+                  </button>
+                  <button
+                    onClick={() => {
+                      localStorage.removeItem('reino_last_import_batch');
+                      setLastImportBatch(null);
+                    }}
+                    title="Dispensar aviso"
+                    className="p-2 rounded-lg opacity-60 hover:opacity-100 transition cursor-pointer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
             )}
 
