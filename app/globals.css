@@ -99,3 +99,53 @@ body {
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+/* ========================================================= */
+/* 5. TIPOGRAFIA DE QUESTÕES (PADRÃO LEITURA QCONCURSOS)     */
+/* ========================================================= */
+.question-content,
+.question-explanation {
+  font-weight: 400;
+  color: #e2e8f0; /* Off-white suave no tema escuro (menos fadiga ocular) */
+}
+
+[data-theme="light"] .question-content,
+[data-theme="light"] .question-explanation {
+  font-weight: 400;
+  color: #27272a; /* Grafite confortável no tema claro */
+}
+
+.question-content strong,
+.question-content b,
+.question-explanation strong,
+.question-explanation b {
+  font-weight: 700;
+  color: #ffffff;
+}
+
+[data-theme="light"] .question-content strong,
+[data-theme="light"] .question-content b,
+[data-theme="light"] .question-explanation strong,
+[data-theme="light"] .question-explanation b {
+  font-weight: 700;
+  color: #09090b;
+}
+
+.question-content p,
+.question-explanation p {
+  margin-bottom: 0.9rem;
+}
+
+.question-content p:last-child,
+.question-explanation p:last-child {
+  margin-bottom: 0;
+}
+
+.question-content blockquote,
+.question-explanation blockquote {
+  border-left: 3px solid var(--color-borda-forte);
+  padding-left: 1rem;
+  margin: 0.9rem 0;
+  font-style: italic;
+  color: var(--color-opaco);
+}

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { ArrowLeft, Zap, RotateCcw, AlertCircle, Loader2, BarChart, CheckCircle2, XCircle, Clock, HelpCircle, Bookmark, BookmarkPlus, X, FolderOpen, FastForward } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { calculateNextReview } from '../utils/algorithms';
+import { getDueFlashcardsQueue, DAILY_FLASHCARD_LIMIT } from '../utils/studyQueueEngine';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import { useTelemetry } from '../hooks/useTelemetry';
@@ -157,24 +158,19 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
 
         if (fType === 'daily_review') {
           skipDefaultQuery = true;
-          const allCards = await database.get('questions').query(Q.where('type', 'flashcard')).fetch();
-          const reviews = await database.get('flashcard_reviews').query().fetch();
-          
-          const nowTime = Date.now();
-          const reviewsMap = new Map(reviews.map((r: any) => [r.itemId, r]));
-          
-          let dueCards = allCards.filter((card: any) => {
-            const rev = reviewsMap.get(card.id);
-            if (!rev) return true; 
-            if (rev.nextReview && rev.nextReview <= nowTime) return true; 
-            return false; 
-          });
-          
-          // APLICAÇÃO DO TRADUTOR NA HORA DA EXTRAÇÃO
-          setItems(dueCards.map((q: any) => ({ id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, topic_id: q.topicId })).sort(() => Math.random() - 0.5)); 
+          const { items: dueCards } = await getDueFlashcardsQueue({ limit: DAILY_FLASHCARD_LIMIT });
+
+          // Mantém a ordem estratégica FSRS (mais atrasados e críticos primeiro)
+          setItems(dueCards.map((q: any) => ({
+            id: q.id,
+            type: q.type,
+            content: parseContent(q.content),
+            is_attention: q.isAttention,
+            topic_id: q.topicId
+          })));
           setStartTime(Date.now());
           setIsLoading(false);
-          return; 
+          return;
         }
         else if (fType === 'custom_list' && typeof fId === 'string') {
           const idArray = fId.split(',');

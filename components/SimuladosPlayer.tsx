@@ -713,7 +713,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                     <div className="p-5 md:p-8">
                        {isQ ? (
                          <div className="flex flex-col gap-5 md:gap-6">
-                            <div className="text-base md:text-lg font-medium leading-relaxed break-words   question-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.prompt }} />
+                            <div className="text-[15px] md:text-[17px] font-normal leading-[1.75] tracking-[0.01em] break-words question-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.prompt }} />
                             <div className="flex flex-col gap-2 md:gap-3">
                                {(item?.content?.options || []).map((opt: any) => {
                                  const isCorrect = item?.content?.correct_answer?.[0] === opt.id;
@@ -946,8 +946,8 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
         .question-content ol, .question-explanation ol, .flashcard-content ol { list-style-type: decimal !important; padding-left: 1.5rem !important; text-align: left; }
         
         ${isLight ? `
-          .question-content, .question-explanation, .flashcard-content { color: var(--color-texto); font-weight: 500; }
-          .question-content strong, .question-explanation strong, .flashcard-content strong { color: #111827; }
+          .flashcard-content { color: var(--color-texto); font-weight: 500; }
+          .flashcard-content strong { color: #111827; }
         ` : ''}
 
         /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
@@ -1021,7 +1021,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
               {isQuestion ? (
                 <div className="flex flex-col w-full h-full">
                   <div className="px-5 md:px-8 pt-0 pb-6 flex flex-col gap-6 md:gap-8 w-full">
-                     <h2 className="text-lg md:text-2xl font-bold leading-relaxed break-words   question-content transition-colors mt-2 md:mt-4" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
+                     <div className="text-[15px] md:text-[17px] font-normal leading-[1.75] tracking-[0.01em] break-words question-content transition-colors mt-1 md:mt-2" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
                      
                      <div className="flex flex-col gap-2 md:gap-3 w-full">
                         {(currentItem?.content?.options || []).map((opt: any) => {

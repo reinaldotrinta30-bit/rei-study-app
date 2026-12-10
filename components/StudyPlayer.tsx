@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, Loader2, ArrowRight, SkipForward, Clock, BarChart, Target, SkipBack, Scissors, Bookmark, BookmarkPlus, X, FolderOpen } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { calculateElo } from '../utils/algorithms';
+import { getErrorNotebookQueue, DAILY_ERROR_LIMIT } from '../utils/studyQueueEngine';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import { useTelemetry } from '../hooks/useTelemetry';
@@ -165,10 +166,21 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
         let skipDefaultQuery = false;
 
         if (fType === 'error_notebook') {
-          const errorsData = await database.get('question_attempts').query(Q.where('is_correct', false)).fetch();
-          const errorIds = [...new Set(errorsData.map((e: any) => e.itemId))];
-          if (errorIds.length === 0) { setItems([]); setIsLoading(false); return; }
-          qConditions.push(Q.where('id', Q.oneOf(errorIds)));
+          skipDefaultQuery = true;
+          const { items: errorQuestions } = await getErrorNotebookQueue({ limit: DAILY_ERROR_LIMIT });
+
+          // Mantém a ordem estratégica (mais reincidentes e antigos primeiro)
+          setItems(errorQuestions.map((q: any) => ({
+            id: q.id,
+            type: q.type,
+            content: parseContent(q.content),
+            is_attention: q.isAttention,
+            topic_id: q.topicId
+          })));
+          setStartTime(Date.now());
+          setQuestionStartTime(Date.now());
+          setIsLoading(false);
+          return;
         }
         else if (fType === 'custom_list' && typeof fId === 'string') {
           const idArray = fId.split(',');
@@ -543,8 +555,6 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
         
         /* Ajuste fino de tipografia no modo Claro para a questão ser perfeitamente legível */
         ${isLight ? `
-          .question-content, .question-explanation { color: var(--color-texto); font-weight: 500; }
-          .question-content strong, .question-explanation strong { color: #111827; }
         ` : ''}
 
         /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
@@ -735,8 +745,8 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
               
               <div className="px-5 md:px-8 pt-0 pb-6 flex flex-col gap-6 md:gap-8 w-full">
                  
-                 <h2 
-                    className="text-lg md:text-2xl font-bold leading-relaxed break-words question-content transition-colors"
+                 <div 
+                    className="text-[15px] md:text-[17px] font-normal leading-[1.75] tracking-[0.01em] break-words question-content transition-colors"
                     dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }}
                  />
                  

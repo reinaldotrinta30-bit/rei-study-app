@@ -724,7 +724,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                     </div>
 
                     <div 
-                      className="text-sm md:text-base font-bold leading-relaxed mb-4" 
+                      className="text-[15px] md:text-[16px] font-normal leading-[1.75] tracking-[0.01em] question-content mb-4" 
                       dangerouslySetInnerHTML={{ 
                         __html: (previewItem.enunciado || previewItem.pergunta || previewItem.frente || '').replace(/\[IMAGEM_PENDENTE\]/g, `<span style="display:inline-block; padding: 2px 8px; margin: 0 4px; border-radius: 6px; background: rgba(234, 179, 8, 0.15); color: #ca8a04; border: 1px dashed rgba(234, 179, 8, 0.6); font-size: 11px; font-weight: 800; animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;">📸 INSIRA A IMAGEM AQUI</span>`) 
                       }} 

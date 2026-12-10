@@ -11,6 +11,7 @@ import NotebookPerformancePanel from './NotebookPerformancePanel'; // <--- NOVO
 import MindMapViewer from './MindMapViewer';
 import NotesViewer from './NotesViewer';
 import { SystemEngines } from '../utils/systemEngines'; 
+import { getDueFlashcardsQueue, getErrorNotebookQueue } from '../utils/studyQueueEngine'; 
 import { AlertTriangle, RefreshCw } from 'lucide-react'; 
 
 interface DashboardProps {
@@ -450,22 +451,17 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
         const todaysTasks = await database.get('planner_tasks').query(...plannerConditions).fetch();
         let topicsToday = todaysTasks.map((t: any) => t.topicId).filter(Boolean);
 
-        // 2. Buscando Flashcards Atrasados
-        const dueFC = await database.get('flashcard_reviews').query(Q.where('next_review', Q.lte(nowTime))).fetchCount();
-        let fCount = dueFC || 0;
+        // 2. Buscando Flashcards Atrasados (via Motor Oficial FSRS)
+        const { totalDue: fCount } = await getDueFlashcardsQueue({ trackId: activeTrack });
 
-        // 3. Buscando Caderno de Erros Local
-        const qAttempts = await database.get('question_attempts').query(Q.sortBy('created_at', Q.asc)).fetch();
-        const redemptionMap: Record<string, boolean> = {};
-        qAttempts.forEach((a: any) => { redemptionMap[a.itemId] = a.isCorrect; });
-
-        const errorIds = Object.keys(redemptionMap).filter(id => !redemptionMap[id]);
+        // 3. Buscando Caderno de Erros Local (via Motor Oficial com Quitação Automática)
+        const { items: wrongQuestions } = await getErrorNotebookQueue({ trackId: activeTrack });
+        const errorIds = wrongQuestions.map((q: any) => q.id);
         const weakFolders = new Set<string>();
 
-        if (errorIds.length > 0) {
-           const wrongQuestions = await database.get('questions').query(Q.where('id', Q.oneOf(errorIds))).fetch();
-           wrongQuestions.forEach((q: any) => { weakFolders.add(`${q.disciplineId || 'null'}|${q.topicId || 'null'}`); });
-        }
+        wrongQuestions.forEach((q: any) => {
+          weakFolders.add(`${q.disciplineId || 'null'}|${q.topicId || 'null'}`);
+        });
 
         // 4. Buscando Tarefas Atrasadas da Agenda Local
         let delayedConditions = [
@@ -1984,6 +1980,28 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
               <>
                 <div className="fixed inset-0 z-[9998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsUserMenuOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsUserMenuOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsUserMenuOpen(false); }} />
                 <div className="absolute right-0 mt-3 w-64 bg-superficie border border-borda rounded-xl shadow-[0_10px_50px_rgba(0,0,0,0.2)] z-[9999] overflow-hidden p-2 transition-colors duration-300" onClick={(e) => e.stopPropagation()}>
+                  <span className="text-[10px] uppercase text-sky-500 font-bold tracking-widest pl-2 mb-2 block mt-1 transition-colors">Resgate de Dados</span>
+
+                  <button
+                    onClick={async () => {
+                      if (window.confirm("Isso vai enviar TODOS os dados salvos neste aparelho para a nuvem (Supabase), recuperando itens que ficaram presos offline. Continuar?")) {
+                        try {
+                          const { forcePushAllLocalToCloud } = await import('../database/sync');
+                          const total = await forcePushAllLocalToCloud();
+                          alert(`Resgate concluído com sucesso! ${total} registros foram enviados para a nuvem.`);
+                          setIsUserMenuOpen(false);
+                        } catch (err: any) {
+                          alert("Erro no resgate: " + err.message);
+                        }
+                      }
+                    }}
+                    className={`w-full flex items-center gap-3 p-2.5 text-sm rounded-lg transition-colors text-left cursor-pointer font-bold ${theme === 'light' ? 'text-sky-700 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-[#00a8e1]/10'}`}
+                  >
+                    <UploadCloud size={16} /> Forçar Envio para Nuvem
+                  </button>
+
+                  <div className="h-px bg-borda my-2 transition-colors duration-300" />
+
                   <span className="text-[10px] uppercase text-red-500 font-bold tracking-widest pl-2 mb-2 block mt-1 transition-colors">Zona de Perigo Global</span>
                 
                 <button 

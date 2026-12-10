@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, Loader2, ArrowRight, SkipForward, Clock, BarChart, Target, Zap, RotateCcw, HelpCircle, Bookmark, BookmarkPlus, Scissors, FolderOpen, FastForward, SkipBack, FileSearch, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { calculateElo, calculateNextReview } from '../utils/algorithms';
+import { getDueFlashcardsQueue, getErrorNotebookQueue } from '../utils/studyQueueEngine';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import { useTelemetry } from '../hooks/useTelemetry';
@@ -203,42 +204,39 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
             }
             // =======================================================================
 
-            let safeItems: any[] = [];
+            const scopeOpt = mission.isFallback ? {} : { disciplineId: mission.discId };
 
-            if (mission.isFallback) {
-                const allItems = await database.get('questions').query(Q.where('type', Q.oneOf(['multiple_choice', 'true_false', 'flashcard']))).fetch();
-                safeItems = allItems || [];
-            } else {
-                const discItems = await database.get('questions').query(
-                  Q.where('discipline_id', mission.discId), 
-                  Q.where('type', Q.oneOf(['multiple_choice', 'true_false', 'flashcard']))
-                ).fetch();
-                safeItems = discItems || [];
+            // Busca filas calibradas com teto estratégico por disciplina (15 flashcards + 10 erros)
+            const [dueRes, errRes] = await Promise.all([
+              getDueFlashcardsQueue({ ...scopeOpt, limit: 15 }),
+              getErrorNotebookQueue({ ...scopeOpt, limit: 10 }),
+            ]);
+
+            const dueFlashcards = dueRes.items;
+            const errorQuestions = errRes.items;
+
+            let topicItems: any[] = [];
+            if (!mission.isFallback && mission.topicIds && mission.topicIds.length > 0) {
+              const discItems = await database.get('questions').query(
+                Q.where('discipline_id', mission.discId),
+                Q.where('type', Q.oneOf(['multiple_choice', 'true_false', 'flashcard']))
+              ).fetch();
+              topicItems = (discItems || []).filter((i: any) => mission.topicIds.includes(i.topicId));
             }
-
-            const nowTime = Date.now();
-            const fReviews = await database.get('flashcard_reviews').query().fetch();
-            
-            const dueItemIds = new Set(fReviews.filter((r: any) => r.nextReview && r.nextReview <= nowTime).map((r: any) => r.itemId));
-            const dueFlashcards = safeItems.filter((i: any) => i.type === 'flashcard' && dueItemIds.has(i.id));
-
-            const qAttempts = await database.get('question_attempts').query(Q.where('is_correct', false)).fetch();
-            const errorItemIds = new Set(qAttempts.map((a: any) => a.itemId));
-            const errorQuestions = safeItems.filter((i: any) => i.type !== 'flashcard' && errorItemIds.has(i.id));
-
-            const topicItems = mission.isFallback ? [] : safeItems.filter((i: any) => mission.topicIds.includes(i.topicId));
 
             const finalMix: any[] = [];
             const addedIds = new Set();
-            const addItems = (arr: any[]) => {
-                arr.sort(() => Math.random() - 0.5).forEach(item => {
+            const addItems = (arr: any[], shouldShuffle: boolean = false) => {
+                const list = shouldShuffle ? [...arr].sort(() => Math.random() - 0.5) : arr;
+                list.forEach(item => {
                     if (!addedIds.has(item.id)) { finalMix.push(item); addedIds.add(item.id); }
                 });
             };
 
-            addItems(dueFlashcards);
-            addItems(errorQuestions);
-            addItems(topicItems);
+            // Prioridade: revisões vencidas e erros mantêm ordem de urgência; tópicos novos são embaralhados
+            addItems(dueFlashcards, false);
+            addItems(errorQuestions, false);
+            addItems(topicItems, true);
 
             const parsedMix = finalMix.map((q: any) => ({
               id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, topic_id: q.topicId
@@ -650,7 +648,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
           .rotate-y-180 { transform: rotateY(180deg); } 
           .question-content ul, .question-explanation ul { list-style-type: disc !important; padding-left: 1.5rem !important; } 
           .question-content ol, .question-explanation ol { list-style-type: decimal !important; padding-left: 1.5rem !important; } 
-          ${isLight ? `.question-content, .question-explanation, .flashcard-content { color: var(--color-texto); font-weight: 500; } .question-content strong, .question-explanation strong, .flashcard-content strong { color: #111827; }` : ''}
+          ${isLight ? `.flashcard-content { color: var(--color-texto); font-weight: 500; } .flashcard-content strong { color: #111827; }` : ''}
           
           /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
           .question-content p, .question-explanation p, .flashcard-content p { margin-bottom: 0.75rem; }
@@ -693,7 +691,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                     <div className="p-5 md:p-8">
                        {isQ ? (
                          <div className="flex flex-col gap-5 md:gap-6">
-                            <div className="text-base md:text-lg font-medium leading-relaxed break-words   question-content" dangerouslySetInnerHTML={{ __html: item.content.prompt }} />
+                            <div className="text-[15px] md:text-[17px] font-normal leading-[1.75] tracking-[0.01em] break-words question-content" dangerouslySetInnerHTML={{ __html: item.content.prompt }} />
                             <div className="flex flex-col gap-2 md:gap-3">
                                {(item?.content?.options || []).map((opt: any) => {
                                  const isCorrect = item?.content?.correct_answer?.[0] === opt.id;
@@ -927,8 +925,8 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
         
         /* Ajuste fino de tipografia no modo Claro para a questão ser perfeitamente legível */
         ${isLight ? `
-          .question-content, .question-explanation, .flashcard-content { color: var(--color-texto); font-weight: 500; }
-          .question-content strong, .question-explanation strong, .flashcard-content strong { color: #111827; }
+          .flashcard-content { color: var(--color-texto); font-weight: 500; }
+          .flashcard-content strong { color: #111827; }
         ` : ''}
 
         /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
@@ -1012,7 +1010,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
               </div>
               
               <div className="px-5 md:px-8 pt-0 pb-6 flex flex-col gap-6 md:gap-8 w-full">
-                 <h2 className="text-lg md:text-2xl font-bold leading-relaxed break-words   question-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
+                 <div className="text-[15px] md:text-[17px] font-normal leading-[1.75] tracking-[0.01em] break-words question-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
                  <div className="flex flex-col gap-2 md:gap-3 w-full">
                     {(currentItem?.content?.options || []).map((opt: any) => {
                       const isOptSelected = selectedOption === opt.id || responses[currentIndex]?.option === opt.id;
