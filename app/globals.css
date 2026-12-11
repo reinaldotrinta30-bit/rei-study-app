@@ -101,25 +101,45 @@ body {
 }
 
 /* ========================================================= */
-/* 5. TIPOGRAFIA DE QUESTÕES (PADRÃO LEITURA QCONCURSOS)     */
+/* 5. TIPOGRAFIA DINÂMICA DE QUESTÕES (MOTOR CONFIGURAÇÕES)  */
 /* ========================================================= */
-.question-content,
+.question-content {
+  font-family: var(--rk-font-family, inherit);
+  font-size: var(--rk-prompt-size, 16px) !important;
+  font-weight: var(--rk-prompt-weight, 400) !important;
+  line-height: var(--rk-prompt-lh, 1.75) !important;
+  letter-spacing: var(--rk-letter-spacing, 0.01em);
+  text-align: var(--rk-prompt-align, left);
+  color: #e2e8f0;
+}
+
 .question-explanation {
-  font-weight: 400;
-  color: #e2e8f0; /* Off-white suave no tema escuro (menos fadiga ocular) */
+  font-family: var(--rk-font-family, inherit);
+  font-size: var(--rk-explanation-size, 14px) !important;
+  font-weight: 400 !important;
+  line-height: 1.7 !important;
+  letter-spacing: var(--rk-letter-spacing, 0.01em);
+  color: #e2e8f0;
+}
+
+.question-option-text {
+  font-family: var(--rk-font-family, inherit);
+  font-size: var(--rk-option-size, 15px) !important;
+  font-weight: var(--rk-option-weight, 400) !important;
+  line-height: 1.65 !important;
+  letter-spacing: var(--rk-letter-spacing, 0.01em);
 }
 
 [data-theme="light"] .question-content,
 [data-theme="light"] .question-explanation {
-  font-weight: 400;
-  color: #27272a; /* Grafite confortável no tema claro */
+  color: #27272a;
 }
 
 .question-content strong,
 .question-content b,
 .question-explanation strong,
 .question-explanation b {
-  font-weight: 700;
+  font-weight: 700 !important;
   color: #ffffff;
 }
 
@@ -127,7 +147,7 @@ body {
 [data-theme="light"] .question-content b,
 [data-theme="light"] .question-explanation strong,
 [data-theme="light"] .question-explanation b {
-  font-weight: 700;
+  font-weight: 700 !important;
   color: #09090b;
 }
 
@@ -151,7 +171,7 @@ body {
 }
 
 /* ========================================================= */
-/* 6. BLOCO DE ITENS DESTACADOS (I a V / V-F / Assertivas)   */
+/* 6. BLOCO DE ITENS DESTACADOS (3 ESTILOS CONFIGURÁVEIS)    */
 /* ========================================================= */
 .q-items-box {
   margin: 1.15rem 0;
@@ -166,6 +186,42 @@ body {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-left: 3px solid #0284c7;
+}
+
+/* Estilo: Filete Sutil */
+[data-items-style="minimal"] .q-items-box {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  border-left: 2px solid #00a8e1;
+  padding: 0.25rem 0 0.25rem 1rem;
+}
+
+[data-theme="light"][data-items-style="minimal"] .q-items-box {
+  background: transparent;
+  border: none;
+  border-left: 2px solid #0284c7;
+}
+
+/* Estilo: Sem Caixa */
+[data-items-style="clean"] .q-items-box {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0.15rem 0;
+}
+
+[data-items-style="clean"] .q-item-row {
+  border-bottom: none;
+  padding: 0.35rem 0;
+}
+
+[data-items-style="clean"] .q-item-badge {
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-width: 1.6rem;
+  justify-content: flex-start;
 }
 
 .q-item-row {
@@ -214,6 +270,7 @@ body {
 .q-item-text {
   flex: 1;
   min-width: 0;
+  font-size: var(--rk-items-size, 15px) !important;
   line-height: 1.65;
 }
 

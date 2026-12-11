@@ -10,6 +10,8 @@ import TrackPerformancePanel from './TrackPerformancePanel';
 import NotebookPerformancePanel from './NotebookPerformancePanel'; // <--- NOVO 
 import MindMapViewer from './MindMapViewer';
 import NotesViewer from './NotesViewer';
+import SettingsModal from './SettingsModal';
+import { initReadingPreferences } from '../utils/readingPreferences';
 import { SystemEngines } from '../utils/systemEngines'; 
 import { getDueFlashcardsQueue, getErrorNotebookQueue } from '../utils/studyQueueEngine'; 
 import { AlertTriangle, RefreshCw } from 'lucide-react'; 
@@ -110,6 +112,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     if (savedTheme) setTheme(savedTheme);
     const savedPinned = localStorage.getItem('reino_pinned_track_id');
     if (savedPinned) setPinnedTrackId(savedPinned);
+    initReadingPreferences();
 
     // ⚓ MÁGICA: FORÇA O RETRATO VIA HARDWARE SEMPRE QUE O DASHBOARD MONTAR (SILENCIOSAMENTE)
     const forcePortrait = async () => {
@@ -2034,94 +2037,15 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
 
           </div>
 
-          {/* USUÁRIO E ZONA DE PERIGO */}
+          {/* BOTÃO CONFIGURAÇÕES (USUÁRIO) */}
           <div className="relative shrink-0 pointer-events-auto ml-1.5 md:ml-3">
-            <div 
-              onClick={(e) => { e.stopPropagation(); setIsUserMenuOpen(!isUserMenuOpen); }}
+            <button
+              onClick={(e) => { e.stopPropagation(); setIsUserMenuOpen(true); }}
               className={`backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-white' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
+              title="Configurações"
             >
               <User size={14} className="md:w-5 md:h-5" />
-            </div>
-
-            {isUserMenuOpen && (
-              <>
-                <div className="fixed inset-0 z-[9998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsUserMenuOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsUserMenuOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsUserMenuOpen(false); }} />
-                <div className="absolute right-0 mt-3 w-64 bg-superficie border border-borda rounded-xl shadow-[0_10px_50px_rgba(0,0,0,0.2)] z-[9999] overflow-hidden p-2 transition-colors duration-300" onClick={(e) => e.stopPropagation()}>
-                  <span className="text-[10px] uppercase text-sky-500 font-bold tracking-widest pl-2 mb-2 block mt-1 transition-colors">Resgate de Dados</span>
-
-                  <button
-                    onClick={async () => {
-                      if (window.confirm("Isso vai enviar TODOS os dados salvos neste aparelho para a nuvem (Supabase), recuperando itens que ficaram presos offline. Continuar?")) {
-                        try {
-                          const { forcePushAllLocalToCloud } = await import('../database/sync');
-                          const total = await forcePushAllLocalToCloud();
-                          alert(`Resgate concluído com sucesso! ${total} registros foram enviados para a nuvem.`);
-                          setIsUserMenuOpen(false);
-                        } catch (err: any) {
-                          alert("Erro no resgate: " + err.message);
-                        }
-                      }
-                    }}
-                    className={`w-full flex items-center gap-3 p-2.5 text-sm rounded-lg transition-colors text-left cursor-pointer font-bold ${theme === 'light' ? 'text-sky-700 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-[#00a8e1]/10'}`}
-                  >
-                    <UploadCloud size={16} /> Forçar Envio para Nuvem
-                  </button>
-
-                  <div className="h-px bg-borda my-2 transition-colors duration-300" />
-
-                  <span className="text-[10px] uppercase text-red-500 font-bold tracking-widest pl-2 mb-2 block mt-1 transition-colors">Zona de Perigo Global</span>
-                
-                <button 
-                  onClick={async () => {
-                    if (window.confirm("Isso vai zerar TODAS as suas estatísticas, ELO e painéis. Os arquivos serão mantidos. Deseja continuar?")) {
-                      try {
-                        await database.write(async () => {
-                          const stats = await database.get('user_stats').query().fetch();
-                          for (const s of stats) await s.update((r: any) => { r.globalElo = 1000; r.totalQuestionsAnswered = 0; r.totalFlashcardsReviewed = 0; });
-                          
-                          const attempts = await database.get('question_attempts').query().fetch();
-                          for (const a of attempts) await a.markAsDeleted();
-                          
-                          const reviews = await database.get('flashcard_reviews').query().fetch();
-                          for (const r of reviews) await r.markAsDeleted();
-
-                          const metrics = await database.get('user_behavior_metrics').query().fetch();
-                          for (const m of metrics) await m.markAsDeleted();
-                        });
-                        window.location.reload();
-                      } catch (err: any) { alert("Erro: " + err.message); }
-                    }
-                  }} 
-                  className="w-full flex items-center gap-3 p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-lg transition-colors text-left cursor-pointer"
-                >
-                  <RefreshCw size={16} /> Resetar Estatísticas
-                </button>
-                
-                <div className="h-px bg-borda my-1 transition-colors duration-300" />
-                
-                <button 
-                  onClick={async () => {
-                    if (window.confirm("ATENÇÃO EXTREMA: Isso vai apagar TODO O SEU SISTEMA. Estatísticas, Trilhas, Cadernos, Pastas e Arquivos. É irreversível. Deseja iniciar do zero?")) {
-                      try {
-                        await database.write(async () => {
-                          const tables = ['tracks', 'disciplines', 'topics', 'notebooks', 'notebook_items', 'questions', 'planner_tasks', 'study_plans', 'question_attempts', 'flashcard_reviews', 'user_stats', 'user_behavior_metrics'];
-                          for (const table of tables) {
-                              const records = await database.get(table).query().fetch();
-                              for (const r of records) await r.markAsDeleted();
-                          }
-                        });
-                        sessionStorage.clear();
-                        window.location.reload();
-                      } catch (err: any) { alert("Erro: " + err.message); }
-                    }
-                  }} 
-                  className="w-full flex items-center gap-3 p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-lg transition-colors text-left cursor-pointer font-bold"
-                >
-                  <AlertTriangle size={16} /> ZERAR SISTEMA INTEIRO
-                </button>
-              </div>
-              </>
-            )}
+            </button>
           </div>
         </div>
 
@@ -3116,6 +3040,13 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
         onClose={() => setIsNotebookPerformanceModalOpen(false)} 
         notebookId={folderPath.length > 0 ? folderPath[folderPath.length - 1].id : null} 
         onQuickStart={onQuickStart}
+      />
+
+      <SettingsModal
+        isOpen={isUserMenuOpen}
+        onClose={() => setIsUserMenuOpen(false)}
+        theme={theme}
+        onSetTheme={setTheme}
       />
 
       {mindmapViewerConfig && (

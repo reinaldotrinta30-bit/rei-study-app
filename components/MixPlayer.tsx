@@ -703,7 +703,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                                  return (
                                    <div key={opt.id} className={`p-3 md:p-4 border rounded-2xl flex items-start gap-3 md:gap-4 transition-colors ${bgClass}`}>
                                       <div className={`w-6 h-6 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-xs md:text-sm border mt-0.5 md:mt-0 ${isCorrect ? (isLight ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-green-500 text-white border-green-500') : isSelected && !isCorrect ? (isLight ? 'bg-red-500 text-white border-red-500' : 'bg-red-500 text-white border-red-500') : (isLight ? 'bg-white text-opaco border-borda shadow-sm' : 'border-white/10 text-[#8197a4]')}`}>{isCorrect ? <CheckCircle2 size={14} className="md:w-4 md:h-4"/> : isSelected && !isCorrect ? <XCircle size={14} className="md:w-4 md:h-4"/> : opt.id}</div>
-                                      <div className="flex-1 min-w-0 flex items-center min-h-[24px] md:min-h-[32px]"><span className={`text-sm md:text-base leading-relaxed block break-words   ${isCorrect ? (isLight ? 'text-emerald-700 font-bold' : 'text-green-400 font-medium') : isSelected && !isCorrect ? (isLight ? 'text-red-700' : 'text-red-400') : (isLight ? 'text-texto' : 'text-[#8197a4]')}`} dangerouslySetInnerHTML={{ __html: opt.text }} /></div>
+                                      <div className="flex-1 min-w-0 flex items-center min-h-[24px] md:min-h-[32px]"><span className={`question-option-text text-sm md:text-base leading-relaxed block break-words   ${isCorrect ? (isLight ? 'text-emerald-700 font-bold' : 'text-green-400 font-medium') : isSelected && !isCorrect ? (isLight ? 'text-red-700' : 'text-red-400') : (isLight ? 'text-texto' : 'text-[#8197a4]')}`} dangerouslySetInnerHTML={{ __html: opt.text }} /></div>
                                    </div>
                                  )
                                })}
@@ -1041,7 +1041,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                               {isAnswered && isOptCorrect ? <CheckCircle2 size={14} className="md:w-4 md:h-4"/> : isAnswered && isOptSelected && !isOptCorrect ? <XCircle size={14} className="md:w-4 md:h-4"/> : opt.id}
                             </div>
                             <div className="flex-1 min-w-0 flex items-center min-h-[28px] md:min-h-[32px]">
-                               <span className={`text-sm md:text-base leading-relaxed block break-words   transition-colors w-full ${!isAnswered && isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
+                               <span className={`question-option-text text-sm md:text-base leading-relaxed block break-words   transition-colors w-full ${!isAnswered && isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
                             </div>
                           </div>
                         </div>

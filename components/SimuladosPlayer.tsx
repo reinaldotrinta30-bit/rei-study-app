@@ -730,7 +730,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                                         {isCorrect ? <CheckCircle2 size={14} className="md:w-4 md:h-4"/> : isSelected && !isCorrect ? <XCircle size={14} className="md:w-4 md:h-4"/> : opt.id}
                                       </div>
                                       <div className="flex-1 min-w-0 flex items-center min-h-[24px] md:min-h-[32px]">
-                                        <span className={`text-sm md:text-base leading-relaxed block break-words   transition-colors ${isCorrect ? (isLight ? 'text-emerald-700 font-bold' : 'text-green-400 font-medium') : isSelected && !isCorrect ? (isLight ? 'text-red-700' : 'text-red-400') : (isLight ? 'text-texto' : 'text-[#8197a4]')}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
+                                        <span className={`question-option-text text-sm md:text-base leading-relaxed block break-words transition-colors ${isCorrect ? (isLight ? 'text-emerald-700 font-bold' : 'text-green-400 font-medium') : isSelected && !isCorrect ? (isLight ? 'text-red-700' : 'text-red-400') : (isLight ? 'text-texto' : 'text-[#8197a4]')}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
                                       </div>
                                    </div>
                                  )
@@ -1066,7 +1066,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                                    {opt.id}
                                  </div>
                                  <div className="flex-1 min-w-0 flex items-center min-h-[28px] md:min-h-[32px]">
-                                   <span className={`text-sm md:text-base leading-relaxed block break-words   transition-colors w-full ${isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
+                                   <span className={`question-option-text text-sm md:text-base leading-relaxed block break-words transition-colors w-full ${isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
                                  </div>
                                </div>
                             </div>

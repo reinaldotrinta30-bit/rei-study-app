@@ -1,0 +1,951 @@
+'use client';
+
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  X, Type, Palette, Database, ShieldAlert, Sun, Moon, RotateCcw,
+  UploadCloud, RefreshCw, AlertTriangle, Check, AlignLeft, AlignJustify,
+  Sparkles, Loader2, Sliders
+} from 'lucide-react';
+import { database } from '../database';
+import {
+  ReadingPreferences,
+  DEFAULT_READING_PREFS,
+  READING_PRESETS,
+  loadReadingPreferences,
+  saveAndApplyReadingPreferences,
+  FontFamilyKey,
+  ItemsBoxStyle,
+} from '../utils/readingPreferences';
+
+interface SettingsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  theme: 'dark' | 'light';
+  onSetTheme: (theme: 'dark' | 'light') => void;
+}
+
+type SettingsTab = 'typography' | 'appearance' | 'sync' | 'danger';
+
+export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: SettingsModalProps) {
+  const isLight = theme === 'light';
+  const [activeTab, setActiveTab] = useState<SettingsTab>('typography');
+  const [prefs, setPrefs] = useState<ReadingPreferences>(DEFAULT_READING_PREFS);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setPrefs(loadReadingPreferences());
+      setFeedback(null);
+    }
+  }, [isOpen]);
+
+  const handleSafeClose = useCallback(() => {
+    document.body.classList.remove('global-modal-open');
+    onClose();
+  }, [onClose]);
+
+  // Intercepta botão voltar (Web + Android Hardware)
+  useEffect(() => {
+    if (!isOpen) return;
+    document.body.classList.add('global-modal-open');
+
+    const handlePopState = () => handleSafeClose();
+    window.addEventListener('popstate', handlePopState);
+
+    let nativeListener: any = null;
+    const setupNativeBack = async () => {
+      try {
+        const { App } = await import('@capacitor/app');
+        nativeListener = await App.addListener('backButton', () => handleSafeClose());
+      } catch {}
+    };
+    setupNativeBack();
+
+    return () => {
+      document.body.classList.remove('global-modal-open');
+      window.removeEventListener('popstate', handlePopState);
+      if (nativeListener) nativeListener.remove();
+    };
+  }, [isOpen, handleSafeClose]);
+
+  const updatePref = <K extends keyof ReadingPreferences>(key: K, value: ReadingPreferences[K]) => {
+    setPrefs((prev) => {
+      const next = { ...prev, [key]: value };
+      saveAndApplyReadingPreferences(next);
+      return next;
+    });
+  };
+
+  const applyPreset = (presetKey: string) => {
+    const preset = READING_PRESETS[presetKey];
+    if (!preset) return;
+    const next = { ...preset.prefs };
+    setPrefs(next);
+    saveAndApplyReadingPreferences(next);
+  };
+
+  const handleResetTypography = () => {
+    setPrefs({ ...DEFAULT_READING_PREFS });
+    saveAndApplyReadingPreferences({ ...DEFAULT_READING_PREFS });
+  };
+
+  // === AÇÕES DE SINCRONIZAÇÃO E DADOS ===
+  const handleNormalSync = async () => {
+    setBusyAction('sync');
+    setFeedback(null);
+    try {
+      const { syncDatabase } = await import('../database/sync');
+      await syncDatabase();
+      setFeedback({ type: 'success', msg: 'Sincronização concluída com sucesso!' });
+    } catch (err: any) {
+      setFeedback({ type: 'error', msg: 'Erro ao sincronizar: ' + err.message });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleForcePush = async () => {
+    if (
+      !window.confirm(
+        'Isso vai enviar TODOS os dados salvos neste aparelho para a nuvem (Supabase), recuperando itens que ficaram presos offline. Continuar?'
+      )
+    ) {
+      return;
+    }
+    setBusyAction('force_push');
+    setFeedback(null);
+    try {
+      const { forcePushAllLocalToCloud } = await import('../database/sync');
+      const total = await forcePushAllLocalToCloud();
+      setFeedback({
+        type: 'success',
+        msg: `Resgate concluído! ${total} registros foram enviados para a nuvem.`,
+      });
+    } catch (err: any) {
+      setFeedback({ type: 'error', msg: 'Erro no resgate: ' + err.message });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleResetStats = async () => {
+    if (
+      !window.confirm(
+        'Isso vai zerar TODAS as suas estatísticas, ELO e painéis. Suas trilhas, pastas e questões serão mantidas. Deseja continuar?'
+      )
+    ) {
+      return;
+    }
+    setBusyAction('reset_stats');
+    try {
+      await database.write(async () => {
+        const stats = await database.get('user_stats').query().fetch();
+        for (const s of stats) {
+          await s.update((r: any) => {
+            r.globalElo = 1000;
+            r.totalQuestionsAnswered = 0;
+            r.totalFlashcardsReviewed = 0;
+          });
+        }
+
+        const attempts = await database.get('question_attempts').query().fetch();
+        for (const a of attempts) await a.markAsDeleted();
+
+        const reviews = await database.get('flashcard_reviews').query().fetch();
+        for (const r of reviews) await r.markAsDeleted();
+
+        const metrics = await database.get('user_behavior_metrics').query().fetch();
+        for (const m of metrics) await m.markAsDeleted();
+      });
+      window.location.reload();
+    } catch (err: any) {
+      alert('Erro ao resetar estatísticas: ' + err.message);
+      setBusyAction(null);
+    }
+  };
+
+  const handleWipeSystem = async () => {
+    if (
+      !window.confirm(
+        'ATENÇÃO EXTREMA: Isso vai apagar TODO O SEU SISTEMA. Estatísticas, Trilhas, Cadernos, Pastas e Arquivos. É irreversível. Deseja iniciar do zero?'
+      )
+    ) {
+      return;
+    }
+    setBusyAction('wipe_all');
+    try {
+      await database.write(async () => {
+        const tables = [
+          'tracks', 'disciplines', 'topics', 'notebooks', 'notebook_items',
+          'questions', 'planner_tasks', 'study_plans', 'question_attempts',
+          'flashcard_reviews', 'user_stats', 'user_behavior_metrics',
+        ];
+        for (const table of tables) {
+          const records = await database.get(table).query().fetch();
+          for (const r of records) await r.markAsDeleted();
+        }
+      });
+      sessionStorage.clear();
+      window.location.reload();
+    } catch (err: any) {
+      alert('Erro ao zerar sistema: ' + err.message);
+      setBusyAction(null);
+    }
+  };
+
+  if (!isOpen) return null;
+
+  const tabs: { id: SettingsTab; label: string; shortLabel: string; icon: any; danger?: boolean }[] = [
+    { id: 'typography', label: 'Leitura & Fonte', shortLabel: 'Leitura', icon: Type },
+    { id: 'appearance', label: 'Aparência', shortLabel: 'Tema', icon: Palette },
+    { id: 'sync', label: 'Nuvem & Dados', shortLabel: 'Dados', icon: Database },
+    { id: 'danger', label: 'Zona de Perigo', shortLabel: 'Perigo', icon: ShieldAlert, danger: true },
+  ];
+
+  const isPresetActive = (presetPrefs: ReadingPreferences) =>
+    JSON.stringify(presetPrefs) === JSON.stringify(prefs);
+
+  return (
+    <div className="fixed inset-0 z-[99999] flex justify-center items-end md:items-center">
+      <div
+        className="absolute inset-0 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200"
+        onClick={handleSafeClose}
+      />
+
+      <div className="relative w-full h-[100dvh] md:h-[88vh] md:max-w-[1040px] bg-superficie shadow-[0_25px_70px_rgba(0,0,0,0.45)] md:border border-borda rounded-none md:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom md:zoom-in-95 duration-250 transition-colors">
+
+        {/* HEADER */}
+        <header
+          className={`shrink-0 px-5 py-4 md:px-8 md:py-5 border-b flex items-center justify-between transition-colors ${
+            isLight
+              ? 'bg-gradient-to-r from-sky-100/70 to-transparent border-borda'
+              : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'
+          }`}
+        >
+          <div className="flex items-center gap-3.5">
+            <div
+              className={`w-10 h-10 md:w-11 md:h-11 rounded-2xl flex items-center justify-center border transition-colors ${
+                isLight
+                  ? 'bg-white text-sky-600 border-borda shadow-sm'
+                  : 'bg-[#00a8e1]/10 text-[#00a8e1] border-[#00a8e1]/20'
+              }`}
+            >
+              <Sliders size={20} />
+            </div>
+            <div>
+              <h2 className="text-lg md:text-2xl font-black text-texto leading-tight">Configurações</h2>
+              <p className="text-xs text-opaco font-medium hidden sm:block">
+                Personalize sua leitura, aparência e gerenciamento da base
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleSafeClose}
+            className="p-2 rounded-full bg-hover hover:bg-borda text-opaco hover:text-texto transition-colors cursor-pointer"
+            title="Fechar"
+          >
+            <X size={20} />
+          </button>
+        </header>
+
+        {/* ABAS MOBILE (Horizontal Segmentada) */}
+        <div className="md:hidden flex items-center gap-1.5 px-4 py-2.5 border-b border-borda bg-fundo overflow-x-auto hide-scrollbar shrink-0">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => { setActiveTab(tab.id); setFeedback(null); }}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer border shrink-0 ${
+                  active
+                    ? tab.danger
+                      ? isLight
+                        ? 'bg-red-50 text-red-600 border-red-200'
+                        : 'bg-red-500/15 text-red-400 border-red-500/30'
+                      : isLight
+                      ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                      : 'bg-[#00a8e1] text-white border-[#00a8e1] shadow-sm'
+                    : 'bg-superficie text-opaco border-borda hover:text-texto'
+                }`}
+              >
+                <Icon size={14} />
+                {tab.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* CORPO PRINCIPAL: SIDEBAR DESKTOP + CONTEÚDO */}
+        <div className="flex-1 flex overflow-hidden">
+          {/* Sidebar Desktop */}
+          <aside className="hidden md:flex w-[240px] shrink-0 flex-col gap-1.5 p-4 border-r border-borda bg-fundo/60">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => { setActiveTab(tab.id); setFeedback(null); }}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all cursor-pointer text-left border ${
+                    active
+                      ? tab.danger
+                        ? isLight
+                          ? 'bg-red-50 text-red-600 border-red-200 shadow-sm'
+                          : 'bg-red-500/10 text-red-400 border-red-500/30'
+                        : isLight
+                        ? 'bg-white text-sky-700 border-sky-200 shadow-sm'
+                        : 'bg-[#00a8e1]/15 text-[#00a8e1] border-[#00a8e1]/30'
+                      : 'border-transparent text-opaco hover:bg-hover hover:text-texto'
+                  }`}
+                >
+                  <Icon size={17} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </aside>
+
+          {/* Área de Conteúdo Rolável */}
+          <div className="flex-1 overflow-y-auto p-5 md:p-8 custom-scrollbar bg-superficie">
+            {/* ======================================================= */}
+            {/* ABA 1: LEITURA & TIPOGRAFIA                             */}
+            {/* ======================================================= */}
+            {activeTab === 'typography' && (
+              <div className="flex flex-col gap-6 max-w-3xl mx-auto pb-8 animate-in fade-in">
+                {/* Cabeçalho + Restaurar */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base md:text-lg font-black text-texto">Tipografia dos Players</h3>
+                    <p className="text-xs text-opaco mt-0.5">
+                      Aplicado automaticamente em Questões, Mix Diário, Simulados e Comentários.
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleResetTypography}
+                    className={`w-fit flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                      isLight
+                        ? 'bg-white border-borda text-opaco hover:text-sky-600 hover:border-sky-300 shadow-sm'
+                        : 'bg-fundo border-borda text-opaco hover:text-[#00a8e1] hover:border-[#00a8e1]/40'
+                    }`}
+                  >
+                    <RotateCcw size={13} /> Restaurar Padrão
+                  </button>
+                </div>
+
+                {/* PRÉVIA AO VIVO (WYSIWYG REAL) */}
+                <div className="rounded-2xl border border-borda bg-fundo p-4 md:p-5 shadow-inner">
+                  <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-borda">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-opaco flex items-center gap-1.5">
+                      <Sparkles size={12} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                      Prévia em Tempo Real
+                    </span>
+                    <span className="text-[10px] font-bold text-opaco">
+                      Enunciado {prefs.promptSize}px · Alternativas {prefs.optionSize}px
+                    </span>
+                  </div>
+
+                  {/* Enunciado + Itens */}
+                  <div className="question-content">
+                    <p>
+                      Analise os itens a seguir considerando os princípios da <strong>Administração Pública</strong>:
+                    </p>
+                    <div className="q-items-box">
+                      <div className="q-item-row">
+                        <span className="q-item-badge">I</span>
+                        <div className="q-item-text">Impessoalidade e legalidade estrita.</div>
+                      </div>
+                      <div className="q-item-row">
+                        <span className="q-item-badge">II</span>
+                        <div className="q-item-text">Publicidade e eficiência dos atos administrativos.</div>
+                      </div>
+                    </div>
+                    <p className="q-closing-command">Assinale a alternativa correta:</p>
+                  </div>
+
+                  {/* Alternativa de Exemplo */}
+                  <div className="mt-3 flex flex-col gap-2">
+                    <div
+                      className={`p-3 rounded-xl border flex items-start gap-3 ${
+                        isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'
+                      }`}
+                    >
+                      <span
+                        className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 border ${
+                          isLight
+                            ? 'bg-sky-600 text-white border-sky-600'
+                            : 'bg-[#00a8e1] text-white border-[#00a8e1]'
+                        }`}
+                      >
+                        A
+                      </span>
+                      <span className="question-option-text text-texto">
+                        Apenas os itens I e II estão em conformidade com o art. 37 da Constituição Federal.
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Comentário de Exemplo */}
+                  <div
+                    className={`mt-3 pt-3 border-t border-borda question-explanation opacity-90`}
+                  >
+                    <strong>Comentário:</strong> Ambos os itens reproduzem os princípios expressos no caput do art. 37.
+                  </div>
+                </div>
+
+                {/* PRESETS RÁPIDOS */}
+                <div className="flex flex-col gap-2.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-opaco">
+                    Perfis Rápidos
+                  </span>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {Object.entries(READING_PRESETS).map(([key, preset]) => {
+                      const active = isPresetActive(preset.prefs);
+                      return (
+                        <button
+                          key={key}
+                          onClick={() => applyPreset(key)}
+                          className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-1 ${
+                            active
+                              ? isLight
+                                ? 'bg-sky-50 border-sky-500 shadow-sm'
+                                : 'bg-[#00a8e1]/15 border-[#00a8e1]'
+                              : isLight
+                              ? 'bg-white border-borda hover:border-sky-300'
+                              : 'bg-fundo border-borda hover:border-borda-forte'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-bold text-texto truncate">{preset.label}</span>
+                            {active && (
+                              <Check
+                                size={13}
+                                className={isLight ? 'text-sky-600 shrink-0' : 'text-[#00a8e1] shrink-0'}
+                              />
+                            )}
+                          </div>
+                          <span className="text-[10px] text-opaco leading-snug">{preset.description}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* FAMÍLIA DA FONTE */}
+                <div className="p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-3">
+                  <span className="text-xs font-bold uppercase tracking-wider text-opaco">Família da Fonte</span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {(
+                      [
+                        { id: 'system', label: 'Padrão', sample: 'Aa', font: 'system-ui, sans-serif' },
+                        { id: 'clean', label: 'Moderna', sample: 'Aa', font: '"Segoe UI", sans-serif' },
+                        { id: 'editorial', label: 'Editorial', sample: 'Aa', font: 'Georgia, serif' },
+                        { id: 'legible', label: 'Ampla', sample: 'Aa', font: 'Verdana, sans-serif' },
+                      ] as { id: FontFamilyKey; label: string; sample: string; font: string }[]
+                    ).map((f) => {
+                      const active = prefs.fontFamily === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          onClick={() => updatePref('fontFamily', f.id)}
+                          className={`p-3 rounded-xl border flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                            active
+                              ? isLight
+                                ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                                : 'bg-[#00a8e1] text-white border-[#00a8e1]'
+                              : isLight
+                              ? 'bg-white border-borda text-texto hover:border-sky-300'
+                              : 'bg-superficie border-borda text-texto hover:border-borda-forte'
+                          }`}
+                        >
+                          <span className="text-lg font-bold" style={{ fontFamily: f.font }}>
+                            {f.sample}
+                          </span>
+                          <span className="text-[11px] font-bold">{f.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* ENUNCIADO */}
+                <div className="p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
+                  <span className="text-xs font-bold uppercase tracking-wider text-opaco">Enunciado da Questão</span>
+
+                  {/* Slider Tamanho */}
+                  <div className="flex flex-col gap-2">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="font-semibold text-texto">Tamanho do texto</span>
+                      <span className={`font-black ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                        {prefs.promptSize}px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={13}
+                      max={22}
+                      step={1}
+                      value={prefs.promptSize}
+                      onChange={(e) => updatePref('promptSize', Number(e.target.value))}
+                      className={`w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
+                    />
+                  </div>
+
+                  {/* Peso + Alinhamento + Entrelinha */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[11px] font-semibold text-opaco">Peso da fonte</span>
+                      <div className="grid grid-cols-3 gap-1 bg-superficie p-1 rounded-xl border border-borda">
+                        {(
+                          [
+                            { val: 400, label: 'Normal' },
+                            { val: 500, label: 'Médio' },
+                            { val: 700, label: 'Negrito' },
+                          ] as const
+                        ).map((w) => (
+                          <button
+                            key={w.val}
+                            onClick={() => updatePref('promptWeight', w.val)}
+                            className={`py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                              prefs.promptWeight === w.val
+                                ? isLight
+                                  ? 'bg-sky-600 text-white shadow-sm'
+                                  : 'bg-[#00a8e1] text-white'
+                                : 'text-opaco hover:text-texto'
+                            }`}
+                          >
+                            {w.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[11px] font-semibold text-opaco">Entrelinha</span>
+                      <div className="grid grid-cols-3 gap-1 bg-superficie p-1 rounded-xl border border-borda">
+                        {[
+                          { val: 1.5, label: 'Compacta' },
+                          { val: 1.75, label: 'Padrão' },
+                          { val: 2.0, label: 'Ampla' },
+                        ].map((lh) => (
+                          <button
+                            key={lh.val}
+                            onClick={() => updatePref('promptLineHeight', lh.val)}
+                            className={`py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                              prefs.promptLineHeight === lh.val
+                                ? isLight
+                                  ? 'bg-sky-600 text-white shadow-sm'
+                                  : 'bg-[#00a8e1] text-white'
+                                : 'text-opaco hover:text-texto'
+                            }`}
+                          >
+                            {lh.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[11px] font-semibold text-opaco">Alinhamento</span>
+                      <div className="grid grid-cols-2 gap-1 bg-superficie p-1 rounded-xl border border-borda">
+                        <button
+                          onClick={() => updatePref('promptAlign', 'left')}
+                          className={`py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                            prefs.promptAlign === 'left'
+                              ? isLight
+                                ? 'bg-sky-600 text-white shadow-sm'
+                                : 'bg-[#00a8e1] text-white'
+                              : 'text-opaco hover:text-texto'
+                          }`}
+                        >
+                          <AlignLeft size={13} /> Esquerda
+                        </button>
+                        <button
+                          onClick={() => updatePref('promptAlign', 'justify')}
+                          className={`py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                            prefs.promptAlign === 'justify'
+                              ? isLight
+                                ? 'bg-sky-600 text-white shadow-sm'
+                                : 'bg-[#00a8e1] text-white'
+                              : 'text-opaco hover:text-texto'
+                          }`}
+                        >
+                          <AlignJustify size={13} /> Justificado
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* BLOCOS DE ITENS (I a V) */}
+                <div className="p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
+                  <span className="text-xs font-bold uppercase tracking-wider text-opaco">
+                    Blocos de Itens (I a V, V/F e Assertivas)
+                  </span>
+
+                  <div className="flex flex-col gap-2">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="font-semibold text-texto">Tamanho dos itens</span>
+                      <span className={`font-black ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                        {prefs.itemsSize}px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={13}
+                      max={21}
+                      step={1}
+                      value={prefs.itemsSize}
+                      onChange={(e) => updatePref('itemsSize', Number(e.target.value))}
+                      className={`w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] font-semibold text-opaco">Estilo de destaque</span>
+                    <div className="grid grid-cols-3 gap-1.5 bg-superficie p-1 rounded-xl border border-borda">
+                      {(
+                        [
+                          { id: 'card', label: 'Card Elegante' },
+                          { id: 'minimal', label: 'Filete Sutil' },
+                          { id: 'clean', label: 'Sem Caixa' },
+                        ] as { id: ItemsBoxStyle; label: string }[]
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          onClick={() => updatePref('itemsStyle', st.id)}
+                          className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            prefs.itemsStyle === st.id
+                              ? isLight
+                                ? 'bg-sky-600 text-white shadow-sm'
+                                : 'bg-[#00a8e1] text-white'
+                              : 'text-opaco hover:text-texto'
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* ALTERNATIVAS E COMENTÁRIOS */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
+                    <span className="text-xs font-bold uppercase tracking-wider text-opaco">Alternativas</span>
+                    <div className="flex flex-col gap-2">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="font-semibold text-texto">Tamanho</span>
+                        <span className={`font-black ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                          {prefs.optionSize}px
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={13}
+                        max={20}
+                        step={1}
+                        value={prefs.optionSize}
+                        onChange={(e) => updatePref('optionSize', Number(e.target.value))}
+                        className={`w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[11px] font-semibold text-opaco">Peso</span>
+                      <div className="grid grid-cols-3 gap-1 bg-superficie p-1 rounded-xl border border-borda">
+                        {(
+                          [
+                            { val: 400, label: 'Normal' },
+                            { val: 500, label: 'Médio' },
+                            { val: 600, label: 'Forte' },
+                          ] as const
+                        ).map((w) => (
+                          <button
+                            key={w.val}
+                            onClick={() => updatePref('optionWeight', w.val)}
+                            className={`py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                              prefs.optionWeight === w.val
+                                ? isLight
+                                  ? 'bg-sky-600 text-white shadow-sm'
+                                  : 'bg-[#00a8e1] text-white'
+                                : 'text-opaco hover:text-texto'
+                            }`}
+                          >
+                            {w.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
+                    <span className="text-xs font-bold uppercase tracking-wider text-opaco">
+                      Comentários & Gabarito
+                    </span>
+                    <div className="flex flex-col gap-2">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="font-semibold text-texto">Tamanho</span>
+                        <span className={`font-black ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                          {prefs.explanationSize}px
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={12}
+                        max={19}
+                        step={1}
+                        value={prefs.explanationSize}
+                        onChange={(e) => updatePref('explanationSize', Number(e.target.value))}
+                        className={`w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
+                      />
+                    </div>
+                    <p className="text-[11px] text-opaco leading-relaxed mt-auto">
+                      Ajusta o conforto visual dos comentários após responder e na revisão de erros dos simulados.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ======================================================= */}
+            {/* ABA 2: APARÊNCIA                                        */}
+            {/* ======================================================= */}
+            {activeTab === 'appearance' && (
+              <div className="flex flex-col gap-6 max-w-2xl mx-auto pb-8 animate-in fade-in">
+                <div>
+                  <h3 className="text-base md:text-lg font-black text-texto">Aparência do Sistema</h3>
+                  <p className="text-xs text-opaco mt-0.5">
+                    Escolha o tema visual que melhor se adapta ao seu ambiente de estudo.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <button
+                    onClick={() => onSetTheme('dark')}
+                    className={`p-5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-3 ${
+                      !isLight
+                        ? 'bg-[#00a8e1]/10 border-[#00a8e1] shadow-md'
+                        : 'bg-fundo border-borda hover:border-borda-forte'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="w-10 h-10 rounded-xl bg-[#0f171e] text-[#00a8e1] border border-white/10 flex items-center justify-center">
+                        <Moon size={20} />
+                      </div>
+                      {!isLight && (
+                        <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#00a8e1] text-white">
+                          Ativo
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-sm text-texto">Modo Escuro</h4>
+                      <p className="text-xs text-opaco mt-0.5">
+                        Contraste suave em off-white ideal para longas sessões noturnas.
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    onClick={() => onSetTheme('light')}
+                    className={`p-5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-3 ${
+                      isLight
+                        ? 'bg-sky-50 border-sky-500 shadow-md'
+                        : 'bg-fundo border-borda hover:border-borda-forte'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="w-10 h-10 rounded-xl bg-white text-sky-600 border border-slate-200 flex items-center justify-center shadow-sm">
+                        <Sun size={20} />
+                      </div>
+                      {isLight && (
+                        <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-sky-600 text-white">
+                          Ativo
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-sm text-texto">Modo Claro</h4>
+                      <p className="text-xs text-opaco mt-0.5">
+                        Visual de papel limpo com grafite profundo para ambientes iluminados.
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ======================================================= */}
+            {/* ABA 3: NUVEM & DADOS                                    */}
+            {/* ======================================================= */}
+            {activeTab === 'sync' && (
+              <div className="flex flex-col gap-5 max-w-2xl mx-auto pb-8 animate-in fade-in">
+                <div>
+                  <h3 className="text-base md:text-lg font-black text-texto">Sincronização & Resgate de Dados</h3>
+                  <p className="text-xs text-opaco mt-0.5">
+                    Gerencie a comunicação entre o banco offline deste dispositivo e o Supabase.
+                  </p>
+                </div>
+
+                {feedback && (
+                  <div
+                    className={`p-4 rounded-2xl border text-xs md:text-sm font-bold animate-in fade-in ${
+                      feedback.type === 'success'
+                        ? isLight
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                          : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                        : isLight
+                        ? 'bg-red-50 border-red-200 text-red-600'
+                        : 'bg-red-500/10 border-red-500/30 text-red-400'
+                    }`}
+                  >
+                    {feedback.msg}
+                  </div>
+                )}
+
+                <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3.5">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                        isLight
+                          ? 'bg-white border-borda text-sky-600 shadow-sm'
+                          : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'
+                      }`}
+                    >
+                      <RefreshCw size={18} className={busyAction === 'sync' ? 'animate-spin' : ''} />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-sm text-texto">Sincronizar Agora</h4>
+                      <p className="text-xs text-opaco mt-0.5 leading-relaxed">
+                        Envia alterações pendentes deste aparelho e baixa atualizações feitas em outros dispositivos.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleNormalSync}
+                    disabled={!!busyAction}
+                    className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 disabled:opacity-50 ${
+                      isLight
+                        ? 'bg-white border-borda text-texto hover:border-sky-400 hover:text-sky-600 shadow-sm'
+                        : 'bg-superficie border-borda text-texto hover:border-[#00a8e1]/50 hover:text-[#00a8e1]'
+                    }`}
+                  >
+                    {busyAction === 'sync' ? 'Sincronizando...' : 'Sincronizar'}
+                  </button>
+                </div>
+
+                <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3.5">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                        isLight
+                          ? 'bg-white border-borda text-sky-600 shadow-sm'
+                          : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'
+                      }`}
+                    >
+                      <UploadCloud size={18} />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-sm text-texto">Forçar Envio para Nuvem</h4>
+                      <p className="text-xs text-opaco mt-0.5 leading-relaxed">
+                        Faz varredura completa do banco local e envia todos os registros para o Supabase, recuperando dados que ficaram presos offline.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleForcePush}
+                    disabled={!!busyAction}
+                    className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 shadow-sm disabled:opacity-50 ${
+                      isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'
+                    }`}
+                  >
+                    {busyAction === 'force_push' ? <Loader2 size={14} className="animate-spin" /> : <UploadCloud size={14} />}
+                    {busyAction === 'force_push' ? 'Enviando...' : 'Forçar Envio'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ======================================================= */}
+            {/* ABA 4: ZONA DE PERIGO                                   */}
+            {/* ======================================================= */}
+            {activeTab === 'danger' && (
+              <div className="flex flex-col gap-5 max-w-2xl mx-auto pb-8 animate-in fade-in">
+                <div>
+                  <h3 className="text-base md:text-lg font-black text-texto">Zona de Perigo Global</h3>
+                  <p className="text-xs text-opaco mt-0.5">
+                    Ações destrutivas que alteram permanentemente seu histórico ou toda a sua base.
+                  </p>
+                </div>
+
+                <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-10 h-10 rounded-xl bg-superficie border border-borda text-opaco flex items-center justify-center shrink-0">
+                      <RefreshCw size={18} />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-sm text-texto">Resetar Estatísticas</h4>
+                      <p className="text-xs text-opaco mt-0.5 leading-relaxed">
+                        Zera ELO, histórico de acertos/erros e revisões FSRS. Suas trilhas, pastas, questões e notas são preservadas.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleResetStats}
+                    disabled={!!busyAction}
+                    className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 disabled:opacity-50 ${
+                      isLight
+                        ? 'bg-white border-borda text-opaco hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-sm'
+                        : 'bg-superficie border-borda text-opaco hover:text-red-400 hover:border-red-500/30 hover:bg-red-500/10'
+                    }`}
+                  >
+                    {busyAction === 'reset_stats' ? 'Resetando...' : 'Resetar Estatísticas'}
+                  </button>
+                </div>
+
+                <div
+                  className={`p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                    isLight
+                      ? 'bg-red-50/60 border-red-200'
+                      : 'bg-red-500/5 border-red-500/25'
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                        isLight
+                          ? 'bg-white border-red-200 text-red-600'
+                          : 'bg-red-500/10 border-red-500/30 text-red-400'
+                      }`}
+                    >
+                      <AlertTriangle size={18} />
+                    </div>
+                    <div>
+                      <h4 className={`font-bold text-sm ${isLight ? 'text-red-700' : 'text-red-400'}`}>
+                        Zerar Sistema Inteiro
+                      </h4>
+                      <p className="text-xs text-opaco mt-0.5 leading-relaxed">
+                        Apaga permanentemente todas as trilhas, cadernos, pastas, questões, flashcards, agenda e estatísticas. Irreversível.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleWipeSystem}
+                    disabled={!!busyAction}
+                    className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-white transition-all cursor-pointer shrink-0 shadow-sm disabled:opacity-50 ${
+                      isLight ? 'bg-red-600 hover:bg-red-700' : 'bg-red-600/90 hover:bg-red-500'
+                    }`}
+                  >
+                    {busyAction === 'wipe_all' ? 'Apagando...' : 'Zerar Tudo'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

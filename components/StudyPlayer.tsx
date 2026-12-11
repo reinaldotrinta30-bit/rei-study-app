@@ -813,7 +813,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
                             
                             <div className="flex-1 min-w-0 flex items-center min-h-[28px] md:min-h-[32px]">
                               <span 
-                                 className={`text-sm md:text-base leading-relaxed block break-words transition-colors w-full ${!isAnswered && isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`}
+                                 className={`question-option-text text-sm md:text-base leading-relaxed block break-words transition-colors w-full ${!isAnswered && isOptSelected ? (isLight ? 'text-sky-900 font-bold' : 'text-white') : (isLight ? 'text-texto' : 'text-[#8197a4]')} ${isCrossedOut ? 'line-through' : ''}`}
                                  dangerouslySetInnerHTML={{ __html: opt.text }}
                               />
                             </div>
