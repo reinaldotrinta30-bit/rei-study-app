@@ -10,6 +10,8 @@ import { useTelemetry } from '../hooks/useTelemetry';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { formatQuestionPrompt } from '../utils/formatQuestionPrompt';
+import PlayerCompanionBanner from './PlayerCompanionBanner';
+import { playPlayerSound } from '../utils/playerSkins';
 
 interface SimuladosPlayerProps {
   onExit: () => void;
@@ -361,6 +363,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     }
     
     setResponses(prev => ({ ...prev, [currentIndex]: { itemType: 'question', option: optId, isCorrect: isAnsCorrect } }));
+    playPlayerSound('select');
   };
 
   // === CIRURGIA TIMER: Cronômetro Regressivo ===
@@ -442,6 +445,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     // Dispara a telemetria silenciosa
     const isCorrect = status === 'acertou';
     trackResponse('geral', 'geral', isCorrect);
+    playPlayerSound('flip');
     
     handleNext();
   };
@@ -920,8 +924,15 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
   // ==========================================================================
   // TELA DO PLAYER DA PROVA CEGA
   // ==========================================================================
+  const isCompactOptions =
+    isQuestion &&
+    (currentItem?.content?.options || []).length >= 2 &&
+    (currentItem?.content?.options || []).every(
+      (o: any) => String(o.text || '').replace(/<[^>]*>/g, '').trim().length <= 55
+    );
+
   return (
-    <div className={`flex flex-col h-[100dvh] w-screen font-sans overflow-hidden transition-colors ${isLight ? (isQuestion ? 'bg-white md:bg-fundo text-texto' : 'bg-fundo text-texto') : (isQuestion ? 'bg-[#19222c] md:bg-[#0f171e] text-white' : 'bg-[#0f171e] text-white')}`}>
+    <div className={`rk-player-root flex flex-col h-[100dvh] w-screen font-sans overflow-hidden transition-colors ${isLight ? (isQuestion ? 'bg-white md:bg-fundo text-texto' : 'bg-fundo text-texto') : (isQuestion ? 'bg-[#19222c] md:bg-[#0f171e] text-white' : 'bg-[#0f171e] text-white')}`}>
       <style dangerouslySetInnerHTML={{__html: `
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -957,7 +968,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
         .question-content img, .question-explanation img, .flashcard-content img { margin: 1.5rem auto !important; }
       `}} />
       
-      <header className={`flex justify-between items-center p-4 md:p-6 border-b z-30 shrink-0 transition-colors shadow-md ${isLight ? 'bg-white border-borda' : 'bg-[#19222c] border-white/5'}`}>
+      <header className={`rk-player-header flex justify-between items-center p-4 md:p-6 border-b z-30 shrink-0 transition-colors shadow-md ${isLight ? 'bg-white border-borda' : 'bg-[#19222c] border-white/5'}`}>
         <button onClick={handleSafeClose} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
           <ArrowLeft size={20} /> <span className="hidden md:inline">Abandonar Simulado</span>
         </button>
@@ -993,43 +1004,81 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
         <div className={`flex-1 custom-scrollbar flex flex-col items-center p-0 md:p-8 overscroll-none ${isDraggingCard ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}>
             
             {/* O min-h-full garante que estique no mobile evitando fundo vazado */}
-            <div key={currentItem.id} className={`w-full max-w-[800px] flex flex-col flex-1 md:flex-none animate-in fade-in zoom-in-[0.98] duration-300 transition-colors border-x-0 border-y-0 rounded-none min-h-full md:min-h-0 md:h-fit ${isQuestion ? (isLight ? 'bg-white md:border md:rounded-3xl md:border-borda md:shadow-[0_10px_40px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] md:border md:rounded-3xl md:border-white/5 md:shadow-2xl') : ''}`}>
+            <div key={currentItem.id} className={`rk-player-shell w-full max-w-[800px] flex flex-col flex-1 md:flex-none animate-in fade-in zoom-in-[0.98] duration-300 transition-colors border-x-0 border-y-0 rounded-none min-h-full md:min-h-0 md:h-fit ${isQuestion ? (isLight ? 'bg-white md:border md:rounded-3xl md:border-borda md:shadow-[0_10px_40px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] md:border md:rounded-3xl md:border-white/5 md:shadow-2xl') : ''}`}>
               
-              <div className={`flex items-center justify-between shrink-0 p-5 md:p-8 pb-4 ${!isQuestion ? 'px-6' : ''}`}>
-                <span className={`px-2 md:px-3 py-1 rounded font-bold text-[10px] md:text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors shadow-sm ${isQuestion ? (isLight ? 'bg-sky-50 text-sky-700 border border-sky-100' : 'bg-[#00a8e1]/10 text-[#00a8e1]') : (isLight ? 'bg-orange-50 text-orange-700 border border-orange-100' : 'bg-orange-500/10 text-orange-500')}`}>
-                  {isQuestion ? <Target size={12} className="md:w-[14px] md:h-[14px]"/> : <Zap size={12} className="md:w-[14px] md:h-[14px]"/>}
-                  {currentItem.type === 'multiple_choice' ? 'Múltipla Escolha' : currentItem.type === 'true_false' ? 'Certo / Errado' : 'Flashcard'}
-                </span>
-                
-                <div className="flex items-center gap-4 md:gap-6">
-                  {currentIndex > 0 && (
-                     <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
-                        <SkipBack size={14}/> <span className="hidden md:inline">Anterior</span>
-                     </button>
-                  )}
-                  {currentIndex < items.length - 1 ? (
-                     <button onClick={handleNext} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
-                        <span className="hidden md:inline">Pular / Próxima</span><span className="md:hidden">Pular</span> <SkipForward size={14}/>
-                     </button>
-                  ) : (
-                     <button onClick={finishSession} className={`text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${isLight ? 'text-purple-600 hover:text-purple-700' : 'text-purple-400 hover:text-purple-300'}`}>
-                        Finalizar <ArrowRight size={14}/>
-                     </button>
-                  )}
+              {isQuestion && (
+                <PlayerCompanionBanner
+                  status="idle"
+                  streak={0}
+                  questionIndex={currentIndex}
+                />
+              )}
+
+              {!isQuestion && (
+                <div className="flex items-center justify-between shrink-0 p-5 md:p-8 pb-4 px-6">
+                  <span className={`px-2 md:px-3 py-1 rounded font-bold text-[10px] md:text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors shadow-sm ${isLight ? 'bg-orange-50 text-orange-700 border border-orange-100' : 'bg-orange-500/10 text-orange-500'}`}>
+                    <Zap size={12} className="md:w-[14px] md:h-[14px]"/>
+                    Flashcard
+                  </span>
+                  
+                  <div className="flex items-center gap-4 md:gap-6">
+                    {currentIndex > 0 && (
+                       <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                          <SkipBack size={14}/> <span className="hidden md:inline">Anterior</span>
+                       </button>
+                    )}
+                    {currentIndex < items.length - 1 ? (
+                       <button onClick={handleNext} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                          <span className="hidden md:inline">Pular / Próxima</span><span className="md:hidden">Pular</span> <SkipForward size={14}/>
+                       </button>
+                    ) : (
+                       <button onClick={finishSession} className={`text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${isLight ? 'text-purple-600 hover:text-purple-700' : 'text-purple-400 hover:text-purple-300'}`}>
+                          Finalizar <ArrowRight size={14}/>
+                       </button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {isQuestion ? (
                 <div className="flex flex-col w-full h-full">
-                  <div className="px-5 md:px-8 pt-0 pb-6 flex flex-col gap-6 md:gap-8 w-full">
-                     <div className="text-[15px] md:text-[17px] font-normal leading-[1.75] tracking-[0.01em] break-words question-content transition-colors mt-1 md:mt-2" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
-                     
-                     <div className="flex flex-col gap-2 md:gap-3 w-full">
+                  <div className="rk-question-card">
+                    <div className="rk-card-meta flex items-center justify-between shrink-0 p-5 md:p-8 pb-4">
+                      <span className={`px-2 md:px-3 py-1 rounded font-bold text-[10px] md:text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors shadow-sm ${isLight ? 'bg-sky-50 text-sky-700 border border-sky-100' : 'bg-[#00a8e1]/10 text-[#00a8e1]'}`}>
+                        <Target size={12} className="md:w-[14px] md:h-[14px]"/>
+                        {currentItem.type === 'multiple_choice' ? 'Múltipla Escolha' : 'Certo / Errado'}
+                      </span>
+                      
+                      <div className="flex items-center gap-4 md:gap-6">
+                        {currentIndex > 0 && (
+                           <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                              <SkipBack size={14}/> <span className="hidden md:inline">Anterior</span>
+                           </button>
+                        )}
+                        {currentIndex < items.length - 1 ? (
+                           <button onClick={handleNext} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                              <span className="hidden md:inline">Pular / Próxima</span><span className="md:hidden">Pular</span> <SkipForward size={14}/>
+                           </button>
+                        ) : (
+                           <button onClick={finishSession} className={`text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${isLight ? 'text-purple-600 hover:text-purple-700' : 'text-purple-400 hover:text-purple-300'}`}>
+                              Finalizar <ArrowRight size={14}/>
+                           </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="px-5 md:px-8 pt-0 pb-6 md:pb-8 w-full">
+                       <div className="text-[15px] md:text-[17px] font-normal leading-[1.75] tracking-[0.01em] break-words question-content transition-colors mt-1 md:mt-2" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
+                    </div>
+                  </div>
+
+                  <div className="rk-options-wrapper px-5 md:px-8 pt-0 pb-6 flex flex-col gap-6 md:gap-8 w-full">
+                     <div className={`rk-options-grid ${isCompactOptions ? 'rk-options-compact' : ''} flex flex-col gap-2 md:gap-3 w-full`}>
                         {(currentItem?.content?.options || []).map((opt: any) => {
                           const isOptSelected = responses[currentIndex]?.option === opt.id;
                           const isCrossedOut = crossedOut[opt.id];
                           
-                          let optClasses = `p-3 md:p-4 border rounded-2xl flex items-start gap-3 md:gap-4 transition-all w-full min-w-0 shadow-sm ${isCrossedOut ? 'opacity-40' : ''} `;
+                          let optClasses = `rk-option-btn ${isOptSelected ? 'rk-option-selected' : ''} p-3 md:p-4 border rounded-2xl flex items-start gap-3 md:gap-4 transition-all w-full min-w-0 shadow-sm ${isCrossedOut ? 'opacity-40' : ''} `;
                           
                           if (isLight) {
                              optClasses += isOptSelected ? "bg-sky-50 border-sky-500 shadow-md scale-[1.01]" : `bg-superficie border-borda ${!isCrossedOut ? 'hover:border-borda-forte hover:bg-hover active:scale-[0.98] hover:shadow-md cursor-pointer' : 'cursor-default'}`;
@@ -1062,7 +1111,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                                   style={{ transform: `translateX(${swipeOffsets[opt.id] || 0}px)`, touchAction: 'pan-y' }}
                                   className={`${optClasses} ${draggingOpt === opt.id ? '' : 'transition-all duration-300'}`}
                                >
-                                 <div className={`w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-xs md:text-sm border mt-0.5 transition-colors ${isOptSelected ? (isLight ? 'bg-sky-600 text-white border-sky-600' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : (isLight ? 'bg-white text-opaco border-borda shadow-sm' : 'bg-transparent text-[#8197a4] border-white/10')}`}>
+                                 <div className={`rk-option-badge w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-xs md:text-sm border mt-0.5 transition-colors ${isOptSelected ? (isLight ? 'bg-sky-600 text-white border-sky-600' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : (isLight ? 'bg-white text-opaco border-borda shadow-sm' : 'bg-transparent text-[#8197a4] border-white/10')}`}>
                                    {opt.id}
                                  </div>
                                  <div className="flex-1 min-w-0 flex items-center min-h-[28px] md:min-h-[32px]">
@@ -1077,7 +1126,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                   </div>
                   
                   {/* STICKY BOTTOM ACTION BAR */}
-                  <div className={`mt-auto absolute md:relative bottom-0 left-0 right-0 z-40 p-4 md:p-8 pt-4 border-t shrink-0 flex justify-center transition-colors ${isLight ? 'bg-white/90 md:bg-white backdrop-blur-xl border-borda md:rounded-b-3xl' : 'bg-[#19222c]/90 md:bg-[#19222c] backdrop-blur-xl border-white/5 md:border-t-0'}`}>
+                  <div className={`rk-mobile-footer mt-auto absolute md:relative bottom-0 left-0 right-0 z-40 p-4 md:p-8 pt-4 border-t shrink-0 flex justify-center transition-colors ${isLight ? 'bg-white/90 md:bg-white backdrop-blur-xl border-borda md:rounded-b-3xl' : 'bg-[#19222c]/90 md:bg-[#19222c] backdrop-blur-xl border-white/5 md:border-t-0'}`}>
                      <div className="w-full max-w-[800px]">
                        <button onClick={currentIndex < items.length - 1 ? handleNext : finishSession} className={`w-full py-3.5 md:py-4 border font-black rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer text-base md:text-lg shadow-md active:scale-[0.98] ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 border-purple-700 shadow-purple-600/30' : 'bg-[#19222c] border-purple-500/50 text-purple-400 hover:bg-purple-500/10'}`}>
                           {currentIndex < items.length - 1 ? 'Salvar e Avançar' : 'Finalizar Simulado'} <ArrowRight size={20}/>
@@ -1107,7 +1156,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
 
                         {/* CARD FRENTE ÚNICA (PROVA CEGA) */}
                         {/* MÁGICA: Removido o pointer-events-none do fundo. Agora o card é "sólido" ao toque no centro! */}
-                        <div className={`absolute inset-0 rounded-[2rem] border shadow-xl flex flex-col items-center text-center transition-colors ${isLight ? 'bg-white border-borda' : 'bg-[#19222c] border-white/5'}`}>
+                        <div className={`rk-flashcard-face absolute inset-0 rounded-[2rem] border shadow-xl flex flex-col items-center text-center transition-colors ${isLight ? 'bg-white border-borda' : 'bg-[#19222c] border-white/5'}`}>
                            <span className={`absolute top-6 left-6 transition-colors pointer-events-none ${isLight ? 'text-orange-200' : 'text-orange-500/30'}`}><Zap size={28}/></span>
                            <span className={`absolute top-6 right-6 text-[9px] md:text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full border shadow-sm transition-colors pointer-events-none ${isLight ? 'bg-fundo text-opaco border-borda' : 'bg-[#0f171e] text-[#8197a4] border-transparent'}`}>Avaliação Cega</span>
                            

@@ -11,7 +11,9 @@ import NotebookPerformancePanel from './NotebookPerformancePanel'; // <--- NOVO
 import MindMapViewer from './MindMapViewer';
 import NotesViewer from './NotesViewer';
 import SettingsModal from './SettingsModal';
+import HomePerformanceDashboard from './HomePerformanceDashboard';
 import { initReadingPreferences } from '../utils/readingPreferences';
+import { initPlayerSkinPreferences } from '../utils/playerSkins';
 import { SystemEngines } from '../utils/systemEngines'; 
 import { getDueFlashcardsQueue, getErrorNotebookQueue } from '../utils/studyQueueEngine'; 
 import { AlertTriangle, RefreshCw } from 'lucide-react'; 
@@ -67,12 +69,15 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       const resetCategory = () => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); };
 
       if (dest === 'home') {
+        setIsGlobalPerformanceMode(false);
         onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false);
         sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); resetCategory();
       } else if (dest === 'notebooks') {
+        setIsGlobalPerformanceMode(false);
         onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(true);
         sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); resetCategory();
       } else if (dest === 'attention') {
+        setIsGlobalPerformanceMode(false);
         onSelectTrack(null); setFolderPath([]); setIsNotebookMode(false); setIsAttentionMode(true);
         sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); resetCategory();
       } else if (dest === 'create') {
@@ -113,6 +118,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     const savedPinned = localStorage.getItem('reino_pinned_track_id');
     if (savedPinned) setPinnedTrackId(savedPinned);
     initReadingPreferences();
+    initPlayerSkinPreferences();
 
     // ⚓ MÁGICA: FORÇA O RETRATO VIA HARDWARE SEMPRE QUE O DASHBOARD MONTAR (SILENCIOSAMENTE)
     const forcePortrait = async () => {
@@ -122,6 +128,16 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       } catch(e) {}
     };
     forcePortrait();
+  }, []);
+
+  // === AGENDADOR DE BACKUP LOCAL AUTOMÁTICO ===
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      import('../utils/localBackup')
+        .then(({ checkAndRunAutoBackup }) => checkAndRunAutoBackup())
+        .catch(() => {});
+    }, 6000); // Aguarda 6s após abrir o app para não disputar com o carregamento inicial
+    return () => clearTimeout(timer);
   }, []);
 
   // INJEÇÃO METATAGS PWA (TELA CHEIA & STATUS BAR) E NATIVO
@@ -244,15 +260,23 @@ const bgImages = [
     sessionStorage.setItem('reino_isNotebookMode', String(isNotebookMode));
   }, [isNotebookMode]);
 
+  const [isGlobalPerformanceMode, setIsGlobalPerformanceMode] = useState(() =>
+    typeof window !== 'undefined' ? sessionStorage.getItem('reino_isGlobalPerformanceMode') === 'true' : false
+  );
+
+  useEffect(() => {
+    sessionStorage.setItem('reino_isGlobalPerformanceMode', String(isGlobalPerformanceMode));
+  }, [isGlobalPerformanceMode]);
+
   // A MÁGICA: Restaura a trilha instantaneamente, independentemente da profundidade da pasta
   useEffect(() => {
-    if (!activeTrack && !isNotebookMode && !isAttentionMode) {
+    if (!activeTrack && !isNotebookMode && !isAttentionMode && !isGlobalPerformanceMode) {
       const savedTrack = sessionStorage.getItem('reino_activeTrack');
       if (savedTrack) onSelectTrack(savedTrack);
     } else if (activeTrack) {
       sessionStorage.setItem('reino_activeTrack', activeTrack);
     }
-  }, [activeTrack, isNotebookMode, isAttentionMode, onSelectTrack]);
+  }, [activeTrack, isNotebookMode, isAttentionMode, isGlobalPerformanceMode, onSelectTrack]);
 
   const [moveCopyModal, setMoveCopyModal] = useState<{isOpen: boolean, action: 'move'|'copy', items: any[]}>({isOpen: false, action: 'move', items: []});
   // === ESTADO DE CONTROLE DE DESTINO ===
@@ -267,14 +291,14 @@ const bgImages = [
   const statesRef = useRef({
     moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
     isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
-    isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, noteViewerConfig, folderPath, selectedCategory, searchQuery
+    isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, isGlobalPerformanceMode, noteViewerConfig, folderPath, selectedCategory, searchQuery
   });
 
   useEffect(() => {
     statesRef.current = {
       moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
       isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
-      isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, noteViewerConfig, folderPath, selectedCategory, searchQuery
+      isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, isGlobalPerformanceMode, noteViewerConfig, folderPath, selectedCategory, searchQuery
     };
   });
 
@@ -300,6 +324,7 @@ const bgImages = [
       if (s.isNotebookPerformanceModalOpen) { setIsNotebookPerformanceModalOpen(false); return true; }
       if (s.mindmapViewerConfig) { setMindmapViewerConfig(null); return true; }
       if (s.noteViewerConfig) { setNoteViewerConfig(null); return true; }
+      if (s.isGlobalPerformanceMode) { setIsGlobalPerformanceMode(false); return true; }
       
       // === PROTEÇÃO DE ROTA NATIVA (Limpa Abas e Pesquisas) ===
       if (s.searchQuery) { setSearchQuery(''); return true; }
@@ -1875,7 +1900,7 @@ const bgImages = [
 
         <nav className="flex flex-col flex-1 overflow-y-auto pb-5 custom-scrollbar">
           
-          <button onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(null); setFolderPath([]); sessionStorage.removeItem('reino_activeTrack'); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
+          <button onClick={() => { setIsGlobalPerformanceMode(false); setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(null); setFolderPath([]); sessionStorage.removeItem('reino_activeTrack'); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${!isGlobalPerformanceMode && !activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
              <LayoutGrid size={18} /> Visão Geral
           </button>
 
@@ -1888,7 +1913,7 @@ const bgImages = [
             const isPinned = pinnedTrackId === track.id;
             return (
               <div key={track.id} className="relative group">
-                <button onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 pr-24 flex items-center text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
+                <button onClick={() => { setIsGlobalPerformanceMode(false); setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 pr-24 flex items-center text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${!isGlobalPerformanceMode && activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
                   <span className="truncate">{track.name}</span>
                 </button>
                 <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -1911,10 +1936,10 @@ const bgImages = [
             <span className="text-[11px] uppercase text-opaco font-bold tracking-widest transition-colors">Sua Biblioteca</span>
           </div>
           <button 
-            onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); }} 
-            className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors w-full text-left cursor-pointer border-l-4 ${isNotebookMode ? (theme === 'light' ? 'border-purple-600 bg-purple-50 text-purple-700' : 'border-purple-500 bg-purple-500/10 text-purple-400') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}
+            onClick={() => { setIsGlobalPerformanceMode(false); setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); }} 
+            className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors w-full text-left cursor-pointer border-l-4 ${!isGlobalPerformanceMode && isNotebookMode ? (theme === 'light' ? 'border-purple-600 bg-purple-50 text-purple-700' : 'border-purple-500 bg-purple-500/10 text-purple-400') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}
           >
-            <FolderOpen size={18} className={isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-400') : 'text-opaco'} /> Meus Cadernos
+            <FolderOpen size={18} className={!isGlobalPerformanceMode && isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-400') : 'text-opaco'} /> Meus Cadernos
           </button>
 
           <span className="mt-8 mb-2 px-6 text-[11px] uppercase text-opaco font-bold tracking-widest opacity-50 transition-colors">Ferramentas</span>
@@ -1932,10 +1957,10 @@ const bgImages = [
           </button>
           
           <button 
-            onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); }} 
-            className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors w-full text-left cursor-pointer border-l-4 ${isAttentionMode ? (theme === 'light' ? 'border-red-600 bg-red-50 text-red-700' : 'border-red-500 bg-red-500/10 text-red-500') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}
+            onClick={() => { setIsGlobalPerformanceMode(false); setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); }} 
+            className={`py-3.5 px-6 flex items-center gap-3 text-sm font-bold transition-colors w-full text-left cursor-pointer border-l-4 ${!isGlobalPerformanceMode && isAttentionMode ? (theme === 'light' ? 'border-red-600 bg-red-50 text-red-700' : 'border-red-500 bg-red-500/10 text-red-500') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}
           >
-            <AlertCircle size={18} className={isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco'} /> Central de Atenção
+            <AlertCircle size={18} className={!isGlobalPerformanceMode && isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco'} /> Central de Atenção
           </button>
         </nav>
       </aside>
@@ -1960,7 +1985,7 @@ const bgImages = [
          {/* CARROSSEL INTELIGENTE (Contínuo com lacunas fantasma alinhadas ao centro) */}
          <div className="flex w-full overflow-x-auto hide-scrollbar snap-x snap-mandatory relative z-10 pointer-events-auto">
            
-           <button onClick={() => startTransition(() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { setIsGlobalPerformanceMode(false); setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(null); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!isGlobalPerformanceMode && !activeTrack && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : 'text-opaco hover:text-texto'}`}>
               <LayoutGrid size={20} />
               <span className="text-[9px] font-bold">Início</span>
            </button>
@@ -1973,12 +1998,12 @@ const bgImages = [
            {/* ESPAÇADOR FANTASMA 1 (Centro da View 1) */}
            <div className="w-[20%] shrink-0 snap-center pointer-events-none opacity-0"></div>
            
-           <button onClick={() => startTransition(() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-500') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { setIsGlobalPerformanceMode(false); setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsNotebookMode(true); setFolderPath([]); onSelectTrack(null); setIsAttentionMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!isGlobalPerformanceMode && isNotebookMode ? (theme === 'light' ? 'text-purple-600' : 'text-purple-500') : 'text-opaco hover:text-texto'}`}>
               <FolderOpen size={20} />
               <span className="text-[9px] font-bold">Cadernos</span>
            </button>
 
-           <button onClick={() => startTransition(() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco hover:text-texto'}`}>
+           <button onClick={() => startTransition(() => { setIsGlobalPerformanceMode(false); setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); setIsAttentionMode(true); setFolderPath([]); onSelectTrack(null); setIsNotebookMode(false); sessionStorage.removeItem('reino_activeTrack'); sessionStorage.removeItem('reino_folderPath'); })} className={`w-[20%] shrink-0 flex flex-col items-center gap-1 p-2 transition-colors ${!isGlobalPerformanceMode && isAttentionMode ? (theme === 'light' ? 'text-red-600' : 'text-red-500') : 'text-opaco hover:text-texto'}`}>
               <AlertCircle size={20} />
               <span className="text-[9px] font-bold">Atenção</span>
            </button>
@@ -2011,6 +2036,21 @@ const bgImages = [
             <div className={`backdrop-blur-xl border px-3 py-1.5 md:px-4 md:py-2 rounded-full flex items-center shadow-lg transition-colors shrink-0 ${theme === 'light' ? 'bg-white/80 border-white/40 text-texto' : 'bg-[#0f171e]/80 border-white/10 text-white'}`}>
               <span className="text-[10px] md:text-sm font-bold tracking-widest">{clock}</span>
             </div>
+
+            {/* DESEMPENHO */}
+            <button
+              onClick={(e) => { e.stopPropagation(); setIsGlobalPerformanceMode(prev => !prev); }}
+              className={`backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer shrink-0 ${
+                isGlobalPerformanceMode
+                  ? (theme === 'light' ? 'bg-sky-600 border-sky-600 text-white' : 'bg-[#00a8e1] border-[#00a8e1] text-white')
+                  : (theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-white' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]')
+              }`}
+              title={isGlobalPerformanceMode ? 'Fechar Desempenho' : 'Meu Desempenho'}
+            >
+              <BarChart2 size={14} className="md:w-5 md:h-5" />
+            </button>
+
+            {/* TEMA (DARK/LIGHT) */}
             
             {/* TEMA (DARK/LIGHT) */}
             <button 
@@ -2056,7 +2096,17 @@ const bgImages = [
           </div>
         </div>
 
-        {!activeTrack && !isAttentionMode && !isNotebookMode ? (
+        {isGlobalPerformanceMode ? (
+          <HomePerformanceDashboard
+            theme={theme}
+            tracks={orderedTracks}
+            pinnedTrackId={pinnedTrackId}
+            refreshTrigger={plannerRefreshKey}
+            onBack={() => setIsGlobalPerformanceMode(false)}
+            onOpenModule={onOpenModule}
+            onQuickStart={onQuickStart}
+          />
+        ) : !activeTrack && !isAttentionMode && !isNotebookMode ? (
           <div className="flex flex-col pb-20">
             {/* PAINEL DE PERFIL GAMIFICADO (BANNER) */}
             <div className="relative w-full min-h-[300px] md:h-[45vh] md:min-h-[350px] flex items-center px-6 pt-8 pb-4 md:px-16 transition-all duration-300 border-b border-borda">

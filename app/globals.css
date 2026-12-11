@@ -283,3 +283,744 @@ body {
 [data-theme="light"] .q-closing-command {
   color: #0f172a;
 }
+
+/* ========================================================= */
+/* 7. MOTOR DE SKINS DOS PLAYERS (MODOS DINÂMICOS)           */
+/* ========================================================= */
+
+/* Base do Companheiro Motivacional */
+.rk-companion-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.rk-companion-avatar {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #1d4ed8, #7c3aed);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  transition: transform 0.25s ease, background 0.25s ease;
+}
+
+.rk-companion-correct .rk-companion-avatar {
+  background: linear-gradient(135deg, #10b981, #2dd475);
+  transform: scale(1.06);
+}
+
+.rk-companion-wrong .rk-companion-avatar {
+  background: linear-gradient(135deg, #e11d48, #fb7185);
+}
+
+.rk-companion-bubble {
+  flex: 1;
+  min-width: 0;
+  padding: 0.7rem 1rem;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+}
+
+.rk-streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: rgba(249, 115, 22, 0.2);
+  color: #fb923c;
+  border: 1px solid rgba(249, 115, 22, 0.35);
+}
+
+.rk-xp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: rgba(45, 212, 117, 0.2);
+  color: #2dd475;
+  border: 1px solid rgba(45, 212, 117, 0.35);
+}
+
+/* --------------------------------------------------------- */
+/* SKIN 1: DESAFIO ARCADE (Petróleo + Card Creme + Esmeralda)*/
+/* --------------------------------------------------------- */
+[data-player-skin="duel"] .rk-player-root {
+  background: radial-gradient(circle at top center, #0f3642 0%, #071b22 72%) !important;
+  color: #e6f4f7 !important;
+}
+
+[data-player-skin="duel"] .rk-player-header {
+  background: rgba(7, 27, 34, 0.85) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+[data-player-skin="duel"] .rk-question-card {
+  background: #f7f5ee !important;
+  border: 1px solid rgba(255, 255, 255, 0.4) !important;
+  border-radius: 1.75rem !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28), 0 4px 0 rgba(215, 209, 194, 0.9) !important;
+  color: #0e242c !important;
+}
+
+[data-player-skin="duel"] .rk-question-card .question-content,
+[data-player-skin="duel"] .rk-question-card .question-content p,
+[data-player-skin="duel"] .rk-question-card .q-item-text,
+[data-player-skin="duel"] .rk-question-card .q-closing-command {
+  color: #0e242c !important;
+}
+
+[data-player-skin="duel"] .rk-question-card .question-content strong,
+[data-player-skin="duel"] .rk-question-card .question-content b {
+  color: #061318 !important;
+}
+
+[data-player-skin="duel"] .rk-question-card .q-items-box {
+  background: #ece8dc !important;
+  border-color: #d6d0be !important;
+  border-left-color: #10b981 !important;
+}
+
+[data-player-skin="duel"] .rk-question-card .q-item-badge {
+  background: #0e242c !important;
+  color: #f7f5ee !important;
+  border-color: transparent !important;
+}
+
+[data-player-skin="duel"] .rk-option-btn {
+  background: #10323d !important;
+  border: 2px solid #1e4b58 !important;
+  border-radius: 1.25rem !important;
+  box-shadow: 0 4px 0 #051419 !important;
+  color: #e6f4f7 !important;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.2s ease !important;
+}
+
+[data-player-skin="duel"] .rk-option-btn:hover:not(:disabled) {
+  background: #143f4d !important;
+  border-color: #38bdf8 !important;
+  transform: translateY(-1px);
+}
+
+[data-player-skin="duel"] .rk-option-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #051419 !important;
+}
+
+[data-player-skin="duel"] .rk-option-btn .question-option-text {
+  color: #e6f4f7 !important;
+}
+
+[data-player-skin="duel"] .rk-option-badge {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: transparent !important;
+  border-radius: 0.7rem !important;
+  color: #ffffff !important;
+}
+
+[data-player-skin="duel"] .rk-option-btn.rk-option-selected {
+  background: #164e63 !important;
+  border-color: #38bdf8 !important;
+}
+
+[data-player-skin="duel"] .rk-option-btn.rk-option-correct {
+  background: #2dd475 !important;
+  border-color: #22c55e !important;
+  box-shadow: 0 4px 0 #15803d !important;
+  color: #052e16 !important;
+}
+
+[data-player-skin="duel"] .rk-option-btn.rk-option-correct .question-option-text {
+  color: #052e16 !important;
+  font-weight: 700 !important;
+}
+
+[data-player-skin="duel"] .rk-option-btn.rk-option-correct .rk-option-badge {
+  background: rgba(5, 46, 22, 0.18) !important;
+  color: #052e16 !important;
+}
+
+[data-player-skin="duel"] .rk-option-btn.rk-option-wrong {
+  background: #f43f5e !important;
+  border-color: #fb7185 !important;
+  box-shadow: 0 4px 0 #9f1239 !important;
+  color: #ffffff !important;
+}
+
+[data-player-skin="duel"] .rk-option-btn.rk-option-wrong .question-option-text {
+  color: #ffffff !important;
+}
+
+[data-player-skin="duel"] .rk-feedback-panel {
+  background: #10323d !important;
+  border: 2px solid #2dd475 !important;
+  border-radius: 1.5rem !important;
+}
+
+[data-player-skin="duel"] .rk-companion-bubble {
+  background: #10323d;
+  border-color: #1e4b58;
+}
+
+/* --------------------------------------------------------- */
+/* SKIN 2: NEO-POP HQ (Contorno Grosso + Sombra Turquesa 3D) */
+/* --------------------------------------------------------- */
+[data-player-skin="neopop"] .rk-player-root {
+  background: #5b6068 !important;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px) !important;
+  background-size: 18px 18px !important;
+  color: #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-player-header {
+  background: #14b8a6 !important;
+  border-bottom: 3px solid #0f172a !important;
+  color: #ffffff !important;
+}
+
+[data-player-skin="neopop"] .rk-player-header * {
+  color: #ffffff !important;
+}
+
+[data-player-skin="neopop"] .rk-question-card {
+  background: #ffffff !important;
+  border: 2.5px solid #0f172a !important;
+  border-radius: 1.5rem !important;
+  box-shadow: 0 7px 0 #14b8a6, 0 9px 0 #0f172a !important;
+  color: #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-question-card .question-content,
+[data-player-skin="neopop"] .rk-question-card .question-content p,
+[data-player-skin="neopop"] .rk-question-card .q-item-text,
+[data-player-skin="neopop"] .rk-question-card .q-closing-command {
+  color: #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-question-card .question-content strong,
+[data-player-skin="neopop"] .rk-question-card .question-content b {
+  color: #000000 !important;
+}
+
+[data-player-skin="neopop"] .rk-question-card .q-items-box {
+  background: #f0fdfa !important;
+  border: 2px solid #0f172a !important;
+  border-left: 5px solid #14b8a6 !important;
+}
+
+[data-player-skin="neopop"] .rk-question-card .q-item-badge {
+  background: #6d28d9 !important;
+  color: #ffffff !important;
+  border: 1.5px solid #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-option-btn {
+  background: #ffffff !important;
+  border: 2.5px solid #0f172a !important;
+  border-radius: 9999px !important;
+  box-shadow: 0 5px 0 #14b8a6, 0 7px 0 #0f172a !important;
+  color: #0f172a !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+[data-player-skin="neopop"] .rk-option-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 0 #14b8a6, 0 9px 0 #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-option-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #14b8a6, 0 3px 0 #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-option-btn .question-option-text {
+  color: #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-option-badge {
+  background: #6d28d9 !important;
+  color: #ffffff !important;
+  border: 2px solid #0f172a !important;
+  border-radius: 9999px !important;
+  font-weight: 900 !important;
+}
+
+[data-player-skin="neopop"] .rk-option-btn.rk-option-selected {
+  background: #f5f3ff !important;
+  box-shadow: 0 5px 0 #7c3aed, 0 7px 0 #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-option-btn.rk-option-correct {
+  background: #bbf7d0 !important;
+  box-shadow: 0 5px 0 #16a34a, 0 7px 0 #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-option-btn.rk-option-wrong {
+  background: #fecdd3 !important;
+  box-shadow: 0 5px 0 #e11d48, 0 7px 0 #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-feedback-panel {
+  background: #ffffff !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 0 6px 0 #6d28d9 !important;
+  color: #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-feedback-panel .question-explanation,
+[data-player-skin="neopop"] .rk-feedback-panel .question-explanation * {
+  color: #0f172a !important;
+}
+
+[data-player-skin="neopop"] .rk-companion-bubble {
+  background: #0f172a;
+  border: 2px solid #14b8a6;
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------- */
+/* SKIN 3: PALCO QUIZ SHOW (Sunburst Dourado + Roxo Real)    */
+/* --------------------------------------------------------- */
+[data-player-skin="gameshow"] .rk-player-root {
+  background:
+    repeating-conic-gradient(
+      from 0deg at 50% 35%,
+      rgba(254, 240, 138, 0.24) 0deg 12deg,
+      rgba(234, 179, 8, 0) 12deg 24deg
+    ),
+    radial-gradient(circle at 50% 35%, #facc15 0%, #eab308 55%, #ca8a04 100%) !important;
+  color: #111827 !important;
+}
+
+[data-player-skin="gameshow"] .rk-player-header {
+  background: linear-gradient(90deg, #4c1d95 0%, #6d28d9 50%, #4c1d95 100%) !important;
+  border-bottom: 3px solid #111827 !important;
+  color: #ffffff !important;
+}
+
+[data-player-skin="gameshow"] .rk-player-header * {
+  color: #ffffff !important;
+}
+
+[data-player-skin="gameshow"] .rk-question-card {
+  background: #ffffff !important;
+  border: 3px solid #111827 !important;
+  border-radius: 1.4rem !important;
+  box-shadow: 0 8px 0 rgba(17, 24, 39, 0.85) !important;
+  color: #111827 !important;
+}
+
+[data-player-skin="gameshow"] .rk-question-card .question-content,
+[data-player-skin="gameshow"] .rk-question-card .question-content p,
+[data-player-skin="gameshow"] .rk-question-card .q-item-text,
+[data-player-skin="gameshow"] .rk-question-card .q-closing-command {
+  color: #111827 !important;
+}
+
+[data-player-skin="gameshow"] .rk-question-card .question-content strong,
+[data-player-skin="gameshow"] .rk-question-card .question-content b {
+  color: #000000 !important;
+}
+
+[data-player-skin="gameshow"] .rk-question-card .q-items-box {
+  background: #fefce8 !important;
+  border: 2px solid #111827 !important;
+  border-left: 5px solid #6d28d9 !important;
+}
+
+[data-player-skin="gameshow"] .rk-question-card .q-item-badge {
+  background: #6d28d9 !important;
+  color: #fef08a !important;
+  border-color: #111827 !important;
+}
+
+[data-player-skin="gameshow"] .rk-option-btn {
+  background: #ffffff !important;
+  border: 2.5px solid #111827 !important;
+  border-radius: 1.15rem !important;
+  box-shadow: 0 5px 0 rgba(17, 24, 39, 0.85) !important;
+  color: #111827 !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+[data-player-skin="gameshow"] .rk-option-btn:hover:not(:disabled) {
+  background: #fef9c3 !important;
+  transform: translateY(-2px);
+}
+
+[data-player-skin="gameshow"] .rk-option-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.85) !important;
+}
+
+[data-player-skin="gameshow"] .rk-option-btn .question-option-text {
+  color: #111827 !important;
+  font-weight: 600 !important;
+}
+
+[data-player-skin="gameshow"] .rk-option-badge {
+  background: #4c1d95 !important;
+  color: #fde047 !important;
+  border: 2px solid #111827 !important;
+}
+
+[data-player-skin="gameshow"] .rk-option-btn.rk-option-selected {
+  background: #ede9fe !important;
+  border-color: #5b21b6 !important;
+}
+
+[data-player-skin="gameshow"] .rk-option-btn.rk-option-correct {
+  background: #4ade80 !important;
+  border-color: #111827 !important;
+}
+
+[data-player-skin="gameshow"] .rk-option-btn.rk-option-wrong {
+  background: #fb7185 !important;
+  border-color: #111827 !important;
+  color: #ffffff !important;
+}
+
+[data-player-skin="gameshow"] .rk-option-btn.rk-option-wrong .question-option-text {
+  color: #ffffff !important;
+}
+
+[data-player-skin="gameshow"] .rk-feedback-panel {
+  background: #ffffff !important;
+  border: 3px solid #111827 !important;
+  box-shadow: 0 6px 0 #4c1d95 !important;
+  color: #111827 !important;
+}
+
+[data-player-skin="gameshow"] .rk-feedback-panel .question-explanation,
+[data-player-skin="gameshow"] .rk-feedback-panel .question-explanation * {
+  color: #111827 !important;
+}
+
+[data-player-skin="gameshow"] .rk-companion-bubble {
+  background: #4c1d95;
+  border: 2px solid #111827;
+  color: #fef9c3;
+  box-shadow: 0 4px 0 rgba(17, 24, 39, 0.6);
+}
+
+/* --------------------------------------------------------- */
+/* SKIN 4: BANCA EDITORIAL (Azul-Gelo + Grade 2 Colunas PC)  */
+/* --------------------------------------------------------- */
+[data-player-skin="editorial"] .rk-player-root {
+  background: #eef4fb !important;
+  color: #0f172a !important;
+}
+
+[data-player-skin="editorial"] .rk-player-header {
+  background: #ffffff !important;
+  border-bottom: 1px solid #dbe7f5 !important;
+  color: #0f172a !important;
+}
+
+[data-player-skin="editorial"] .rk-question-card {
+  background: #ffffff !important;
+  border: 1px solid #dbe7f5 !important;
+  border-radius: 1.25rem !important;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06) !important;
+  color: #0f172a !important;
+}
+
+[data-player-skin="editorial"] .rk-question-card .question-content,
+[data-player-skin="editorial"] .rk-question-card .question-content p,
+[data-player-skin="editorial"] .rk-question-card .q-item-text,
+[data-player-skin="editorial"] .rk-question-card .q-closing-command {
+  font-family: Georgia, "Cambria", "Times New Roman", serif !important;
+  color: #0f172a !important;
+}
+
+[data-player-skin="editorial"] .rk-question-card .question-content strong,
+[data-player-skin="editorial"] .rk-question-card .question-content b {
+  color: #020617 !important;
+}
+
+[data-player-skin="editorial"] .rk-question-card .q-items-box {
+  background: #f8fbff !important;
+  border-color: #dbe7f5 !important;
+  border-left-color: #1d4ed8 !important;
+}
+
+[data-player-skin="editorial"] .rk-question-card .q-item-badge {
+  background: #dbeafe !important;
+  color: #1e40af !important;
+  border-color: #bfdbfe !important;
+}
+
+/* Grade de 2 colunas no Desktop quando as alternativas forem curtas */
+@media (min-width: 768px) {
+  [data-player-skin="editorial"] .rk-options-grid.rk-options-compact {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.85rem !important;
+  }
+}
+
+[data-player-skin="editorial"] .rk-option-btn {
+  background: #ffffff !important;
+  border: 1.5px solid #cbdcf1 !important;
+  border-radius: 0.95rem !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03) !important;
+  color: #0f172a !important;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+[data-player-skin="editorial"] .rk-option-btn:hover:not(:disabled) {
+  border-color: #2563eb !important;
+  background: #f8fbff !important;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08) !important;
+}
+
+[data-player-skin="editorial"] .rk-option-btn .question-option-text {
+  color: #0f172a !important;
+}
+
+[data-player-skin="editorial"] .rk-option-badge {
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  border: 1px solid #bfdbfe !important;
+}
+
+[data-player-skin="editorial"] .rk-option-btn.rk-option-selected {
+  border-color: #1d4ed8 !important;
+  background: #eff6ff !important;
+}
+
+[data-player-skin="editorial"] .rk-option-btn.rk-option-correct {
+  border-color: #16a34a !important;
+  background: #f0fdf4 !important;
+}
+
+[data-player-skin="editorial"] .rk-option-btn.rk-option-wrong {
+  border-color: #e11d48 !important;
+  background: #fff1f2 !important;
+}
+
+[data-player-skin="editorial"] .rk-feedback-panel {
+  background: #ffffff !important;
+  border: 1px solid #cbdcf1 !important;
+  color: #0f172a !important;
+}
+
+[data-player-skin="editorial"] .rk-feedback-panel .question-explanation,
+[data-player-skin="editorial"] .rk-feedback-panel .question-explanation * {
+  color: #1e293b !important;
+}
+
+[data-player-skin="editorial"] .rk-companion-bubble {
+  background: #ffffff;
+  border: 1px solid #cbdcf1;
+  color: #0f172a;
+}
+
+/* --------------------------------------------------------- */
+/* SKIN 5: CYBER FOCUS HUD (Obsidiana + Neon Tático)         */
+/* --------------------------------------------------------- */
+[data-player-skin="cyber"] .rk-player-root {
+  background:
+    linear-gradient(rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+    radial-gradient(circle at 20% 0%, #101b3d 0%, #050814 65%) !important;
+  background-size: 28px 28px, 28px 28px, 100% 100% !important;
+  color: #e2e8f0 !important;
+}
+
+[data-player-skin="cyber"] .rk-player-header {
+  background: rgba(5, 8, 20, 0.88) !important;
+  border-bottom: 1px solid rgba(34, 211, 238, 0.25) !important;
+}
+
+[data-player-skin="cyber"] .rk-question-card {
+  background: rgba(12, 18, 38, 0.9) !important;
+  border: 1px solid rgba(34, 211, 238, 0.3) !important;
+  border-radius: 1.25rem !important;
+  box-shadow: 0 0 28px rgba(34, 211, 238, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  color: #e2e8f0 !important;
+}
+
+[data-player-skin="cyber"] .rk-question-card .question-content,
+[data-player-skin="cyber"] .rk-question-card .q-item-text {
+  color: #e2e8f0 !important;
+}
+
+[data-player-skin="cyber"] .rk-question-card .q-items-box {
+  background: rgba(5, 8, 20, 0.7) !important;
+  border-color: rgba(34, 211, 238, 0.2) !important;
+  border-left-color: #22d3ee !important;
+}
+
+[data-player-skin="cyber"] .rk-option-btn {
+  background: rgba(12, 18, 38, 0.88) !important;
+  border: 1px solid rgba(148, 163, 184, 0.2) !important;
+  border-radius: 0.95rem !important;
+  color: #e2e8f0 !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease !important;
+}
+
+[data-player-skin="cyber"] .rk-option-btn:hover:not(:disabled) {
+  border-color: rgba(34, 211, 238, 0.7) !important;
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.16) !important;
+  transform: translateX(3px);
+}
+
+[data-player-skin="cyber"] .rk-option-btn .question-option-text {
+  color: #e2e8f0 !important;
+}
+
+[data-player-skin="cyber"] .rk-option-badge {
+  background: rgba(34, 211, 238, 0.12) !important;
+  border: 1px solid rgba(34, 211, 238, 0.35) !important;
+  color: #22d3ee !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+}
+
+[data-player-skin="cyber"] .rk-option-btn.rk-option-selected {
+  border-color: #22d3ee !important;
+  box-shadow: 0 0 20px rgba(34, 211, 238, 0.25) !important;
+}
+
+[data-player-skin="cyber"] .rk-option-btn.rk-option-correct {
+  border-color: #34d399 !important;
+  background: rgba(16, 185, 129, 0.14) !important;
+  box-shadow: 0 0 22px rgba(52, 211, 153, 0.22) !important;
+}
+
+[data-player-skin="cyber"] .rk-option-btn.rk-option-wrong {
+  border-color: #fb7185 !important;
+  background: rgba(244, 63, 94, 0.14) !important;
+  box-shadow: 0 0 22px rgba(244, 63, 94, 0.22) !important;
+}
+
+[data-player-skin="cyber"] .rk-feedback-panel {
+  background: rgba(12, 18, 38, 0.95) !important;
+  border: 1px solid rgba(168, 85, 247, 0.4) !important;
+  box-shadow: 0 0 24px rgba(168, 85, 247, 0.14) !important;
+}
+
+[data-player-skin="cyber"] .rk-companion-bubble {
+  background: rgba(12, 18, 38, 0.92);
+  border-color: rgba(34, 211, 238, 0.3);
+}
+
+/* ========================================================= */
+/* 7.1 COMPLEMENTO DE SHELL, RODAPÉ MOBILE E FLASHCARDS      */
+/* ========================================================= */
+[data-player-skin]:not([data-player-skin="default"]) .rk-player-shell {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  padding: 1rem 1rem 0 1rem !important;
+}
+
+@media (min-width: 768px) {
+  [data-player-skin]:not([data-player-skin="default"]) .rk-player-shell {
+    padding: 0 !important;
+  }
+}
+
+[data-player-skin]:not([data-player-skin="default"]) .rk-question-card {
+  margin-bottom: 1.25rem;
+}
+
+[data-player-skin]:not([data-player-skin="default"]) .rk-options-wrapper {
+  padding-inline: 0 !important;
+}
+
+/* Contraste do cabeçalho interno da questão em skins de card claro */
+[data-player-skin="duel"] .rk-card-meta button,
+[data-player-skin="neopop"] .rk-card-meta button,
+[data-player-skin="gameshow"] .rk-card-meta button,
+[data-player-skin="editorial"] .rk-card-meta button {
+  color: #475569 !important;
+}
+
+[data-player-skin="duel"] .rk-card-meta button:hover,
+[data-player-skin="neopop"] .rk-card-meta button:hover,
+[data-player-skin="gameshow"] .rk-card-meta button:hover,
+[data-player-skin="editorial"] .rk-card-meta button:hover {
+  color: #0f172a !important;
+}
+
+/* Rodapé fixo mobile adaptado por skin */
+[data-player-skin="duel"] .rk-mobile-footer {
+  background: rgba(7, 27, 34, 0.92) !important;
+  border-top-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-player-skin="neopop"] .rk-mobile-footer {
+  background: rgba(91, 96, 104, 0.94) !important;
+  border-top: 2px solid #0f172a !important;
+}
+
+[data-player-skin="gameshow"] .rk-mobile-footer {
+  background: rgba(76, 29, 149, 0.95) !important;
+  border-top: 2px solid #111827 !important;
+}
+
+[data-player-skin="editorial"] .rk-mobile-footer {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border-top-color: #dbe7f5 !important;
+}
+
+[data-player-skin="cyber"] .rk-mobile-footer {
+  background: rgba(5, 8, 20, 0.94) !important;
+  border-top-color: rgba(34, 211, 238, 0.25) !important;
+}
+
+/* Flashcards adaptados às skins */
+[data-player-skin="duel"] .rk-flashcard-face {
+  background: #f7f5ee !important;
+  border: 2px solid #d6d0be !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3), 0 5px 0 #c9c1ab !important;
+}
+
+[data-player-skin="neopop"] .rk-flashcard-face {
+  background: #ffffff !important;
+  border: 3px solid #0f172a !important;
+  box-shadow: 0 8px 0 #14b8a6, 0 10px 0 #0f172a !important;
+}
+
+[data-player-skin="gameshow"] .rk-flashcard-face {
+  background: #ffffff !important;
+  border: 3px solid #111827 !important;
+  box-shadow: 0 8px 0 rgba(17, 24, 39, 0.85) !important;
+}
+
+[data-player-skin="editorial"] .rk-flashcard-face {
+  background: #ffffff !important;
+  border: 1.5px solid #cbdcf1 !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08) !important;
+}
+
+[data-player-skin="cyber"] .rk-flashcard-face {
+  background: rgba(12, 18, 38, 0.94) !important;
+  border: 1.5px solid rgba(34, 211, 238, 0.45) !important;
+  box-shadow: 0 0 30px rgba(34, 211, 238, 0.14) !important;
+}
+
+[data-player-skin="duel"] .rk-flashcard-face .flashcard-content,
+[data-player-skin="neopop"] .rk-flashcard-face .flashcard-content,
+[data-player-skin="gameshow"] .rk-flashcard-face .flashcard-content,
+[data-player-skin="editorial"] .rk-flashcard-face .flashcard-content,
+[data-player-skin="duel"] .rk-flashcard-face .question-content,
+[data-player-skin="neopop"] .rk-flashcard-face .question-content,
+[data-player-skin="gameshow"] .rk-flashcard-face .question-content,
+[data-player-skin="editorial"] .rk-flashcard-face .question-content {
+  color: #0f172a !important;
+}

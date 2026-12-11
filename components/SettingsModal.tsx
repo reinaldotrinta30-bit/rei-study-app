@@ -1,11 +1,32 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   X, Type, Palette, Database, ShieldAlert, Sun, Moon, RotateCcw,
   UploadCloud, RefreshCw, AlertTriangle, Check, AlignLeft, AlignJustify,
-  Sparkles, Loader2, Sliders
+  Sparkles, Loader2, Sliders, Download, Upload, HardDrive, Clock, Gamepad2, Volume2, VolumeX, Crown
 } from 'lucide-react';
+import {
+  AutoBackupConfig,
+  AutoBackupFrequency,
+  loadAutoBackupConfig,
+  saveAutoBackupConfig,
+  exportLocalBackup,
+  parseAndValidateBackup,
+  restoreLocalBackup,
+  getInternalSnapshotMeta,
+  downloadInternalSnapshot,
+} from '../utils/localBackup';
+
+import {
+  PLAYER_SKINS,
+  PlayerSkinId,
+  PlayerSkinPreferences,
+  loadPlayerSkinPreferences,
+  saveAndApplyPlayerSkinPreferences,
+  playPlayerSound,
+} from '../utils/playerSkins';
+
 import { database } from '../database';
 import {
   ReadingPreferences,
@@ -30,13 +51,22 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
   const isLight = theme === 'light';
   const [activeTab, setActiveTab] = useState<SettingsTab>('typography');
   const [prefs, setPrefs] = useState<ReadingPreferences>(DEFAULT_READING_PREFS);
+  const [skinPrefs, setSkinPrefs] = useState<PlayerSkinPreferences>(() => loadPlayerSkinPreferences());
+  const [previewPick, setPreviewPick] = useState<'A' | 'B' | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+  const [backupCfg, setBackupCfg] = useState<AutoBackupConfig>(() => loadAutoBackupConfig());
+  const [snapshotMeta, setSnapshotMeta] = useState<{ filename: string; totalRecords: number; savedAt: number } | null>(null);
+  const backupFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (isOpen) {
       setPrefs(loadReadingPreferences());
+      setBackupCfg(loadAutoBackupConfig());
       setFeedback(null);
+      getInternalSnapshotMeta().then(setSnapshotMeta).catch(() => {});
+      setSkinPrefs(loadPlayerSkinPreferences());
+      setPreviewPick(null);
     }
   }, [isOpen]);
 
@@ -90,6 +120,32 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
     saveAndApplyReadingPreferences({ ...DEFAULT_READING_PREFS });
   };
 
+  const handleSelectPlayerSkin = (skinId: PlayerSkinId) => {
+    const meta = PLAYER_SKINS.find((s) => s.id === skinId);
+    const next: PlayerSkinPreferences = {
+      ...skinPrefs,
+      skin: skinId,
+      showCompanion: meta ? meta.recommendedCompanion : skinPrefs.showCompanion,
+    };
+    setSkinPrefs(next);
+    setPreviewPick(null);
+    saveAndApplyPlayerSkinPreferences(next);
+    if (next.soundEffects) playPlayerSound('select', true);
+  };
+
+  const handleToggleCompanion = () => {
+    const next: PlayerSkinPreferences = { ...skinPrefs, showCompanion: !skinPrefs.showCompanion };
+    setSkinPrefs(next);
+    saveAndApplyPlayerSkinPreferences(next);
+  };
+
+  const handleToggleSounds = () => {
+    const next: PlayerSkinPreferences = { ...skinPrefs, soundEffects: !skinPrefs.soundEffects };
+    setSkinPrefs(next);
+    saveAndApplyPlayerSkinPreferences(next);
+    if (next.soundEffects) playPlayerSound('correct', true);
+  };
+
   // === AÇÕES DE SINCRONIZAÇÃO E DADOS ===
   const handleNormalSync = async () => {
     setBusyAction('sync');
@@ -118,6 +174,92 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
       setTimeout(() => window.location.reload(), 900);
     } catch (err: any) {
       setFeedback({ type: 'error', msg: 'Erro ao baixar dados da nuvem: ' + err.message });
+      setBusyAction(null);
+    }
+  };
+
+  // === BACKUP LOCAL: EXPORTAR, IMPORTAR E AGENDAMENTO ===
+  const handleExportLocalBackup = async () => {
+    setBusyAction('export_backup');
+    setFeedback(null);
+    try {
+      const result = await exportLocalBackup();
+      setBackupCfg(loadAutoBackupConfig());
+      getInternalSnapshotMeta().then(setSnapshotMeta).catch(() => {});
+      setFeedback({
+        type: 'success',
+        msg: `Backup criado com ${result.totalRecords} registros! Salvo em: ${result.location}`,
+      });
+    } catch (err: any) {
+      setFeedback({ type: 'error', msg: 'Erro ao gerar backup local: ' + err.message });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleImportBackupFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (e.target) e.target.value = '';
+    if (!file) return;
+
+    setBusyAction('import_backup');
+    setFeedback(null);
+    try {
+      const text = await file.text();
+      const payload = parseAndValidateBackup(text);
+
+      const exportedDate = new Date(payload.exportedAt).toLocaleString('pt-BR');
+      const tracksQty = payload.counts?.tracks ?? payload.tables?.tracks?.length ?? 0;
+      const questionsQty = payload.counts?.questions ?? payload.tables?.questions?.length ?? 0;
+      const tasksQty = payload.counts?.planner_tasks ?? payload.tables?.planner_tasks?.length ?? 0;
+
+      const confirmed = window.confirm(
+        `Restaurar backup de ${exportedDate}?\n\n` +
+        `• Trilhas: ${tracksQty}\n` +
+        `• Questões / Flashcards / Notas / Mapas: ${questionsQty}\n` +
+        `• Tarefas da Agenda: ${tasksQty}\n` +
+        `• Total geral: ${payload.totalRecords} registros\n\n` +
+        `A base local deste aparelho será substituída por este backup. Continuar?`
+      );
+
+      if (!confirmed) {
+        setBusyAction(null);
+        return;
+      }
+
+      const { totalRestored } = await restoreLocalBackup(payload);
+      setFeedback({
+        type: 'success',
+        msg: `Backup restaurado com sucesso (${totalRestored} registros)! Recarregando o StudyKing...`,
+      });
+      setTimeout(() => window.location.reload(), 1200);
+    } catch (err: any) {
+      setFeedback({ type: 'error', msg: 'Erro ao importar backup: ' + err.message });
+      setBusyAction(null);
+    }
+  };
+
+  const handleUpdateBackupFrequency = (frequency: AutoBackupFrequency) => {
+    const next: AutoBackupConfig = { ...backupCfg, frequency };
+    setBackupCfg(next);
+    saveAutoBackupConfig(next);
+  };
+
+  const handleToggleAutoDownload = () => {
+    const next: AutoBackupConfig = { ...backupCfg, autoDownloadFile: !backupCfg.autoDownloadFile };
+    setBackupCfg(next);
+    saveAutoBackupConfig(next);
+  };
+
+  const handleDownloadLatestSnapshot = async () => {
+    setBusyAction('download_snapshot');
+    setFeedback(null);
+    try {
+      const filename = await downloadInternalSnapshot();
+      setFeedback({ type: 'success', msg: `Snapshot exportado: ${filename}` });
+    } catch (err: any) {
+      setFeedback({ type: 'error', msg: err.message });
+    } finally {
       setBusyAction(null);
     }
   };
@@ -730,65 +872,293 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
             {/* ABA 2: APARÊNCIA                                        */}
             {/* ======================================================= */}
             {activeTab === 'appearance' && (
-              <div className="flex flex-col gap-6 max-w-2xl mx-auto pb-8 animate-in fade-in">
+              <div className="flex flex-col gap-6 max-w-3xl mx-auto pb-8 animate-in fade-in">
+                {/* TEMA DO SISTEMA (CLARO / ESCURO) */}
                 <div>
-                  <h3 className="text-base md:text-lg font-black text-texto">Aparência do Sistema</h3>
+                  <h3 className="text-base md:text-lg font-black text-texto">Tema do Sistema</h3>
                   <p className="text-xs text-opaco mt-0.5">
-                    Escolha o tema visual que melhor se adapta ao seu ambiente de estudo.
+                    Escolha o tema base da interface do StudyKing.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <button
                     onClick={() => onSetTheme('dark')}
-                    className={`p-5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-3 ${
+                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3.5 ${
                       !isLight
                         ? 'bg-[#00a8e1]/10 border-[#00a8e1] shadow-md'
                         : 'bg-fundo border-borda hover:border-borda-forte'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-[#0f171e] text-[#00a8e1] border border-white/10 flex items-center justify-center">
-                        <Moon size={20} />
-                      </div>
-                      {!isLight && (
-                        <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#00a8e1] text-white">
-                          Ativo
-                        </span>
-                      )}
+                    <div className="w-10 h-10 rounded-xl bg-[#0f171e] text-[#00a8e1] border border-white/10 flex items-center justify-center shrink-0">
+                      <Moon size={19} />
                     </div>
-                    <div>
-                      <h4 className="font-bold text-sm text-texto">Modo Escuro</h4>
-                      <p className="text-xs text-opaco mt-0.5">
-                        Contraste suave em off-white ideal para longas sessões noturnas.
-                      </p>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-bold text-sm text-texto">Modo Escuro</h4>
+                        {!isLight && (
+                          <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#00a8e1] text-white">
+                            Ativo
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-opaco mt-0.5 truncate">Contraste suave para sessões noturnas.</p>
                     </div>
                   </button>
 
                   <button
                     onClick={() => onSetTheme('light')}
-                    className={`p-5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-3 ${
+                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3.5 ${
                       isLight
                         ? 'bg-sky-50 border-sky-500 shadow-md'
                         : 'bg-fundo border-borda hover:border-borda-forte'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-white text-sky-600 border border-slate-200 flex items-center justify-center shadow-sm">
-                        <Sun size={20} />
+                    <div className="w-10 h-10 rounded-xl bg-white text-sky-600 border border-slate-200 flex items-center justify-center shadow-sm shrink-0">
+                      <Sun size={19} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="font-bold text-sm text-texto">Modo Claro</h4>
+                        {isLight && (
+                          <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-600 text-white">
+                            Ativo
+                          </span>
+                        )}
                       </div>
-                      {isLight && (
-                        <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-sky-600 text-white">
-                          Ativo
+                      <p className="text-[11px] text-opaco mt-0.5 truncate">Visual limpo para ambientes iluminados.</p>
+                    </div>
+                  </button>
+                </div>
+
+                <div className="h-px bg-borda my-1" />
+
+                {/* SELETOR DE SKINS DOS PLAYERS */}
+                <div>
+                  <h3 className="text-base md:text-lg font-black text-texto flex items-center gap-2">
+                    <Gamepad2 size={20} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                    Estilo dos Players (Questões & Simulados)
+                  </h3>
+                  <p className="text-xs text-opaco mt-0.5">
+                    Altere o visual e a experiência interativa na hora de resolver questões sem perder nenhuma função.
+                  </p>
+                </div>
+
+                {/* GALERIA DE 6 SKINS */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {PLAYER_SKINS.map((skin) => {
+                    const active = skinPrefs.skin === skin.id;
+                    return (
+                      <button
+                        key={skin.id}
+                        onClick={() => handleSelectPlayerSkin(skin.id)}
+                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-2.5 group ${
+                          active
+                            ? isLight
+                              ? 'bg-sky-50 border-sky-500 shadow-md'
+                              : 'bg-[#00a8e1]/15 border-[#00a8e1] shadow-md'
+                            : 'bg-fundo border-borda hover:border-borda-forte'
+                        }`}
+                      >
+                        {/* Mini Mockup da Paleta */}
+                        <div
+                          className="w-full h-14 rounded-xl p-2 flex flex-col justify-between border border-black/15 overflow-hidden relative"
+                          style={{ background: skin.previewBg }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span
+                              className="h-2 w-14 rounded-full opacity-90"
+                              style={{ background: skin.previewCard }}
+                            />
+                            <span
+                              className="h-3.5 w-3.5 rounded-full"
+                              style={{ background: skin.previewAccent }}
+                            />
+                          </div>
+                          <div className="flex gap-1.5">
+                            <span
+                              className="h-4 flex-1 rounded-md"
+                              style={{ background: skin.previewCard, opacity: 0.95 }}
+                            />
+                            <span
+                              className="h-4 w-8 rounded-md"
+                              style={{ background: skin.previewAccent }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-xs font-black text-texto truncate">{skin.name}</span>
+                            {active ? (
+                              <Check
+                                size={14}
+                                className={isLight ? 'text-sky-600 shrink-0' : 'text-[#00a8e1] shrink-0'}
+                              />
+                            ) : (
+                              <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-superficie border border-borda text-opaco shrink-0">
+                                {skin.badge}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-opaco leading-snug">{skin.tagline}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* PRÉVIA INTERATIVA AO VIVO DA SKIN SELECIONADA */}
+                <div className="rounded-2xl border border-borda overflow-hidden shadow-md">
+                  <div className="px-4 py-2.5 bg-fundo border-b border-borda flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-opaco flex items-center gap-1.5">
+                      <Sparkles size={12} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                      Prévia Interativa — clique em uma alternativa para testar
+                    </span>
+                    {previewPick && (
+                      <button
+                        onClick={() => setPreviewPick(null)}
+                        className="text-[10px] font-bold text-opaco hover:text-texto cursor-pointer"
+                      >
+                        Resetar teste
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="rk-player-root p-4 md:p-5 transition-all duration-300">
+                    {skinPrefs.skin !== 'default' && skinPrefs.showCompanion && (
+                      <div
+                        className={`rk-companion-row ${
+                          previewPick === 'A'
+                            ? 'rk-companion-correct'
+                            : previewPick === 'B'
+                            ? 'rk-companion-wrong'
+                            : 'rk-companion-idle'
+                        }`}
+                      >
+                        <div className="rk-companion-avatar">
+                          <Crown size={20} />
+                        </div>
+                        <div className="rk-companion-bubble">
+                          <span className="text-xs font-bold block">
+                            {previewPick === 'A'
+                              ? 'Acertou! Mandou muito bem! +XP'
+                              : previewPick === 'B'
+                              ? 'Quase! O erro agora evita o erro na prova.'
+                              : 'Bora! Você consegue.'}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="rk-question-card p-4 mb-3 bg-superficie border border-borda rounded-2xl">
+                      <div className="question-content text-sm">
+                        Qual princípio constitucional exige atuação impessoal da <strong>Administração Pública</strong>?
+                      </div>
+                    </div>
+
+                    <div className="rk-options-grid rk-options-compact flex flex-col gap-2.5">
+                      <button
+                        onClick={() => {
+                          setPreviewPick('A');
+                          if (skinPrefs.soundEffects) playPlayerSound('correct', true);
+                        }}
+                        className={`rk-option-btn w-full text-left p-3 rounded-xl border border-borda bg-superficie flex items-center gap-3 cursor-pointer ${
+                          previewPick === 'A' ? 'rk-option-correct' : ''
+                        }`}
+                      >
+                        <span className="rk-option-badge w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border border-borda shrink-0">
+                          A
                         </span>
-                      )}
+                        <span className="question-option-text text-xs md:text-sm">Impessoalidade</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setPreviewPick('B');
+                          if (skinPrefs.soundEffects) playPlayerSound('wrong', true);
+                        }}
+                        className={`rk-option-btn w-full text-left p-3 rounded-xl border border-borda bg-superficie flex items-center gap-3 cursor-pointer ${
+                          previewPick === 'B' ? 'rk-option-wrong' : ''
+                        }`}
+                      >
+                        <span className="rk-option-badge w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border border-borda shrink-0">
+                          B
+                        </span>
+                        <span className="question-option-text text-xs md:text-sm">Pessoalidade</span>
+                      </button>
                     </div>
-                    <div>
-                      <h4 className="font-bold text-sm text-texto">Modo Claro</h4>
-                      <p className="text-xs text-opaco mt-0.5">
-                        Visual de papel limpo com grafite profundo para ambientes iluminados.
-                      </p>
+                  </div>
+                </div>
+
+                {/* EXTRAS INTERATIVOS: COMPANHEIRO + SONS TÁTEIS */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    onClick={handleToggleCompanion}
+                    disabled={skinPrefs.skin === 'default'}
+                    className={`p-4 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                      skinPrefs.showCompanion && skinPrefs.skin !== 'default'
+                        ? isLight
+                          ? 'bg-sky-50 border-sky-400'
+                          : 'bg-[#00a8e1]/10 border-[#00a8e1]/50'
+                        : 'bg-fundo border-borda'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-texto block">Companheiro & Combo (Streak)</span>
+                      <span className="text-[11px] text-opaco block mt-0.5">
+                        Frases de incentivo e contador de acertos seguidos nos modos dinâmicos.
+                      </span>
                     </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase shrink-0 ${
+                        skinPrefs.showCompanion && skinPrefs.skin !== 'default'
+                          ? isLight
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-[#00a8e1] text-white'
+                          : 'bg-superficie border border-borda text-opaco'
+                      }`}
+                    >
+                      {skinPrefs.showCompanion && skinPrefs.skin !== 'default' ? 'Ativo' : 'Off'}
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={handleToggleSounds}
+                    className={`p-4 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer ${
+                      skinPrefs.soundEffects
+                        ? isLight
+                          ? 'bg-sky-50 border-sky-400'
+                          : 'bg-[#00a8e1]/10 border-[#00a8e1]/50'
+                        : 'bg-fundo border-borda'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <div className="mt-0.5 text-opaco shrink-0">
+                        {skinPrefs.soundEffects ? (
+                          <Volume2 size={16} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                        ) : (
+                          <VolumeX size={16} />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-texto block">Sons Táteis nos Players</span>
+                        <span className="text-[11px] text-opaco block mt-0.5">
+                          Efeitos suaves de acerto, erro e virar flashcard (100% offline).
+                        </span>
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase shrink-0 ${
+                        skinPrefs.soundEffects
+                          ? isLight
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-[#00a8e1] text-white'
+                          : 'bg-superficie border border-borda text-opaco'
+                      }`}
+                    >
+                      {skinPrefs.soundEffects ? 'Ativo' : 'Off'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -912,6 +1282,192 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
                     {busyAction === 'force_push' ? <Loader2 size={14} className="animate-spin" /> : <UploadCloud size={14} />}
                     {busyAction === 'force_push' ? 'Enviando...' : 'Forçar Envio'}
                   </button>
+                </div>
+
+                {/* =================================================== */}
+                {/* SEÇÃO: BACKUP LOCAL & PERIODICIDADE AUTOMÁTICA       */}
+                {/* =================================================== */}
+                <div className="h-px bg-borda my-1" />
+
+                <input
+                  ref={backupFileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={handleImportBackupFileChange}
+                />
+
+                <div>
+                  <h3 className="text-base md:text-lg font-black text-texto flex items-center gap-2">
+                    <HardDrive size={18} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                    Backup Local (Arquivo Offline)
+                  </h3>
+                  <p className="text-xs text-opaco mt-0.5">
+                    Salve ou restaure um arquivo completo com todas as suas trilhas, pastas, questões, desempenho, agenda, planos e configurações — independente da nuvem.
+                  </p>
+                </div>
+
+                {/* AÇÕES MANUAIS: EXPORTAR E IMPORTAR */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                          isLight
+                            ? 'bg-white border-borda text-sky-600 shadow-sm'
+                            : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'
+                        }`}
+                      >
+                        <Download size={18} />
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-sm text-texto">Baixar Backup Local</h4>
+                        <p className="text-xs text-opaco mt-0.5 leading-relaxed">
+                          Gera um arquivo <code className="font-mono">.json</code> completo com toda a sua base atual.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={handleExportLocalBackup}
+                      disabled={!!busyAction}
+                      className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm disabled:opacity-50 ${
+                        isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'
+                      }`}
+                    >
+                      {busyAction === 'export_backup' ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <Download size={14} />
+                      )}
+                      {busyAction === 'export_backup' ? 'Gerando Arquivo...' : 'Baixar Backup'}
+                    </button>
+                  </div>
+
+                  <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                          isLight
+                            ? 'bg-white border-borda text-sky-600 shadow-sm'
+                            : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'
+                        }`}
+                      >
+                        <Upload size={18} />
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-sm text-texto">Importar Backup Local</h4>
+                        <p className="text-xs text-opaco mt-0.5 leading-relaxed">
+                          Restaura o StudyKing exatamente ao estado salvo em um arquivo de backup.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => backupFileInputRef.current?.click()}
+                      disabled={!!busyAction}
+                      className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold border flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 ${
+                        isLight
+                          ? 'bg-white border-borda text-texto hover:border-sky-400 hover:text-sky-600 shadow-sm'
+                          : 'bg-superficie border-borda text-texto hover:border-[#00a8e1]/50 hover:text-[#00a8e1]'
+                      }`}
+                    >
+                      {busyAction === 'import_backup' ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <Upload size={14} />
+                      )}
+                      {busyAction === 'import_backup' ? 'Restaurando...' : 'Importar Backup'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* AGENDAMENTO DE BACKUP AUTOMÁTICO */}
+                <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <Clock size={16} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                      <div>
+                        <h4 className="font-bold text-sm text-texto">Backup Automático Periódico</h4>
+                        <p className="text-[11px] text-opaco">
+                          Quando o prazo vencer, o app cria automaticamente uma cópia de segurança ao abrir.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Seletor de Frequência */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-superficie p-1.5 rounded-xl border border-borda">
+                    {(
+                      [
+                        { id: 'off', label: 'Desativado' },
+                        { id: 'daily', label: 'Diário' },
+                        { id: 'weekly', label: 'Semanal' },
+                        { id: 'monthly', label: 'Mensal' },
+                      ] as { id: AutoBackupFrequency; label: string }[]
+                    ).map((opt) => {
+                      const active = backupCfg.frequency === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          onClick={() => handleUpdateBackupFrequency(opt.id)}
+                          className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            active
+                              ? isLight
+                                ? 'bg-sky-600 text-white shadow-sm'
+                                : 'bg-[#00a8e1] text-white'
+                              : 'text-opaco hover:text-texto'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Opção de Download Automático + Status do Último Backup */}
+                  {backupCfg.frequency !== 'off' && (
+                    <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer select-none">
+                      <span className="text-xs text-opaco leading-snug">
+                        Baixar arquivo <code className="font-mono text-texto">.json</code> automaticamente ao vencer o período (no Android salva em <span className="text-texto font-semibold">Documentos/StudyKing_Backups</span>)
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={backupCfg.autoDownloadFile}
+                        onChange={handleToggleAutoDownload}
+                        className={`w-4 h-4 rounded shrink-0 cursor-pointer ${
+                          isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'
+                        }`}
+                      />
+                    </label>
+                  )}
+
+                  {/* Rodapé informativo do último backup / snapshot interno */}
+                  <div className="pt-3 border-t border-borda flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px] text-opaco">
+                    <div>
+                      {backupCfg.lastBackupAt ? (
+                        <span>
+                          Último backup:{' '}
+                          <strong className="text-texto">
+                            {new Date(backupCfg.lastBackupAt).toLocaleString('pt-BR')}
+                          </strong>
+                          {backupCfg.lastBackupRecords ? ` (${backupCfg.lastBackupRecords} registros)` : ''}
+                        </span>
+                      ) : (
+                        <span>Nenhum backup local realizado ainda neste dispositivo.</span>
+                      )}
+                    </div>
+
+                    {snapshotMeta && (
+                      <button
+                        onClick={handleDownloadLatestSnapshot}
+                        disabled={!!busyAction}
+                        className={`w-fit text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                          isLight ? 'text-sky-600 hover:text-sky-700' : 'text-[#00a8e1] hover:text-sky-300'
+                        }`}
+                      >
+                        <Download size={12} /> Baixar último snapshot ({snapshotMeta.totalRecords})
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             )}

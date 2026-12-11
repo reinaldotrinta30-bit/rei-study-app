@@ -11,6 +11,8 @@ import { useTelemetry } from '../hooks/useTelemetry';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { formatQuestionPrompt } from '../utils/formatQuestionPrompt';
+import PlayerCompanionBanner from './PlayerCompanionBanner';
+import { playPlayerSound } from '../utils/playerSkins';
 
 interface MixPlayerProps {
   onExit: () => void;
@@ -33,6 +35,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   // === ESTADOS COMPARTILHADOS ===
   const [responses, setResponses] = useState<Record<number, any>>({});
   const [isSavingStats, setIsSavingStats] = useState(false);
+  const [streak, setStreak] = useState(0);
   
   // === ESTADOS DE QUESTÕES ===
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
@@ -303,9 +306,10 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   };
 
   const handleSelectOption = (optId: string) => {
-    if (isAnswered || crossedOut[optId]) return;
-    setSelectedOption(optId);
-  };
+  if (isAnswered || crossedOut[optId]) return;
+  setSelectedOption(optId);
+  playPlayerSound('select');
+};
 
   // === CIRURGIA 3: Salvar Estatísticas de Questões (Offline) ===
   const handleSubmitQuestion = async () => {
@@ -316,6 +320,8 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     
     setResponses(prev => ({ ...prev, [currentIndex]: { type: 'question', option: selectedOption, isCorrect } }));
     setIsAnswered(true);
+    setStreak(prev => (isCorrect ? prev + 1 : 0));
+    playPlayerSound(isCorrect ? 'correct' : 'wrong');
     
     // Dispara a telemetria silenciosa
     trackResponse('geral', 'geral', isCorrect);
@@ -374,6 +380,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
       const clickX = e.clientX - rect.left; const clickY = e.clientY - rect.top;
       if (clickX > rect.width * 0.2 && clickX < rect.width * 0.8 && clickY > rect.height * 0.2 && clickY < rect.height * 0.8) {
          setIsFlipped(prev => !prev);
+         playPlayerSound('flip');
       }
       return;
     }
@@ -449,6 +456,8 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   const handleSubmitFlashcard = (status: 'acertou' | 'errou' | 'duvida') => {
     setResponses(prev => ({ ...prev, [currentIndex]: { type: 'flashcard', status } }));
     setIsAnswered(true);
+    setStreak(prev => (status === 'acertou' ? prev + 1 : 0));
+    playPlayerSound(status === 'acertou' ? 'correct' : status === 'errou' ? 'wrong' : 'select');
     saveFlashcardReview(currentItem.id, status);
     
     // Dispara a telemetria silenciosa
@@ -507,7 +516,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   };
 
   const proceedToNextPhase = () => {
-    setCurrentIndex(0); setResponses({}); setCrossedOut({}); setIsFinished(false); setIsAnalyzing(false); setAnalysisPage(1);
+    setCurrentIndex(0); setStreak(0); setResponses({}); setCrossedOut({}); setIsFinished(false); setIsAnalyzing(false); setAnalysisPage(1);
     setSelectedOption(null); setIsAnswered(false); setIsFlipped(false); setDragOffset({ x:0, y:0 });
     setSmartMixPayload((prev: any) => ({ ...prev, currentIndex: prev.currentIndex + 1 }));
   };
@@ -893,9 +902,21 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     );
   }
 
+  const isCompactOptions =
+    isQuestion &&
+    (currentItem?.content?.options || []).length >= 2 &&
+    (currentItem?.content?.options || []).every(
+      (o: any) => String(o.text || '').replace(/<[^>]*>/g, '').trim().length <= 55
+    );
+  const companionStatus: 'idle' | 'correct' | 'wrong' = !isAnswered
+    ? 'idle'
+    : responses[currentIndex]?.isCorrect
+    ? 'correct'
+    : 'wrong';
+
   // ================== RENDERIZADOR HÍBRIDO (TELA DE ESTUDO) ==================
   return (
-    <div className={`flex flex-col h-[100dvh] w-screen font-sans overflow-hidden relative transition-colors ${isLight ? (isQuestion ? 'bg-white md:bg-fundo text-texto' : 'bg-fundo text-texto') : (isQuestion ? 'bg-[#19222c] md:bg-[#0f171e] text-white' : 'bg-[#0f171e] text-white')}`}>
+    <div className={`rk-player-root flex flex-col h-[100dvh] w-screen font-sans overflow-hidden relative transition-colors ${isLight ? (isQuestion ? 'bg-white md:bg-fundo text-texto' : 'bg-fundo text-texto') : (isQuestion ? 'bg-[#19222c] md:bg-[#0f171e] text-white' : 'bg-[#0f171e] text-white')}`}>
       <style dangerouslySetInnerHTML={{__html: `
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -937,7 +958,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
       `}} />
       
       {/* CABEÇALHO HÍBRIDO ESTRATÉGICO */}
-      <header className={`relative flex justify-between items-center p-3 md:p-6 pb-4 md:pb-6 z-30 shrink-0 transition-colors ${isLight ? 'bg-white shadow-sm' : 'bg-[#19222c] shadow-md'}`}>
+      <header className={`rk-player-header relative flex justify-between items-center p-3 md:p-6 pb-4 md:pb-6 z-30 shrink-0 transition-colors ${isLight ? 'bg-white shadow-sm' : 'bg-[#19222c] shadow-md'}`}>
         
         <div className={`absolute bottom-0 left-0 right-0 h-1 md:h-1.5 w-full ${isLight ? 'bg-superficie' : 'bg-[#0f171e]'}`}>
            <div className={`h-full transition-all duration-300 ${isLight ? (isQuestion ? 'bg-sky-600' : 'bg-orange-600') : (isQuestion ? 'bg-[#00a8e1]' : 'bg-orange-500')}`} style={{ width: `${progress}%` }} />
@@ -989,36 +1010,55 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
       {isQuestion ? (
         <main className="flex-1 flex flex-col overflow-hidden relative z-10">
           <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col items-center p-0 md:p-8">
-            <div className={`w-full max-w-[800px] flex flex-col flex-1 md:flex-none transition-colors border-x-0 border-y-0 rounded-none min-h-full md:min-h-0 md:border md:rounded-3xl md:h-fit ${isLight ? 'bg-white md:border-borda md:shadow-[0_10px_40px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] md:border-white/5 md:shadow-2xl'}`}>
+            <div className={`rk-player-shell w-full max-w-[800px] flex flex-col flex-1 md:flex-none transition-colors border-x-0 border-y-0 rounded-none min-h-full md:min-h-0 md:border md:rounded-3xl md:h-fit ${isLight ? 'bg-white md:border-borda md:shadow-[0_10px_40px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] md:border-white/5 md:shadow-2xl'}`}>
               
-              <div className="flex items-center justify-between shrink-0 p-5 md:p-8 pb-4">
-                <span className={`px-2 md:px-3 py-1 rounded font-bold text-[10px] md:text-xs uppercase tracking-wider transition-colors shadow-sm ${isLight ? 'bg-sky-50 text-sky-700 border border-sky-100' : 'bg-[#00a8e1]/10 text-[#00a8e1]'}`}>
-                  {currentItem.type === 'multiple_choice' ? 'Múltipla Escolha' : 'Certo / Errado'}
-                </span>
+              <PlayerCompanionBanner
+                status={companionStatus}
+                streak={streak}
+                questionIndex={currentIndex}
+                disciplineName={currentMissionName}
+              />
+
+              <div className="rk-question-card">
+                <div className="rk-card-meta flex items-center justify-between shrink-0 p-5 md:p-8 pb-4">
+                  <span className={`px-2 md:px-3 py-1 rounded font-bold text-[10px] md:text-xs uppercase tracking-wider transition-colors shadow-sm ${isLight ? 'bg-sky-50 text-sky-700 border border-sky-100' : 'bg-[#00a8e1]/10 text-[#00a8e1]'}`}>
+                    {currentItem.type === 'multiple_choice' ? 'Múltipla Escolha' : 'Certo / Errado'}
+                  </span>
+                  
+                  <div className="flex items-center gap-4 md:gap-6">
+                    {currentIndex > 0 && (
+                      <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                        <SkipBack size={14}/> <span className="hidden md:inline">Anterior</span>
+                      </button>
+                    )}
+                    {!isAnswered && (
+                      <button onClick={handleSkip} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                        Pular <SkipForward size={14}/>
+                      </button>
+                    )}
+                  </div>
+                </div>
                 
-                <div className="flex items-center gap-4 md:gap-6">
-                  {currentIndex > 0 && (
-                    <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
-                      <SkipBack size={14}/> <span className="hidden md:inline">Anterior</span>
-                    </button>
-                  )}
-                  {!isAnswered && (
-                    <button onClick={handleSkip} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
-                      Pular <SkipForward size={14}/>
-                    </button>
-                  )}
+                <div className="px-5 md:px-8 pt-0 pb-6 md:pb-8 w-full">
+                   <div className="text-[15px] md:text-[17px] font-normal leading-[1.75] tracking-[0.01em] break-words question-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
                 </div>
               </div>
               
-              <div className="px-5 md:px-8 pt-0 pb-6 flex flex-col gap-6 md:gap-8 w-full">
-                 <div className="text-[15px] md:text-[17px] font-normal leading-[1.75] tracking-[0.01em] break-words question-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.prompt }} />
-                 <div className="flex flex-col gap-2 md:gap-3 w-full">
+
+              <div className="rk-options-wrapper px-5 md:px-8 pt-0 pb-6 flex flex-col gap-6 md:gap-8 w-full">
+                 <div className={`rk-options-grid ${isCompactOptions ? 'rk-options-compact' : ''} flex flex-col gap-2 md:gap-3 w-full`}>
                     {(currentItem?.content?.options || []).map((opt: any) => {
                       const isOptSelected = selectedOption === opt.id || responses[currentIndex]?.option === opt.id;
                       const isOptCorrect = currentItem.content.correct_answer[0] === opt.id;
                       const isCrossedOut = crossedOut[opt.id];
-                      
-                      let optClasses = `p-3 md:p-4 border rounded-2xl flex items-start gap-3 md:gap-4 transition-all w-full min-w-0 shadow-sm ${isCrossedOut ? 'opacity-40' : ''} `;
+                      const skinStateClass = !isAnswered
+                        ? (isOptSelected ? 'rk-option-selected' : '')
+                        : isOptCorrect
+                        ? 'rk-option-correct'
+                        : isOptSelected
+                        ? 'rk-option-wrong'
+                        : '';
+                      let optClasses = `rk-option-btn ${skinStateClass} p-3 md:p-4 border rounded-2xl flex items-start gap-3 md:gap-4 transition-all w-full min-w-0 shadow-sm ${isCrossedOut ? 'opacity-40' : ''} `;
                       if (!isAnswered) {
                          if (isLight) optClasses += isOptSelected ? "bg-sky-50 border-sky-500 cursor-pointer scale-[1.01]" : `bg-superficie border-borda ${!isCrossedOut ? 'hover:border-borda-forte cursor-pointer active:scale-[0.98] hover:bg-hover hover:shadow-md' : 'cursor-default'}`;
                          else optClasses += isOptSelected ? "bg-[#00a8e1]/10 border-[#00a8e1] cursor-pointer shadow-sm" : `bg-[#0f171e] border-white/5 ${!isCrossedOut ? 'hover:border-white/20 cursor-pointer active:scale-[0.98] hover:bg-white/5' : 'cursor-default'}`;
@@ -1031,7 +1071,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                       return (
                         <div key={opt.id} className="relative w-full group flex items-center">
                           {!isAnswered && (
-                             <button onClick={(e) => toggleCrossOut(opt.id, e)} className={`hidden md:flex absolute -left-8 w-8 h-8 items-center justify-center rounded-full transition-all duration-300 opacity-0 group-hover:opacity-100 cursor-pointer shadow-sm border ${isLight ? 'bg-white text-opaco hover:text-red-500 hover:border-red-200' : 'bg-superficie text-opaco hover:text-red-400 hover:border-red-500/30'}`}><Scissors size={14} /></button>
+                             <button onClick={(e) => toggleCrossOut(opt.id, e)} className={`rk-option-badge hidden md:flex absolute -left-8 w-8 h-8 items-center justify-center rounded-full transition-all duration-300 opacity-0 group-hover:opacity-100 cursor-pointer shadow-sm border ${isLight ? 'bg-white text-opaco hover:text-red-500 hover:border-red-200' : 'bg-superficie text-opaco hover:text-red-400 hover:border-red-500/30'}`}><Scissors size={14} /></button>
                           )}
                           {!isAnswered && (
                              <div className={`md:hidden absolute inset-0 rounded-2xl flex items-center px-4 transition-opacity ${swipeOffsets[opt.id] ? 'opacity-100' : 'opacity-0'} ${isLight ? 'bg-red-50' : 'bg-red-500/10'}`}><Scissors size={20} className={isLight ? 'text-red-500' : 'text-red-400'} /></div>
@@ -1050,7 +1090,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                  </div>
                  {isAnswered && currentItem.content.explanation && (
                     <div className="animate-in fade-in slide-in-from-top-4 w-full mt-6">
-                       <div className={`p-5 md:p-6 rounded-2xl border shadow-inner w-full min-w-0 transition-colors ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                       <div className={`rk-feedback-panel p-5 md:p-6 rounded-2xl border shadow-inner w-full min-w-0 transition-colors ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
                          <div className="flex items-center justify-between">
                            <h4 className={`text-xs md:text-sm font-bold uppercase tracking-wider flex items-center gap-1.5 md:gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-[#8197a4]'}`}><Target size={14} className="md:w-4 md:h-4"/> Comentário da Questão</h4>
                            {responses[currentIndex]?.isCorrect && !forceShowExp && <button onClick={() => setForceShowExp(true)} className="font-bold text-[10px] md:text-xs px-3 py-1.5 md:px-4 md:py-2 rounded-lg transition-colors cursor-pointer shadow-sm border text-sky-600 border-sky-100 hover:border-sky-300">Revelar</button>}
@@ -1112,7 +1152,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                     <div className={`w-full h-full relative transition-transform duration-700 transform-style-3d ${isFlipped ? 'rotate-y-180' : ''}`}>
                       
                       {/* FRENTE */}
-                      <div className={`absolute inset-0 rounded-[2rem] border flex flex-col items-center text-center backface-hidden group transition-all shadow-xl ${isFlipped ? 'pointer-events-none' : 'pointer-events-auto'} ${isLight ? 'bg-white border-borda hover:border-orange-500/50' : 'bg-[#19222c] border-white/5 hover:border-orange-500/30'}`}>
+                      <div className={`rk-flashcard-face absolute inset-0 rounded-[2rem] border flex flex-col items-center text-center backface-hidden group transition-all shadow-xl ${isFlipped ? 'pointer-events-none' : 'pointer-events-auto'} ${isLight ? 'bg-white border-borda hover:border-orange-500/50' : 'bg-[#19222c] border-white/5 hover:border-orange-500/30'}`}>
                          <span className={`absolute top-6 left-6 transition-colors pointer-events-none ${isLight ? 'text-orange-200 group-hover:text-orange-600' : 'text-orange-500/30 group-hover:text-orange-500'}`}><Zap size={28}/></span>
                          <div className={`absolute top-16 bottom-16 left-6 right-6 overflow-hidden flex ${isDraggingCard ? 'pointer-events-none' : 'pointer-events-auto'}`} style={{ touchAction: 'none' }}>
                              <div className="m-auto w-full py-2 pointer-events-none">
@@ -1123,7 +1163,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                       </div>
 
                       {/* VERSO */}
-                      <div className={`absolute inset-0 rounded-[2rem] border shadow-2xl flex flex-col items-center text-center backface-hidden rotate-y-180 transition-colors ${!isFlipped ? 'pointer-events-none' : 'pointer-events-auto'} ${isLight ? 'bg-white border-orange-500/40 shadow-[0_20px_50px_rgba(234,88,12,0.1)]' : 'bg-[#19222c] border-orange-500/20'}`}>
+                      <div className={`rk-flashcard-face absolute inset-0 rounded-[2rem] border shadow-2xl flex flex-col items-center text-center backface-hidden rotate-y-180 transition-colors ${!isFlipped ? 'pointer-events-none' : 'pointer-events-auto'} ${isLight ? 'bg-white border-orange-500/40 shadow-[0_20px_50px_rgba(234,88,12,0.1)]' : 'bg-[#19222c] border-orange-500/20'}`}>
                          <span className={`absolute top-6 right-6 pointer-events-none ${isLight ? 'text-emerald-500/50' : 'text-green-500/30'}`}><CheckCircle2 size={28}/></span>
                          <div className={`absolute top-16 bottom-16 left-6 right-6 overflow-hidden flex ${isDraggingCard ? 'pointer-events-none' : 'pointer-events-auto'}`} style={{ touchAction: 'none' }}>
                              <div className="m-auto w-full py-2 pointer-events-none">
@@ -1149,7 +1189,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
 
       {/* BARRA INFERIOR FLUTUANTE MOBILE (QUESTÕES APENAS) */}
       {isQuestion && (
-        <div className={`md:hidden absolute bottom-0 left-0 right-0 z-40 p-4 border-t shrink-0 flex justify-center pointer-events-none transition-colors ${isLight ? 'bg-white/90 backdrop-blur-xl border-borda' : 'bg-[#19222c]/90 backdrop-blur-xl border-white/5'}`}>
+        <div className={`rk-mobile-footer md:hidden absolute bottom-0 left-0 right-0 z-40 p-4 border-t shrink-0 flex justify-center pointer-events-none transition-colors ${isLight ? 'bg-white/90 backdrop-blur-xl border-borda' : 'bg-[#19222c]/90 backdrop-blur-xl border-white/5'}`}>
            <div className="w-full max-w-[800px] flex justify-center pointer-events-auto">
              {isAnswered ? (
                 <button onClick={handleNext} className={`w-full py-3.5 text-white font-black rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer text-base shadow-md active:scale-[0.98] ${isLight ? 'bg-sky-700 hover:bg-sky-800 shadow-sky-700/30' : 'bg-[#0284c7] hover:bg-[#0369a1] shadow-[0_0_20px_rgba(2,132,199,0.4)]'}`}>
