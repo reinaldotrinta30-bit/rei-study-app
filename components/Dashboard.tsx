@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, startTransition } from 'react';
-import { Crown, Play, History, Target, Zap, Timer, Network, Search, User, ChevronRight, Loader2, FolderOpen, ArrowLeft, PlusCircle, UploadCloud, Folder, GripVertical, Settings2, Plus, FolderPlus, X, FileText, MoreVertical, Trash2, Edit2, PencilLine, LayoutGrid, List, ArrowDownAZ, ArrowUpZA, Clock, Copy, ArrowRightLeft, CheckSquare, Square, MapPin, CalendarDays, BarChart2, BookOpen, AlertCircle, Sun, Moon, Filter, BrainCircuit } from 'lucide-react';
+import { Crown, Play, History, Target, Zap, Timer, Network, Search, User, ChevronRight, Loader2, FolderOpen, ArrowLeft, PlusCircle, UploadCloud, Folder, GripVertical, Settings2, Plus, FolderPlus, X, FileText, MoreVertical, Trash2, Edit2, PencilLine, LayoutGrid, List, ArrowDownAZ, ArrowUpZA, Clock, Copy, ArrowRightLeft, CheckSquare, Square, MapPin, CalendarDays, BarChart2, BookOpen, AlertCircle, Sun, Moon, Filter, BrainCircuit, Pin } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb'; // MÁGICA: O motor de busca offline
 import { database } from '../database'; // MÁGICA: O banco local
@@ -108,6 +108,8 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     setIsMounted(true);
     const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
     if (savedTheme) setTheme(savedTheme);
+    const savedPinned = localStorage.getItem('reino_pinned_track_id');
+    if (savedPinned) setPinnedTrackId(savedPinned);
 
     // ⚓ MÁGICA: FORÇA O RETRATO VIA HARDWARE SEMPRE QUE O DASHBOARD MONTAR (SILENCIOSAMENTE)
     const forcePortrait = async () => {
@@ -163,6 +165,17 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   const [clock, setClock] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [tracks, setTracks] = useState<any[]>([]);
+
+  const [pinnedTrackId, setPinnedTrackId] = useState<string | null>(null);
+  const [plannerRefreshKey, setPlannerRefreshKey] = useState(0);
+  const tracksCarouselRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handlePlannerUpdated = () => setPlannerRefreshKey(prev => prev + 1);
+    window.addEventListener('reino_planner_updated', handlePlannerUpdated);
+    return () => window.removeEventListener('reino_planner_updated', handlePlannerUpdated);
+  }, []);
+
   const [currentFolders, setCurrentFolders] = useState<any[]>([]);
   const [currentFiles, setCurrentFiles] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -442,13 +455,24 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
         now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
         const todayStr = now.toISOString().split('T')[0];
 
-        // 1. Buscando Tarefas de Hoje
+        // 0. Identificando trilhas com plano pausado
+        const allPlans = await database.get('study_plans').query().fetch();
+        const pausedTrackIds = new Set<string>();
+        allPlans.forEach((p: any) => {
+          try {
+            const wp = typeof p.weeklyPlan === 'string' ? JSON.parse(p.weeklyPlan) : p.weeklyPlan;
+            if (wp?._paused && p.trackId) pausedTrackIds.add(p.trackId);
+          } catch {}
+        });
+
+        // 1. Buscando Tarefas de Hoje (ignorando trilhas pausadas)
         let plannerConditions = [
           Q.where('scheduled_date', todayStr),
           Q.where('is_completed', false)
         ];
         if (activeTrack) plannerConditions.push(Q.where('track_id', activeTrack));
-        const todaysTasks = await database.get('planner_tasks').query(...plannerConditions).fetch();
+        const rawTodaysTasks = await database.get('planner_tasks').query(...plannerConditions).fetch();
+        const todaysTasks = rawTodaysTasks.filter((t: any) => !t.trackId || !pausedTrackIds.has(t.trackId));
         let topicsToday = todaysTasks.map((t: any) => t.topicId).filter(Boolean);
 
         // 2. Buscando Flashcards Atrasados (via Motor Oficial FSRS)
@@ -469,7 +493,8 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
           Q.where('scheduled_date', Q.lt(todayStr))
         ];
         if (activeTrack) delayedConditions.push(Q.where('track_id', activeTrack));
-        const delayedTasks = await database.get('planner_tasks').query(...delayedConditions).fetch();
+        const rawDelayedTasks = await database.get('planner_tasks').query(...delayedConditions).fetch();
+        const delayedTasks = rawDelayedTasks.filter((t: any) => !t.trackId || !pausedTrackIds.has(t.trackId));
         const delayedTopics = delayedTasks.map((t: any) => t.topicId).filter(Boolean);
 
         let mCount = 0; let mindmapIds: string[] = [];
@@ -503,7 +528,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       } catch (err) { console.error("Erro ao buscar missões diárias offline", err); }
     }
     fetchDailyMissions();
-  }, [activeTrack]);
+  }, [activeTrack, plannerRefreshKey]);
 
   // === CIRURGIA 3: Smart Play Lendo do Banco Offline ===
   const handleSmartPlay = async (e?: React.MouseEvent) => {
@@ -518,7 +543,17 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       let conditions = [Q.where('scheduled_date', todayStr), Q.where('is_completed', false)];
       if (activeTrack) conditions.push(Q.where('track_id', activeTrack));
       
-      const tasks = await database.get('planner_tasks').query(...conditions).fetch();
+      const allPlans = await database.get('study_plans').query().fetch();
+      const pausedTrackIds = new Set<string>();
+      allPlans.forEach((p: any) => {
+        try {
+          const wp = typeof p.weeklyPlan === 'string' ? JSON.parse(p.weeklyPlan) : p.weeklyPlan;
+          if (wp?._paused && p.trackId) pausedTrackIds.add(p.trackId);
+        } catch {}
+      });
+
+      const rawTasks = await database.get('planner_tasks').query(...conditions).fetch();
+      const tasks = rawTasks.filter((t: any) => !t.trackId || !pausedTrackIds.has(t.trackId));
       
       const discMap = new Map();
       
@@ -841,6 +876,18 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     });
   };
 
+  const handleTogglePinTrack = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    const nextPinned = pinnedTrackId === id ? null : id;
+    setPinnedTrackId(nextPinned);
+    if (nextPinned) {
+      localStorage.setItem('reino_pinned_track_id', nextPinned);
+      tracksCarouselRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+    } else {
+      localStorage.removeItem('reino_pinned_track_id');
+    }
+  };
+
   const handleDeleteTrack = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     if (!window.confirm("CUIDADO: Tem certeza que deseja apagar esta Trilha permanentemente do celular?")) return;
@@ -850,6 +897,10 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
          await track.markAsDeleted();
       });
       setTracks(prev => prev.filter(t => t.id !== id));
+      if (pinnedTrackId === id) {
+        setPinnedTrackId(null);
+        localStorage.removeItem('reino_pinned_track_id');
+      }
       if (activeTrack === id) { onSelectTrack(null); sessionStorage.removeItem('reino_activeTrack'); }
     } catch (err: any) { alert(`Erro ao excluir Trilha local: ${err.message}`); }
   };
@@ -1574,6 +1625,12 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     });
   };
 
+  const orderedTracks = [...tracks].sort((a, b) => {
+    if (a.id === pinnedTrackId) return -1;
+    if (b.id === pinnedTrackId) return 1;
+    return 0;
+  });
+
   const activeTrackObj = tracks.find(t => t.id === activeTrack);
   const qCount = currentFiles.filter(f => f._itemType === 'question').length;
   const fCount = currentFiles.filter(f => f._itemType === 'flashcard').length;
@@ -1817,17 +1874,27 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
             <button onClick={handleCreateTrack} className={`transition-colors p-1 rounded cursor-pointer ${theme === 'light' ? 'text-sky-600 hover:bg-sky-100' : 'text-[#00a8e1] hover:bg-[#00a8e1]/10'}`} title="Nova Trilha"><Plus size={16} /></button>
           </div>
           
-          {tracks.map(track => (
-            <div key={track.id} className="relative group">
-              <button onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 pr-20 flex items-center text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
-                <span className="truncate">{track.name}</span>
-              </button>
-              <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button onClick={(e) => handleRenameTrack(e, track.id, track.name)} className={`transition-colors cursor-pointer ${theme === 'light' ? 'text-opaco hover:text-sky-600' : 'text-opaco hover:text-[#00a8e1]'}`}><PencilLine size={14} /></button>
-                <button onClick={(e) => handleDeleteTrack(e, track.id)} className="text-opaco hover:text-red-500 transition-colors cursor-pointer"><Trash2 size={14} /></button>
+          {orderedTracks.map(track => {
+            const isPinned = pinnedTrackId === track.id;
+            return (
+              <div key={track.id} className="relative group">
+                <button onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 pr-24 flex items-center text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
+                  <span className="truncate">{track.name}</span>
+                </button>
+                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button
+                    onClick={(e) => handleTogglePinTrack(e, track.id)}
+                    className={`p-1 rounded transition-colors cursor-pointer ${theme === 'light' ? 'text-opaco hover:text-sky-600' : 'text-opaco hover:text-[#00a8e1]'}`}
+                    title={isPinned ? 'Desafixar' : 'Colocar em 1º lugar'}
+                  >
+                    <Pin size={14} />
+                  </button>
+                  <button onClick={(e) => handleRenameTrack(e, track.id, track.name)} className={`p-1 rounded transition-colors cursor-pointer ${theme === 'light' ? 'text-opaco hover:text-sky-600' : 'text-opaco hover:text-[#00a8e1]'}`} title="Renomear"><PencilLine size={14} /></button>
+                  <button onClick={(e) => handleDeleteTrack(e, track.id)} className="p-1 rounded text-opaco hover:text-red-500 transition-colors cursor-pointer" title="Excluir"><Trash2 size={14} /></button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           {/* === A NOVA ABA: MEUS CADERNOS === */}
           <div className="flex items-center justify-between mt-6 mb-2 px-6">
@@ -2124,28 +2191,38 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
               <div className="flex items-center justify-between mb-3">
                 <span className="text-[11px] uppercase text-opaco font-bold tracking-widest transition-colors">Suas Trilhas</span>
               </div>
-              <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-4 hide-scrollbar w-full">
+              <div ref={tracksCarouselRef} className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-4 hide-scrollbar w-full">
                 
-                {/* Trilhas Criadas (Formato de Lista Horizontal) */}
-                {tracks.map(track => (
-                  <div 
-                    key={track.id}
-                    onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }}
-                    className={`shrink-0 snap-center w-full p-3 rounded-2xl border transition-all cursor-pointer flex flex-row items-center justify-between shadow-sm relative group ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'bg-sky-50 border-sky-500 text-sky-700' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-texto') : (theme === 'light' ? 'bg-white border-borda text-opaco hover:border-sky-300' : 'bg-superficie border-borda text-white hover:border-[#00a8e1]/50')}`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${activeTrack === track.id ? (theme === 'light' ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-[0_0_10px_rgba(0,168,225,0.3)]') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-fundo text-white border border-borda')}`}>
-                        <Crown size={18} />
+                {/* Trilhas Criadas (Formato de Lista Horizontal - Fixada sempre em 1º) */}
+                {orderedTracks.map(track => {
+                  const isPinned = pinnedTrackId === track.id;
+                  return (
+                    <div 
+                      key={track.id}
+                      onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }}
+                      className={`shrink-0 snap-center w-full p-3 rounded-2xl border transition-all cursor-pointer flex flex-row items-center justify-between shadow-sm relative group ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'bg-sky-50 border-sky-500 text-sky-700' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-texto') : (theme === 'light' ? 'bg-white border-borda text-opaco hover:border-sky-300' : 'bg-superficie border-borda text-white hover:border-[#00a8e1]/50')}`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${activeTrack === track.id ? (theme === 'light' ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-[0_0_10px_rgba(0,168,225,0.3)]') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-fundo text-white border border-borda')}`}>
+                          <Crown size={18} />
+                        </div>
+                        <span className={`font-bold text-sm truncate ${activeTrack === track.id ? 'text-texto' : ''}`}>{track.name}</span>
                       </div>
-                      <span className={`font-bold text-sm truncate ${activeTrack === track.id ? 'text-texto' : ''}`}>{track.name}</span>
-                    </div>
 
-                    <div className="flex items-center gap-1 shrink-0 ml-2 relative z-20">
-                      <button onClick={(e) => { e.stopPropagation(); handleRenameTrack(e, track.id, track.name); }} className={`p-2 rounded-xl transition-colors cursor-pointer ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 text-opaco' : 'hover:bg-white/10 hover:text-[#00a8e1] text-white'}`} title="Renomear"><PencilLine size={16}/></button>
-                      <button onClick={(e) => { e.stopPropagation(); handleDeleteTrack(e, track.id); }} className={`p-2 rounded-xl transition-colors cursor-pointer ${theme === 'light' ? 'hover:bg-red-100 hover:text-red-600 text-opaco' : 'hover:bg-white/10 hover:text-red-500 text-white'}`} title="Excluir"><Trash2 size={16}/></button>
+                      <div className="flex items-center gap-1 shrink-0 ml-2 relative z-20">
+                        <button
+                          onClick={(e) => handleTogglePinTrack(e, track.id)}
+                          className={`p-2 rounded-xl transition-colors cursor-pointer ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 text-opaco' : 'hover:bg-white/10 hover:text-[#00a8e1] text-white'}`}
+                          title={isPinned ? 'Desafixar' : 'Colocar em 1º lugar'}
+                        >
+                          <Pin size={16} />
+                        </button>
+                        <button onClick={(e) => { e.stopPropagation(); handleRenameTrack(e, track.id, track.name); }} className={`p-2 rounded-xl transition-colors cursor-pointer ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 text-opaco' : 'hover:bg-white/10 hover:text-[#00a8e1] text-white'}`} title="Renomear"><PencilLine size={16}/></button>
+                        <button onClick={(e) => { e.stopPropagation(); handleDeleteTrack(e, track.id); }} className={`p-2 rounded-xl transition-colors cursor-pointer ${theme === 'light' ? 'hover:bg-red-100 hover:text-red-600 text-opaco' : 'hover:bg-white/10 hover:text-red-500 text-white'}`} title="Excluir"><Trash2 size={16}/></button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
 
                 {/* Botão de Adicionar Nova Trilha (Mesmo Formato) */}
                 <div 

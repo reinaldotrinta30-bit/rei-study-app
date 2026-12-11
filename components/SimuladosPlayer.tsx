@@ -9,6 +9,7 @@ import { database } from '../database';
 import { useTelemetry } from '../hooks/useTelemetry';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { formatQuestionPrompt } from '../utils/formatQuestionPrompt';
 
 interface SimuladosPlayerProps {
   onExit: () => void;
@@ -168,7 +169,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
         if (parsed && typeof parsed === 'object') {
            if (parsed.front) parsed.front = applyMarkdown(parsed.front);
            if (parsed.back) parsed.back = applyMarkdown(parsed.back);
-           if (parsed.prompt) parsed.prompt = applyMarkdown(parsed.prompt);
+           if (parsed.prompt) parsed.prompt = formatQuestionPrompt(applyMarkdown(parsed.prompt));
            if (parsed.explanation) parsed.explanation = applyMarkdown(parsed.explanation);
            if (parsed.options && Array.isArray(parsed.options)) {
               parsed.options = parsed.options.map((opt: any) => ({ ...opt, text: applyMarkdown(opt.text) }));

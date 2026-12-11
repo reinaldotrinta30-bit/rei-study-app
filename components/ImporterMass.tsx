@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import ImageEditorModal from './ImageEditorModal';
+import { formatQuestionPrompt } from '../utils/formatQuestionPrompt';
 
 interface ImporterMassProps {
   onExit?: () => void;
@@ -338,6 +339,10 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
     // === MÁGICA: REFORÇO DA REGRA DE IMAGENS PARA O FORMATO JSON ===
     if (pbOrigem === 'extrair_pdf') {
       p += `\nREGRA DE IMAGENS E GRÁFICOS: Se no material original a questão exigir análise de uma imagem, tirinha, tabela ou gráfico que você não consegue ler, NÃO tente adivinhar. Insira EXATAMENTE a tag [IMAGEM_PENDENTE] no meio do texto (enunciado, alternativa ou justificativa) onde a imagem deveria estar, preservando o resto da estrutura JSON intacta.\n`;
+    }
+
+    if (pbTipo !== 'flashcard' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo') {
+      p += `\nREGRA DE FORMATAÇÃO DE ENUNCIADOS COM ITENS: Sempre que uma questão apresentar assertivas ou itens enumerados (ex: I., II., III., IV., V., ou itens de ( ) V/F), insira obrigatoriamente uma quebra de linha (\\n) antes de cada item e outra quebra de linha (\\n\\n) antes da frase de comando final (ex: "Assinale a alternativa correta."). Nunca misture itens romanos no meio de um parágrafo corrido.\n`;
     }
 
     p += `\nRegra vital: Retorne EXCLUSIVAMENTE um bloco de código em formato JSON, sem nenhum texto antes ou depois, sem introduções ou explicações. O JSON deve seguir estritamente esta estrutura e nomes de chaves:\n\n`;
@@ -800,7 +805,11 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                     <div 
                       className="text-[15px] md:text-[16px] font-normal leading-[1.75] tracking-[0.01em] question-content mb-4" 
                       dangerouslySetInnerHTML={{ 
-                        __html: (previewItem.enunciado || previewItem.pergunta || previewItem.frente || '').replace(/\[IMAGEM_PENDENTE\]/g, `<span style="display:inline-block; padding: 2px 8px; margin: 0 4px; border-radius: 6px; background: rgba(234, 179, 8, 0.15); color: #ca8a04; border: 1px dashed rgba(234, 179, 8, 0.6); font-size: 11px; font-weight: 800; animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;">📸 INSIRA A IMAGEM AQUI</span>`) 
+                        __html: formatQuestionPrompt(
+                          (previewItem.enunciado || previewItem.pergunta || previewItem.frente || '')
+                            .replace(/\n/g, '<br/>')
+                            .replace(/\[IMAGEM_PENDENTE\]/g, `<span style="display:inline-block; padding: 2px 8px; margin: 0 4px; border-radius: 6px; background: rgba(234, 179, 8, 0.15); color: #ca8a04; border: 1px dashed rgba(234, 179, 8, 0.6); font-size: 11px; font-weight: 800; animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;">📸 INSIRA A IMAGEM AQUI</span>`)
+                        )
                       }} 
                     />
 

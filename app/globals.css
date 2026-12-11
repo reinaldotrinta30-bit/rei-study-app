@@ -149,3 +149,80 @@ body {
   font-style: italic;
   color: var(--color-opaco);
 }
+
+/* ========================================================= */
+/* 6. BLOCO DE ITENS DESTACADOS (I a V / V-F / Assertivas)   */
+/* ========================================================= */
+.q-items-box {
+  margin: 1.15rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  background: rgba(15, 23, 30, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 3px solid #00a8e1;
+}
+
+[data-theme="light"] .q-items-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #0284c7;
+}
+
+.q-item-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="light"] .q-item-row {
+  border-bottom: 1px dashed #e2e8f0;
+}
+
+.q-item-row:first-child {
+  padding-top: 0.2rem;
+}
+
+.q-item-row:last-child {
+  padding-bottom: 0.2rem;
+  border-bottom: none;
+}
+
+.q-item-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+  background: rgba(0, 168, 225, 0.14);
+  color: #38bdf8;
+  border: 1px solid rgba(0, 168, 225, 0.28);
+}
+
+[data-theme="light"] .q-item-badge {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.q-item-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.65;
+}
+
+.q-closing-command {
+  margin-top: 0.9rem !important;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+[data-theme="light"] .q-closing-command {
+  color: #0f172a;
+}

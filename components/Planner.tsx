@@ -253,10 +253,30 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
     };
 
     try {
-      const [allDiscs, allTops] = await Promise.all([
+      const [allDiscs, allTops, allTracks, allPlans] = await Promise.all([
         database.get('disciplines').query().fetch(),
-        database.get('topics').query().fetch()
+        database.get('topics').query().fetch(),
+        database.get('tracks').query().fetch(),
+        database.get('study_plans').query().fetch()
       ]);
+
+      const validTrackIds = new Set(allTracks.map((tr: any) => tr.id));
+      const pausedTrackIds = new Set<string>();
+      allPlans.forEach((p: any) => {
+        try {
+          const wp = typeof p.weeklyPlan === 'string' ? JSON.parse(p.weeklyPlan) : p.weeklyPlan;
+          if (wp?._paused && p.trackId && validTrackIds.has(p.trackId)) {
+            pausedTrackIds.add(p.trackId);
+          }
+        } catch {}
+      });
+
+      // Oculta tarefas pendentes de trilhas pausadas e tarefas órfãs de trilhas excluídas
+      const isTaskVisible = (t: any) => {
+        if (t.trackId && !validTrackIds.has(t.trackId)) return false;
+        if (!t.isCompleted && t.trackId && pausedTrackIds.has(t.trackId)) return false;
+        return true;
+      };
 
       const formatTask = (t: any) => {
          const discName = (allDiscs.find((d: any) => d.id === t.disciplineId) as any)?.name;
@@ -272,13 +292,13 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
         Q.where('scheduled_date', selectedDateStr), Q.sortBy('created_at', Q.asc)
       ).fetch();
       
-      setTasks(dayTasksData.map(formatTask));
+      setTasks(dayTasksData.filter(isTaskVisible).map(formatTask));
 
       if (isToday) {
         const delayedData = await database.get('planner_tasks').query(
           Q.where('is_completed', false), Q.where('scheduled_date', Q.lt(todayStr)), Q.sortBy('scheduled_date', Q.asc)
         ).fetch();
-        setOverdueTasks(delayedData.map(formatTask));
+        setOverdueTasks(delayedData.filter(isTaskVisible).map(formatTask));
       } else {
         setOverdueTasks([]);
       }
@@ -290,6 +310,13 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
     fetchTasks();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDateStr, isToday]); 
+
+  useEffect(() => {
+    const handleRefresh = () => fetchTasks(false);
+    window.addEventListener('reino_planner_updated', handleRefresh);
+    return () => window.removeEventListener('reino_planner_updated', handleRefresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDateStr, isToday]);
 
   // ==========================================
   // AÇÕES DE EXECUÇÃO
@@ -450,7 +477,7 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
             </div>
           ) : (
             <>
-              
+           
 
               {/* BACKLOG (ATRASADOS - Só aparece se for Hoje) */}
               {isToday && overdueTasks.length > 0 && (

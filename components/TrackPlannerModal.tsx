@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Calendar, BookOpen, Play, ChevronRight, CheckCircle2, Loader2, CalendarDays, Settings, ListTodo, Trash2, Plus, RefreshCw, Filter, ChevronDown, List, FolderTree, Wand2, Copy, Code2, ArrowRightLeft, Repeat, RotateCcw, BrainCircuit, Paperclip  } from 'lucide-react';
+import { X, Calendar, BookOpen, Play, Pause, ChevronRight, CheckCircle2, Loader2, CalendarDays, Settings, ListTodo, Trash2, Plus, RefreshCw, Filter, ChevronDown, List, FolderTree, Wand2, Copy, Code2, ArrowRightLeft, Repeat, RotateCcw, BrainCircuit, Paperclip } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
@@ -49,6 +49,8 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
   const [step, setStep] = useState(1);
   
   const [planId, setPlanId] = useState<string | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
+  const [hasTrackTasks, setHasTrackTasks] = useState(false);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [rawStructure, setRawStructure] = useState('');
@@ -290,7 +292,17 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
     async function fetchExistingPlan() {
       setIsLoadingPlan(true);
       try {
-        const plans = await database.get('study_plans').query(Q.where('track_id', trackId), Q.take(1)).fetch();
+        const [plans, trackDiscs] = await Promise.all([
+          database.get('study_plans').query(Q.where('track_id', trackId), Q.take(1)).fetch(),
+          database.get('disciplines').query(Q.where('track_id', trackId)).fetch()
+        ]);
+        const trackDiscIds = trackDiscs.map((d: any) => d.id);
+        const tasksByTrackCount = await database.get('planner_tasks').query(Q.where('track_id', trackId)).fetchCount();
+        const tasksByDiscCount = trackDiscIds.length > 0
+          ? await database.get('planner_tasks').query(Q.where('discipline_id', Q.oneOf(trackDiscIds))).fetchCount()
+          : 0;
+        setHasTrackTasks(tasksByTrackCount > 0 || tasksByDiscCount > 0);
+
         const data = plans.length > 0 ? plans[0] : null;
         let currentRawStructure = '';
 
@@ -300,12 +312,16 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
           setEndDate((data as any).endDate || '');
           currentRawStructure = (data as any).rawStructure || '';
           
-          let parsedWeeklyPlan = null;
+          let parsedWeeklyPlan: any = null;
           try { 
-            parsedWeeklyPlan = typeof (data as any).weeklyPlan === 'string' ? JSON.parse((data as any).weeklyPlan) : (data as any).weeklyPlan; 
+            parsedWeeklyPlan = typeof (data as any).weeklyPlan === 'string' ? JSON.parse((data as any).weeklyPlan) : { ...(data as any).weeklyPlan }; 
           } catch(e) {}
           
           if (parsedWeeklyPlan) {
+             setIsPaused(Boolean(parsedWeeklyPlan._paused));
+             delete parsedWeeklyPlan._paused;
+             delete parsedWeeklyPlan._pausedAt;
+
              if (parsedWeeklyPlan._recurrence) {
                  setRecurrenceConfig({
                    global: parsedWeeklyPlan._recurrence.global || 2,
@@ -315,8 +331,18 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
                  });
                  delete parsedWeeklyPlan._recurrence;
              }
-             setWeeklyPlan(prev => ({ ...prev, ...parsedWeeklyPlan })); // Mescla com o esqueleto padrão!
+             setWeeklyPlan({ '1': [], '2': [], '3': [], '4': [], '5': [], '6': [], '0': [], ...parsedWeeklyPlan });
+          } else {
+             setIsPaused(false);
+             setWeeklyPlan({ '1': [], '2': [], '3': [], '4': [], '5': [], '6': [], '0': [] });
           }
+        } else {
+          setPlanId(null);
+          setIsPaused(false);
+          setStartDate('');
+          setEndDate('');
+          setWeeklyPlan({ '1': [], '2': [], '3': [], '4': [], '5': [], '6': [], '0': [] });
+          setRecurrenceConfig({ global: 2, globalMode: 'consecutive', exceptions: {}, exceptionModes: {} });
         }
 
         if (!currentRawStructure.trim()) {
@@ -394,7 +420,7 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
       setProgressMsg('Salvando Configurações...');
       
       await database.write(async () => {
-        const payloadStr = JSON.stringify({ ...weeklyPlan, _recurrence: recurrenceConfig });
+        const payloadStr = JSON.stringify({ ...weeklyPlan, _recurrence: recurrenceConfig, _paused: false });
         if (planId) {
           const pToUpdate = await database.get('study_plans').find(planId);
           await pToUpdate.update((p: any) => { p.startDate = startDate; p.endDate = endDate; p.rawStructure = rawStructure; p.weeklyPlan = payloadStr; });
@@ -554,7 +580,21 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
       const discIdToName: Record<string, string> = {};
       discList.forEach(d => discIdToName[d.id] = d.name);
 
-      const allPendingTasks = await database.get('planner_tasks').query(Q.where('track_id', trackId), Q.where('is_completed', false), Q.sortBy('scheduled_date', Q.asc)).fetch();
+      // Remove tarefas pendentes de disciplinas que foram totalmente retiradas da grade semanal
+      const activeDiscNames = new Set(Object.values(weeklyPlan).flat());
+      const rawPendingTasks = await database.get('planner_tasks').query(Q.where('track_id', trackId), Q.where('is_completed', false), Q.sortBy('scheduled_date', Q.asc)).fetch();
+      const tasksOfRemovedDiscs = rawPendingTasks.filter((t: any) => {
+        const dName = discIdToName[t.disciplineId];
+        return dName && !activeDiscNames.has(dName);
+      });
+      if (tasksOfRemovedDiscs.length > 0) {
+        await database.write(async () => {
+          for (const rt of tasksOfRemovedDiscs) await rt.markAsDeleted();
+        });
+      }
+
+      const removedIds = new Set(tasksOfRemovedDiscs.map(t => t.id));
+      const allPendingTasks = rawPendingTasks.filter(t => !removedIds.has(t.id));
 
       const tasksToUpdateReal: any[] = [];
       const pointers: Record<string, Date> = {};
@@ -595,9 +635,13 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
          });
       }
 
+      setIsPaused(false);
+      setHasTrackTasks(true);
+      window.dispatchEvent(new CustomEvent('reino_planner_updated'));
+      import('../database/sync').then(({ syncDatabase }) => syncDatabase().catch(() => {})).catch(() => {});
+
       setProgressMsg('Plano Atualizado!');
       
-      // MÁGICA FINAL: Direciona suavemente para a ABA GRADE ao invés de fechar a tela!
       setTimeout(() => { 
         setIsGenerating(false); 
         setActiveTab('grid');
@@ -606,28 +650,160 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
     } catch (error: any) { alert(`Erro: ${error.message}`); setIsGenerating(false); }
   };
 
-  // === NOVO: ZERAR PLANO MANTENDO ESTRUTURA ===
-  const handleResetPlan = async () => {
-    if (!window.confirm("ATENÇÃO: Isso apagará todas as tarefas geradas e as datas do plano atual. A estrutura de pastas (disciplinas e assuntos) será preservada. Deseja continuar?")) return;
+  // === PAUSAR / RETOMAR PLANO (SINCRONIZADO COM A AGENDA) ===
+  const handleTogglePausePlan = async () => {
+    if (!planId || !trackId) return;
+
+    if (!isPaused) {
+      const confirmed = window.confirm(
+        "Pausar o plano desta trilha?\n\nAs tarefas pendentes ficarão ocultas na Agenda e nas Missões Diárias até você retomar o plano. Suas tarefas já concluídas e a configuração da grade serão preservadas."
+      );
+      if (!confirmed) return;
+
+      setIsGenerating(true);
+      setProgressMsg("Pausando plano...");
+      try {
+        await database.write(async () => {
+          const planRec = await database.get('study_plans').find(planId);
+          const payloadStr = JSON.stringify({
+            ...weeklyPlan,
+            _recurrence: recurrenceConfig,
+            _paused: true,
+            _pausedAt: new Date().toISOString()
+          });
+          await planRec.update((p: any) => { p.weeklyPlan = payloadStr; });
+        });
+
+        setIsPaused(true);
+        window.dispatchEvent(new CustomEvent('reino_planner_updated'));
+        import('../database/sync').then(({ syncDatabase }) => syncDatabase().catch(() => {})).catch(() => {});
+      } catch (err: any) {
+        alert(`Erro ao pausar plano: ${err.message}`);
+      } finally {
+        setIsGenerating(false);
+        setProgressMsg('');
+      }
+      return;
+    }
+
+    // RETOMAR PLANO
     setIsGenerating(true);
-    setProgressMsg("Zerando plano...");
+    setProgressMsg("Retomando plano...");
     try {
       await database.write(async () => {
-        // 1. Apagar todas as tarefas vinculadas a essa trilha
-        const tasksToDel = await database.get('planner_tasks').query(Q.where('track_id', trackId)).fetch();
-        for (const t of tasksToDel) {
+        const planRec = await database.get('study_plans').find(planId);
+        const payloadStr = JSON.stringify({
+          ...weeklyPlan,
+          _recurrence: recurrenceConfig,
+          _paused: false
+        });
+        await planRec.update((p: any) => { p.weeklyPlan = payloadStr; });
+      });
+
+      setIsPaused(false);
+
+      const shouldReschedule = window.confirm(
+        "Plano retomado com sucesso!\n\nDeseja reagendar automaticamente as tarefas pendentes a partir de hoje para que não fiquem acumuladas como atrasadas?"
+      );
+
+      if (shouldReschedule) {
+        setProgressMsg("Reagendando tarefas a partir de hoje...");
+        const discsData = await database.get('disciplines').query(Q.where('track_id', trackId)).fetch();
+        const discIdToName: Record<string, string> = {};
+        discsData.forEach((d: any) => { discIdToName[d.id] = d.name; });
+
+        const pendingTasks = await database.get('planner_tasks').query(
+          Q.where('track_id', trackId),
+          Q.where('is_completed', false),
+          Q.sortBy('scheduled_date', Q.asc)
+        ).fetch();
+
+        const today = new Date();
+        today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+        today.setHours(0, 0, 0, 0);
+
+        const pointers: Record<string, Date> = {};
+        const getNextValidDate = (dName: string, sDate: Date) => {
+          let curr = new Date(sDate);
+          const isInPlan = Object.values(weeklyPlan).some(days => days.includes(dName));
+          while (true) {
+            const dw = curr.getDay().toString();
+            if (!isInPlan || (weeklyPlan[dw] && weeklyPlan[dw].includes(dName))) return new Date(curr);
+            curr.setDate(curr.getDate() + 1);
+          }
+        };
+
+        const updates: { id: string; newDate: string }[] = [];
+        for (const t of pendingTasks) {
+          const dName = discIdToName[(t as any).disciplineId] || 'Geral';
+          let searchStart = new Date(today);
+          if (pointers[dName] && pointers[dName] > searchStart) searchStart = new Date(pointers[dName]);
+
+          const ideal = getNextValidDate(dName, searchStart);
+          const idealStr = ideal.toISOString().split('T')[0];
+          if (idealStr !== (t as any).scheduledDate) {
+            updates.push({ id: t.id, newDate: idealStr });
+          }
+          ideal.setDate(ideal.getDate() + 1);
+          pointers[dName] = ideal;
+        }
+
+        if (updates.length > 0) {
+          await database.write(async () => {
+            for (const upd of updates) {
+              const rec = await database.get('planner_tasks').find(upd.id);
+              await rec.update((r: any) => { r.scheduledDate = upd.newDate; });
+            }
+          });
+        }
+      }
+
+      window.dispatchEvent(new CustomEvent('reino_planner_updated'));
+      if (activeTab === 'grid') await fetchGridData();
+      import('../database/sync').then(({ syncDatabase }) => syncDatabase().catch(() => {})).catch(() => {});
+    } catch (err: any) {
+      alert(`Erro ao retomar plano: ${err.message}`);
+    } finally {
+      setIsGenerating(false);
+      setProgressMsg('');
+    }
+  };
+
+  // === ZERAR PLANO MANTENDO ESTRUTURA (LIMPEZA PROFUNDA NA AGENDA) ===
+  const handleResetPlan = async () => {
+    if (!trackId) return;
+    if (!window.confirm("ATENÇÃO: Isso apagará todas as tarefas desta trilha na Agenda e zerará as datas do plano atual. A estrutura de pastas (disciplinas e assuntos) será preservada. Deseja continuar?")) return;
+    setIsGenerating(true);
+    setProgressMsg("Zerando plano e atualizando Agenda...");
+    try {
+      await database.write(async () => {
+        // 1. Busca TODAS as tarefas vinculadas à trilha OU às disciplinas desta trilha (evita órfãs)
+        const trackDiscs = await database.get('disciplines').query(Q.where('track_id', trackId)).fetch();
+        const trackDiscIds = trackDiscs.map((d: any) => d.id);
+
+        const tasksByTrack = await database.get('planner_tasks').query(Q.where('track_id', trackId)).fetch();
+        const tasksByDisc = trackDiscIds.length > 0
+          ? await database.get('planner_tasks').query(Q.where('discipline_id', Q.oneOf(trackDiscIds))).fetch()
+          : [];
+
+        const uniqueTasksMap = new Map<string, any>();
+        [...tasksByTrack, ...tasksByDisc].forEach(t => uniqueTasksMap.set(t.id, t));
+
+        for (const t of uniqueTasksMap.values()) {
           await t.markAsDeleted();
         }
 
-        // 2. Apagar o próprio registro de Plano de Estudos (Zera datas e recorrências)
-        if (planId) {
-           const pToDel = await database.get('study_plans').find(planId);
-           await pToDel.markAsDeleted();
+        // 2. Apaga TODOS os registros de study_plans vinculados à trilha
+        const plansToDel = await database.get('study_plans').query(Q.where('track_id', trackId)).fetch();
+        for (const p of plansToDel) {
+          await p.markAsDeleted();
         }
       });
 
-      // 3. Limpar os estados locais da tela
+      // 3. Limpar os estados locais e notificar Agenda/Dashboard imediatamente
       setPlanId(null);
+      setIsPaused(false);
+      setHasTrackTasks(false);
       setStartDate('');
       setEndDate('');
       setWeeklyPlan({ '1': [], '2': [], '3': [], '4': [], '5': [], '6': [], '0': [] });
@@ -635,7 +811,10 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
       setGridTasks([]);
       setStep(1);
 
-      alert("Plano zerado com sucesso! A estrutura do seu edital foi mantida na sua base.");
+      window.dispatchEvent(new CustomEvent('reino_planner_updated'));
+      import('../database/sync').then(({ syncDatabase }) => syncDatabase().catch(() => {})).catch(() => {});
+
+      alert("Plano zerado e Agenda atualizada com sucesso! A estrutura do seu edital foi mantida.");
     } catch (err: any) {
       alert(`Erro ao zerar plano: ${err.message}`);
     } finally {
@@ -1004,6 +1183,27 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
 
         {/* BODY */}
         <div className="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar bg-superficie transition-colors">
+          {!isLoadingPlan && isPaused && (
+            <div className={`mb-6 p-4 md:px-5 rounded-2xl border border-l-[3px] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 animate-in fade-in shadow-sm transition-colors ${isLight ? 'bg-fundo border-borda border-l-sky-600' : 'bg-fundo border-borda border-l-[#00a8e1]'}`}>
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${isLight ? 'bg-white border-borda text-sky-600 shadow-sm' : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'}`}>
+                  <Pause size={16} />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-texto leading-tight">Cronograma em pausa</h4>
+                  <p className="text-xs text-opaco mt-0.5 leading-relaxed">As tarefas pendentes estão ocultas na Agenda até você retomar.</p>
+                </div>
+              </div>
+              <button
+                onClick={handleTogglePausePlan}
+                disabled={isGenerating}
+                className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-all shadow-sm disabled:opacity-50 ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}
+              >
+                {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Play size={13} className="fill-current" />}
+                Retomar Plano
+              </button>
+            </div>
+          )}
           
           {isLoadingPlan ? (
             <div className={`flex flex-col items-center justify-center h-full transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
@@ -1014,29 +1214,58 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
             /* CONTEÚDO DA ABA 1 */
             <>
               {step === 1 && (
-                <div className="flex flex-col gap-6 animate-in fade-in max-w-2xl mx-auto">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-3">
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white shadow-md transition-colors ${isLight ? 'bg-sky-600' : 'bg-[#00a8e1]'}`}>1</div>
-                      <h3 className="text-xl font-bold text-texto transition-colors">Prazo do Projeto</h3>
-                    </div>
-                    {/* BOTÃO ZERAR PLANO */}
-                    {planId && (
-                      <button onClick={handleResetPlan} disabled={isGenerating} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border shadow-sm disabled:opacity-50 ${isLight ? 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100' : 'bg-red-500/10 text-red-500 border-red-500/30 hover:bg-red-500/20'}`}>
-                        {isGenerating ? <Loader2 size={14} className="animate-spin"/> : <Trash2 size={14}/>} Zerar Plano
-                      </button>
-                    )}
+                <div className="flex flex-col gap-5 md:gap-6 animate-in fade-in max-w-2xl mx-auto">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white shadow-md shrink-0 transition-colors ${isLight ? 'bg-sky-600' : 'bg-[#00a8e1]'}`}>1</div>
+                    <h3 className="text-lg md:text-xl font-bold text-texto transition-colors">Prazo do Projeto</h3>
                   </div>
-                  <div className="grid grid-cols-2 gap-4 mt-2">
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className={`p-4 rounded-2xl border transition-colors ${isLight ? 'bg-fundo shadow-inner border-borda' : 'bg-fundo border-borda'}`}>
-                      <label className="block text-sm font-bold text-opaco mb-2 uppercase tracking-wider transition-colors">Início</label>
-                      <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`w-full text-texto border rounded-xl px-4 py-3 outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-[#00a8e1]'}`} />
+                      <label className="block text-xs md:text-sm font-bold text-opaco mb-2 uppercase tracking-wider transition-colors">Início</label>
+                      <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`w-full text-texto border rounded-xl px-4 py-3 text-sm outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-[#00a8e1]'}`} />
                     </div>
                     <div className={`p-4 rounded-2xl border transition-colors ${isLight ? 'bg-fundo shadow-inner border-borda' : 'bg-fundo border-borda'}`}>
-                      <label className="block text-sm font-bold text-opaco mb-2 uppercase tracking-wider transition-colors">Término</label>
-                      <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`w-full text-texto border rounded-xl px-4 py-3 outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-[#00a8e1]'}`} />
+                      <label className="block text-xs md:text-sm font-bold text-opaco mb-2 uppercase tracking-wider transition-colors">Término</label>
+                      <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`w-full text-texto border rounded-xl px-4 py-3 text-sm outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-[#00a8e1]'}`} />
                     </div>
                   </div>
+
+                  {/* CONTROLE DO CRONOGRAMA (CLEAN & NATIVO DESKTOP + MOBILE) */}
+                  {(planId || hasTrackTasks || gridTasks.length > 0) && (
+                    <div className="p-4 md:px-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-opaco">Gerenciar Cronograma</span>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${isPaused ? 'bg-opaco' : (isLight ? 'bg-sky-600' : 'bg-[#00a8e1]')}`} />
+                          <span className="text-xs md:text-sm font-semibold text-texto">
+                            {isPaused ? 'Plano pausado' : planId ? 'Plano ativo na Agenda' : 'Tarefas pendentes na Agenda'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className={`grid gap-2 w-full sm:w-auto sm:flex sm:items-center ${planId && !isPaused ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                        {planId && !isPaused && (
+                          <button
+                            onClick={handleTogglePausePlan}
+                            disabled={isGenerating}
+                            className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 ${isLight ? 'bg-white border-borda text-texto hover:border-sky-400 hover:text-sky-600 shadow-sm' : 'bg-superficie border-borda text-texto hover:border-[#00a8e1]/50 hover:text-[#00a8e1]'}`}
+                          >
+                            {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Pause size={14} />}
+                            Pausar
+                          </button>
+                        )}
+                        <button
+                          onClick={handleResetPlan}
+                          disabled={isGenerating}
+                          className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 ${isLight ? 'bg-white border-borda text-opaco hover:text-red-600 hover:border-red-200 hover:bg-red-50/70 shadow-sm' : 'bg-superficie border-borda text-opaco hover:text-red-400 hover:border-red-500/30 hover:bg-red-500/10'}`}
+                        >
+                          {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                          Zerar Plano
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
               {step === 2 && (
