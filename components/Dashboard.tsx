@@ -156,7 +156,14 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     configureNativeStatusBar();
   }, [theme, isMounted]);
 
-  const bgImages = ['/bg-dashboard.jpg', '/bg-dashboard-2.jpg', '/bg-dashboard-3.jpg', '/bg-dashboard-4.jpg', '/bg-dashboard-5.jpg'];
+  const assetPrefix = process.env.NEXT_PUBLIC_BASE_PATH || '';
+const bgImages = [
+  `${assetPrefix}/bg-dashboard.jpg`,
+  `${assetPrefix}/bg-dashboard-2.jpg`,
+  `${assetPrefix}/bg-dashboard-3.jpg`,
+  `${assetPrefix}/bg-dashboard-4.jpg`,
+  `${assetPrefix}/bg-dashboard-5.jpg`,
+];
   const [bgIndex, setBgIndex] = useState(0);
 
   useEffect(() => {
@@ -1863,7 +1870,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
       <aside className="w-[270px] bg-superficie hidden md:flex flex-col shadow-[2px_0_15px_rgba(0,0,0,0.1)] z-[100] border-r border-borda relative transition-colors duration-400">
         
         <div className="pt-8 pb-6 px-6 border-b border-borda mb-4 flex justify-center items-center relative transition-colors">
-          <img src="/logo.png" alt="Logo" className="h-40 w-auto max-w-[200px] object-contain drop-shadow-xl" />
+          <img src={`${assetPrefix}/logo.png`} alt="Logo" className="h-40 w-auto max-w-[200px] object-contain drop-shadow-xl" />
         </div>
 
         <nav className="flex flex-col flex-1 overflow-y-auto pb-5 custom-scrollbar">
@@ -2029,7 +2036,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
                   btn.classList.remove('animate-spin');
                 }
               }} 
-              className={`backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer shrink-0 ml-1.5 md:ml-3 ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-sky-50' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
+              className={`backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-sky-50' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
               title="Sincronizar com a Nuvem"
             >
               <RefreshCw size={14} className="md:w-5 md:h-5" />

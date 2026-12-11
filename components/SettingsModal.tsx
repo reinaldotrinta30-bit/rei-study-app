@@ -105,6 +105,23 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
     }
   };
 
+  const handleFullPull = async () => {
+    setBusyAction('full_pull');
+    setFeedback(null);
+    try {
+      const { forceFullPullFromCloud } = await import('../database/sync');
+      await forceFullPullFromCloud();
+      setFeedback({
+        type: 'success',
+        msg: 'Ressincronização completa finalizada! Recarregando para atualizar a tela...',
+      });
+      setTimeout(() => window.location.reload(), 900);
+    } catch (err: any) {
+      setFeedback({ type: 'error', msg: 'Erro ao baixar dados da nuvem: ' + err.message });
+      setBusyAction(null);
+    }
+  };
+
   const handleForcePush = async () => {
     if (
       !window.confirm(
@@ -833,6 +850,37 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
                     }`}
                   >
                     {busyAction === 'sync' ? 'Sincronizando...' : 'Sincronizar'}
+                  </button>
+                </div>
+
+                <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3.5">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                        isLight
+                          ? 'bg-white border-borda text-sky-600 shadow-sm'
+                          : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'
+                      }`}
+                    >
+                      <Database size={18} />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-sm text-texto">Baixar Tudo da Nuvem</h4>
+                      <p className="text-xs text-opaco mt-0.5 leading-relaxed">
+                        Refaz o download completo e paginado de todas as questões, pastas e agenda do Supabase, corrigindo itens faltantes neste aparelho.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={handleFullPull}
+                    disabled={!!busyAction}
+                    className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 disabled:opacity-50 ${
+                      isLight
+                        ? 'bg-white border-borda text-texto hover:border-sky-400 hover:text-sky-600 shadow-sm'
+                        : 'bg-superficie border-borda text-texto hover:border-[#00a8e1]/50 hover:text-[#00a8e1]'
+                    }`}
+                  >
+                    {busyAction === 'full_pull' ? 'Baixando...' : 'Baixar Tudo'}
                   </button>
                 </div>
 
