@@ -25,6 +25,7 @@ import {
   GamifiedMapData,
   GamificationPreset,
   GamificationRules,
+  UnlockMode,
   BatchMode,
   GAMIFICATION_PRESETS,
   toRomanLevel,
@@ -596,34 +597,58 @@ export default function GamificationConfigModal({
 
                 {/* Toggles de comportamento inteligente */}
                 <div className="flex flex-col gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => updateRule('requireSequential', !rules.requireSequential)}
-                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-left cursor-pointer ${inputSurface}`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      {rules.requireSequential ? (
-                        <Lock size={16} className="text-amber-500 shrink-0" />
-                      ) : (
-                        <Unlock size={16} className="text-emerald-500 shrink-0" />
-                      )}
+                  <div className={`p-3 rounded-xl border flex flex-col gap-2 ${inputSurface}`}>
+                    <div className="flex items-center gap-2">
+                      <Lock size={15} className="text-amber-500 shrink-0" />
                       <div>
-                        <span className="block text-xs font-black">Desbloqueio Sequencial</span>
+                        <span className="block text-xs font-black">Modo de Desbloqueio das Fases</span>
                         <span className="block text-[10px] text-opaco">
-                          Exige concluir a fase anterior para liberar a próxima
+                          Escolha se os tópicos abrem em sequência ou se ficam livres para explorar
                         </span>
                       </div>
                     </div>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${
-                        rules.requireSequential
-                          ? 'bg-amber-500/20 text-amber-500'
-                          : 'bg-emerald-500/20 text-emerald-500'
-                      }`}
-                    >
-                      {rules.requireSequential ? 'Ativo' : 'Livre'}
-                    </span>
-                  </button>
+                    <div className="grid grid-cols-3 gap-1.5 pt-1">
+                      {(
+                        [
+                          { id: 'sequential', label: 'Sequencial', sub: '1 por 1 (Padrão)' },
+                          { id: 'topics_free', label: 'Tópicos Livres', sub: 'Níveis em ordem' },
+                          { id: 'all_free', label: 'Tudo Livre', sub: 'Acesso aberto' },
+                        ] as Array<{ id: UnlockMode; label: string; sub: string }>
+                      ).map((opt) => {
+                        const currentMode: UnlockMode =
+                          rules.unlockMode || (rules.requireSequential ? 'sequential' : 'all_free');
+                        const active = currentMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setPreset('custom');
+                              setRules((prev) => ({
+                                ...prev,
+                                unlockMode: opt.id,
+                                requireSequential: opt.id !== 'all_free',
+                              }));
+                            }}
+                            className={`p-2 rounded-lg border text-center transition-all cursor-pointer ${
+                              active
+                                ? 'bg-amber-500 text-slate-950 border-amber-500 font-black'
+                                : 'bg-black/10 border-borda/50 text-opaco hover:text-texto'
+                            }`}
+                          >
+                            <span className="block text-[11px] font-black">{opt.label}</span>
+                            <span
+                              className={`block text-[9px] ${
+                                active ? 'text-slate-900/80' : 'text-opaco'
+                              }`}
+                            >
+                              {opt.sub}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
                   <button
                     type="button"

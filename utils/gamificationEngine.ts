@@ -5,6 +5,7 @@ export type GamificationPreset = 'flexible' | 'balanced' | 'challenging' | 'cust
 export type BatchMode = 'single' | 'progressive' | 'fixed';
 export type StageStatus = 'locked' | 'available' | 'in_progress' | 'completed' | 'specialist';
 export type MasteryTier = 'none' | 'bronze' | 'silver' | 'gold' | 'specialist';
+export type UnlockMode = 'sequential' | 'topics_free' | 'all_free';
 
 export interface GamificationRules {
   batchMode: BatchMode;
@@ -17,6 +18,7 @@ export interface GamificationRules {
   minAccuracy: number;        // 0 - 100
   minFlashcards: number;
   requireSequential: boolean;
+  unlockMode?: UnlockMode;
   specialistRunsRequired: number; // Quantas rodadas com 100% para virar Especialista
   starThresholds: {
     one: number;
@@ -1278,7 +1280,19 @@ export async function buildGamifiedMap(trackId: string): Promise<GamifiedMapData
           status = 'completed';
         } else if (hasPartialProgress) {
           status = 'in_progress';
-        } else if (effectiveRules.requireSequential && !previousStageDone) {
+        } else if (
+          (() => {
+            const mode: UnlockMode =
+              effectiveRules.unlockMode ||
+              (effectiveRules.requireSequential ? 'sequential' : 'all_free');
+            if (mode === 'all_free') return false;
+            if (mode === 'topics_free') {
+              // 1º nível de cada assunto fica livre; Nível II, III... exigem o nível anterior do mesmo assunto
+              return levelNumber > 1 && !previousStageDone;
+            }
+            return !previousStageDone;
+          })()
+        ) {
           status = 'locked';
         } else {
           status = 'available';

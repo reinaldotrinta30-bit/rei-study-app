@@ -3268,6 +3268,38 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
   }
 }
 
+@keyframes rkShoreFoam {
+  0%, 100% {
+    opacity: 0.22;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(1.008);
+  }
+}
+
+@keyframes rkOceanWave {
+  0%, 100% {
+    transform: translateX(0px);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateX(14px);
+    opacity: 0.55;
+  }
+}
+
+.rk-shore-foam {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rkShoreFoam 4.8s ease-in-out infinite;
+}
+
+.rk-ocean-wave {
+  animation: rkOceanWave 5.5s ease-in-out infinite;
+}
+
 /* ========================================================= */
 /* 8.16 ANIMAÇÕES DE CELEBRAÇÃO E CONFETES (GAMIFICAÇÃO)     */
 /* ========================================================= */
