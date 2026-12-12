@@ -1,16 +1,20 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { ArrowLeft, Zap, RotateCcw, AlertCircle, Loader2, BarChart, CheckCircle2, XCircle, Clock, HelpCircle, Bookmark, BookmarkPlus, X, FolderOpen, FastForward } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { ArrowLeft, Zap, RotateCcw, AlertCircle, Loader2, BarChart, CheckCircle2, XCircle, Clock, HelpCircle, Bookmark, BookmarkPlus, X, FolderOpen, FastForward, Pencil } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { calculateNextReview } from '../utils/algorithms';
 import { getDueFlashcardsQueue, DAILY_FLASHCARD_LIMIT } from '../utils/studyQueueEngine';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import { useTelemetry } from '../hooks/useTelemetry';
+import { usePlayerShortcuts } from '../hooks/usePlayerShortcuts';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { playPlayerSound } from '../utils/playerSkins';
+import PlayerJumpBar from './PlayerJumpBar';
+import StudioCreator from './StudioCreator';
+import { parsePlayerContent } from '../utils/parsePlayerContent';
 
 interface FlashcardPlayerProps {
   onExit: () => void;
@@ -46,6 +50,66 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
   const [isLinkingNotebook, setIsLinkingNotebook] = useState(false);
   const { trackResponse, resetTimer } = useTelemetry('flashcard');
 
+  // === SALTO RÁPIDO & EDIÇÃO INSTANTÂNEA ===
+  const [isJumpBarOpen, setIsJumpBarOpen] = useState(false);
+  const lastHeaderTapRef = useRef<number>(0);
+  const [editingContext, setEditingContext] = useState<any>(null);
+  const isEditingRef = useRef(false);
+
+  useEffect(() => {
+    isEditingRef.current = !!editingContext;
+  }, [editingContext]);
+
+  const handleCounterTap = () => {
+    const now = Date.now();
+    if (now - lastHeaderTapRef.current < 350) {
+      setIsJumpBarOpen(prev => !prev);
+      lastHeaderTapRef.current = 0;
+    } else {
+      lastHeaderTapRef.current = now;
+    }
+  };
+
+  const handleJumpTo = (targetIndex: number) => {
+    if (targetIndex < 0 || targetIndex >= items.length) return;
+    setCurrentIndex(targetIndex);
+    setIsFlipped(false);
+    setDragOffset({ x: 0, y: 0 });
+    resetTimer();
+  };
+
+  const handleOpenQuickEdit = async () => {
+    if (!currentItem) return;
+    try {
+      const record = await database.get('questions').find(currentItem.id);
+      let rawContent = (record as any).content ?? (record as any)._raw?.content;
+      if (typeof rawContent === 'string') {
+        try { rawContent = JSON.parse(rawContent); } catch {}
+        try { if (typeof rawContent === 'string') rawContent = JSON.parse(rawContent); } catch {}
+      }
+      setEditingContext({
+        mode: 'edit',
+        fileId: currentItem.id,
+        type: 'flashcard',
+        fileData: {
+          id: currentItem.id,
+          type: 'flashcard',
+          content: rawContent || currentItem.content,
+        },
+      });
+    } catch (err) {
+      console.error('Erro ao abrir edição rápida:', err);
+    }
+  };
+
+  const handleQuickEditSaved = (updatedRawContent: any) => {
+    const parsed = parsePlayerContent(updatedRawContent, false);
+    setItems(prev =>
+      prev.map((item, idx) => (idx === currentIndex ? { ...item, content: parsed } : item))
+    );
+    setEditingContext(null);
+  };
+
   const fType = config?.folderType;
   const fId = config?.folderId;
   const fFileId = config?.fileId;
@@ -73,8 +137,9 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
 
     // Navegador (Consome o popstate do Dashboard que logo será reposto)
     const handlePopState = () => {
-      handleSafeClose();
-    };
+  if (isEditingRef.current) return;
+  handleSafeClose();
+};
     window.addEventListener('popstate', handlePopState);
 
     // Nativo Capacitor
@@ -83,8 +148,9 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
       try {
         const { App } = await import('@capacitor/app');
         nativeListener = await App.addListener('backButton', () => {
-          handleSafeClose();
-        });
+  if (isEditingRef.current) return;
+  handleSafeClose();
+});
       } catch (err) { }
     };
     setupNativeBack();
@@ -501,6 +567,26 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
     setIsLinkingNotebook(false);
   };
 
+  usePlayerShortcuts({
+    enabled: !isLoading && !isFinished && !editingContext && !!currentItem,
+    mode: 'flashcard',
+    isJumpBarOpen,
+    isNotebookModalOpen,
+    onPrevious: handlePrevious,
+    onNext: handleSkip,
+    onJumpPrevious: () => handleJumpTo(currentIndex - 1),
+    onJumpNext: () => handleJumpTo(currentIndex + 1),
+    onToggleNotebook: handleOpenNotebookModal,
+    onCloseNotebook: () => setIsNotebookModalOpen(false),
+    onToggleAttention: toggleAttention,
+    onQuickEdit: handleOpenQuickEdit,
+    onFlipCard: () => {
+      setIsFlipped(prev => !prev);
+      playPlayerSound('flip');
+    },
+    onReviewFlashcard: handleReview,
+  });
+
 
   if (isLoading) return <div className={`h-screen w-screen flex items-center justify-center transition-colors ${theme === 'light' ? 'bg-fundo text-orange-600' : 'bg-[#0f171e] text-orange-500'}`}><Loader2 size={48} className="animate-spin" /></div>;
 
@@ -651,11 +737,22 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
           </button>
         </div>
         
-        {/* Centro: Contagem de Cards */}
+        {/* Centro: Contagem de Cards (Duplo toque abre/fecha Ir para card) */}
         <div className="flex-1 flex justify-start md:justify-center items-center shrink-0 pl-2 md:pl-2">
-           <span className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-widest transition-colors whitespace-nowrap">
+           <button
+             type="button"
+             onClick={handleCounterTap}
+             title="Clique duas vezes para ir direto a um card"
+             className={`px-2 py-1 rounded-lg text-[10px] md:text-xs font-bold uppercase tracking-widest transition-all whitespace-nowrap select-none touch-manipulation cursor-pointer ${
+               isJumpBarOpen
+                 ? theme === 'light'
+                   ? 'bg-orange-100 text-orange-700 ring-1 ring-orange-400'
+                   : 'bg-white/15 text-white ring-1 ring-white/30'
+                 : 'text-opaco hover:text-texto'
+             }`}
+           >
              Card {currentIndex + 1} de {items.length}
-           </span>
+           </button>
         </div>
 
         {/* Lado Direito: Ações e Contadores */}
@@ -700,6 +797,14 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
                  title={currentItem.is_attention ? 'Remover da Atenção' : 'Marcar como Atenção'}
                >
                  <AlertCircle size={18} className={`md:w-5 md:h-5 ${currentItem.is_attention ? (theme === 'light' ? 'fill-red-100' : 'fill-red-500/20') : ''}`} />
+               </button>
+               {/* Editar Flashcard */}
+               <button
+                 onClick={handleOpenQuickEdit}
+                 className={`p-1.5 md:p-2 rounded-lg transition-colors cursor-pointer flex items-center justify-center shadow-sm border ${theme === 'light' ? 'text-opaco hover:text-orange-600 hover:bg-hover border-transparent hover:border-borda' : 'text-[#8197a4] hover:text-orange-400 hover:bg-white/5 border-transparent'}`}
+                 title="Editar flashcard"
+               >
+                 <Pencil size={18} className="md:w-5 md:h-5" />
                </button>
              </div>
            )}
@@ -798,18 +903,34 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
                  </div>
               </div>
 
-              {/* BOTÕES DE AÇÃO MASSIVOS (Acessibilidade) */}
-              <div className={`w-full flex gap-2 md:gap-4 transition-all duration-500 ${isFlipped ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8 pointer-events-none'}`}>
-                 <button onClick={(e) => { e.stopPropagation(); handleReview('errou'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${theme === 'light' ? 'bg-white border-borda text-red-600 hover:bg-red-50 hover:border-red-500 hover:shadow-[0_10px_20px_rgba(220,38,38,0.15)]' : 'bg-[#19222c] hover:bg-red-500 border-white/5 hover:border-red-500 text-red-500 hover:text-white hover:shadow-[0_0_20px_rgba(239,68,68,0.4)]'}`}>
-                    Errei
-                 </button>
-                 <button onClick={(e) => { e.stopPropagation(); handleReview('duvida'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${theme === 'light' ? 'bg-white border-borda text-amber-600 hover:bg-amber-50 hover:border-amber-500 hover:shadow-[0_10px_20px_rgba(245,158,11,0.15)]' : 'bg-[#19222c] hover:bg-yellow-500 border-white/5 hover:border-yellow-500 text-yellow-500 hover:text-white hover:shadow-[0_0_20px_rgba(234,179,8,0.4)]'}`}>
-                    Dúvida
-                 </button>
-                 <button onClick={(e) => { e.stopPropagation(); handleReview('acertou'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${theme === 'light' ? 'bg-white border-borda text-emerald-600 hover:bg-emerald-50 hover:border-emerald-500 hover:shadow-[0_10px_20px_rgba(16,185,129,0.15)]' : 'bg-[#19222c] hover:bg-green-500 border-white/5 hover:border-green-500 text-green-500 hover:text-white hover:shadow-[0_0_20px_rgba(34,197,94,0.4)]'}`}>
-                    Acertei
-                 </button>
-              </div>
+              {/* BOTÕES DE AÇÃO MASSIVOS (Acessibilidade) ou BARRA DE SALTO (Desktop) */}
+              {isJumpBarOpen ? (
+                <div className="hidden md:flex w-full">
+                  <PlayerJumpBar
+                    currentIndex={currentIndex}
+                    totalItems={items.length}
+                    itemLabel="card"
+                    isLight={theme === 'light'}
+                    accent="orange"
+                    onJump={handleJumpTo}
+                    onPrevious={handlePrevious}
+                    onNext={() => handleJumpTo(currentIndex + 1)}
+                    onClose={() => setIsJumpBarOpen(false)}
+                  />
+                </div>
+              ) : (
+                <div className={`w-full flex gap-2 md:gap-4 transition-all duration-500 ${isFlipped ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8 pointer-events-none'}`}>
+                   <button onClick={(e) => { e.stopPropagation(); handleReview('errou'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${theme === 'light' ? 'bg-white border-borda text-red-600 hover:bg-red-50 hover:border-red-500 hover:shadow-[0_10px_20px_rgba(220,38,38,0.15)]' : 'bg-[#19222c] hover:bg-red-500 border-white/5 hover:border-red-500 text-red-500 hover:text-white hover:shadow-[0_0_20px_rgba(239,68,68,0.4)]'}`}>
+                      Errei
+                   </button>
+                   <button onClick={(e) => { e.stopPropagation(); handleReview('duvida'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${theme === 'light' ? 'bg-white border-borda text-amber-600 hover:bg-amber-50 hover:border-amber-500 hover:shadow-[0_10px_20px_rgba(245,158,11,0.15)]' : 'bg-[#19222c] hover:bg-yellow-500 border-white/5 hover:border-yellow-500 text-yellow-500 hover:text-white hover:shadow-[0_0_20px_rgba(234,179,8,0.4)]'}`}>
+                      Dúvida
+                   </button>
+                   <button onClick={(e) => { e.stopPropagation(); handleReview('acertou'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${theme === 'light' ? 'bg-white border-borda text-emerald-600 hover:bg-emerald-50 hover:border-emerald-500 hover:shadow-[0_10px_20px_rgba(16,185,129,0.15)]' : 'bg-[#19222c] hover:bg-green-500 border-white/5 hover:border-green-500 text-green-500 hover:text-white hover:shadow-[0_0_20px_rgba(34,197,94,0.4)]'}`}>
+                      Acertei
+                   </button>
+                </div>
+              )}
 
             </div>
             
@@ -857,6 +978,38 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
             )}
         </div>
       </main>
+
+      {/* BARRA INFERIOR MOBILE DE SALTO RÁPIDO */}
+      {isJumpBarOpen && (
+        <div className={`rk-mobile-footer md:hidden fixed bottom-0 left-0 right-0 z-40 p-4 border-t flex justify-center transition-colors ${theme === 'light' ? 'bg-white/95 backdrop-blur-xl border-borda' : 'bg-[#19222c]/95 backdrop-blur-xl border-white/5'}`}>
+          <div className="w-full max-w-[800px] flex justify-center">
+            <PlayerJumpBar
+              currentIndex={currentIndex}
+              totalItems={items.length}
+              itemLabel="card"
+              isLight={theme === 'light'}
+              accent="orange"
+              onJump={handleJumpTo}
+              onPrevious={handlePrevious}
+              onNext={() => handleJumpTo(currentIndex + 1)}
+              onClose={() => setIsJumpBarOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* OVERLAY DE EDIÇÃO RÁPIDA */}
+      {editingContext && (
+        <div className="fixed inset-0 z-[120]">
+          <StudioCreator
+            isOverlay
+            initialContext={editingContext}
+            onExit={() => setEditingContext(null)}
+            onSaved={handleQuickEditSaved}
+          />
+        </div>
+      )}      
+
     </div>
   );
 }

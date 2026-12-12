@@ -1,18 +1,22 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, Loader2, ArrowRight, SkipForward, Clock, BarChart, Target, Zap, RotateCcw, HelpCircle, Bookmark, BookmarkPlus, Scissors, FolderOpen, FastForward, SkipBack, FileSearch, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, Loader2, ArrowRight, SkipForward, Clock, BarChart, Target, Zap, RotateCcw, HelpCircle, Bookmark, BookmarkPlus, Scissors, FolderOpen, FastForward, SkipBack, FileSearch, ChevronLeft, ChevronRight, X, Pencil } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { calculateElo, calculateNextReview } from '../utils/algorithms';
 import { getDueFlashcardsQueue, getErrorNotebookQueue } from '../utils/studyQueueEngine';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import { useTelemetry } from '../hooks/useTelemetry';
+import { usePlayerShortcuts } from '../hooks/usePlayerShortcuts';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { formatQuestionPrompt } from '../utils/formatQuestionPrompt';
 import PlayerCompanionBanner from './PlayerCompanionBanner';
 import { playPlayerSound } from '../utils/playerSkins';
+import PlayerJumpBar from './PlayerJumpBar';
+import StudioCreator from './StudioCreator';
+import { parsePlayerContent } from '../utils/parsePlayerContent';
 
 interface MixPlayerProps {
   onExit: () => void;
@@ -65,6 +69,71 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   const isAnalyzingRef = useRef(isAnalyzing);
 
   const { trackResponse, resetTimer } = useTelemetry('mix');
+
+  // === SALTO RÁPIDO & EDIÇÃO INSTANTÂNEA ===
+  const [isJumpBarOpen, setIsJumpBarOpen] = useState(false);
+  const lastHeaderTapRef = useRef<number>(0);
+  const [editingContext, setEditingContext] = useState<any>(null);
+  const isEditingRef = useRef(false);
+
+  useEffect(() => {
+    isEditingRef.current = !!editingContext;
+  }, [editingContext]);
+
+  const handleCounterTap = () => {
+    const now = Date.now();
+    if (now - lastHeaderTapRef.current < 350) {
+      setIsJumpBarOpen(prev => !prev);
+      lastHeaderTapRef.current = 0;
+    } else {
+      lastHeaderTapRef.current = now;
+    }
+  };
+
+  const handleJumpTo = (targetIndex: number) => {
+    if (targetIndex < 0 || targetIndex >= items.length) return;
+    setForceShowExp(false);
+    setCrossedOut({});
+    setIsFlipped(false);
+    setDragOffset({ x: 0, y: 0 });
+    setSelectedOption(responses[targetIndex]?.option || null);
+    setIsAnswered(!!responses[targetIndex]);
+    setCurrentIndex(targetIndex);
+    setQuestionStartTime(Date.now());
+    resetTimer();
+  };
+
+  const handleOpenQuickEdit = async () => {
+    if (!currentItem) return;
+    try {
+      const record = await database.get('questions').find(currentItem.id);
+      let rawContent = (record as any).content ?? (record as any)._raw?.content;
+      if (typeof rawContent === 'string') {
+        try { rawContent = JSON.parse(rawContent); } catch {}
+        try { if (typeof rawContent === 'string') rawContent = JSON.parse(rawContent); } catch {}
+      }
+      setEditingContext({
+        mode: 'edit',
+        fileId: currentItem.id,
+        type: currentItem.type,
+        fileData: {
+          id: currentItem.id,
+          type: currentItem.type,
+          content: rawContent || currentItem.content,
+        },
+      });
+    } catch (err) {
+      console.error('Erro ao abrir edição rápida:', err);
+    }
+  };
+
+  const handleQuickEditSaved = (updatedRawContent: any) => {
+    const parsed = parsePlayerContent(updatedRawContent, true);
+    setItems(prev =>
+      prev.map((item, idx) => (idx === currentIndex ? { ...item, content: parsed } : item))
+    );
+    setEditingContext(null);
+  };
   
   useEffect(() => { isAnalyzingRef.current = isAnalyzing; }, [isAnalyzing]);
 
@@ -93,6 +162,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   useEffect(() => {
     document.body.classList.add('global-modal-open');
     const handleBackAction = () => {
+      if (isEditingRef.current) return;
       if (isAnalyzingRef.current) {
         setIsAnalyzing(false);
       } else {
@@ -283,7 +353,11 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   const toggleCrossOut = (optId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     if (isAnswered) return;
-    setCrossedOut(prev => ({ ...prev, [optId]: !prev[optId] }));
+    const willCrossOut = !crossedOut[optId];
+    setCrossedOut(prev => ({ ...prev, [optId]: willCrossOut }));
+    if (willCrossOut && selectedOption === optId) {
+      setSelectedOption(null);
+    }
   };
 
   const handleTouchStart = (e: React.TouchEvent, optId: string) => {
@@ -305,11 +379,15 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     setDraggingOpt(null);
   };
 
-  const handleSelectOption = (optId: string) => {
-  if (isAnswered || crossedOut[optId]) return;
-  setSelectedOption(optId);
-  playPlayerSound('select');
-};
+  const handleSelectOption = (optId: string, allowUncross = false) => {
+    if (isAnswered) return;
+    if (crossedOut[optId]) {
+      if (!allowUncross) return;
+      setCrossedOut(prev => ({ ...prev, [optId]: false }));
+    }
+    setSelectedOption(optId);
+    playPlayerSound('select');
+  };
 
   // === CIRURGIA 3: Salvar Estatísticas de Questões (Offline) ===
   const handleSubmitQuestion = async () => {
@@ -560,6 +638,33 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     setIsLinkingNotebook(false);
   };
 
+  usePlayerShortcuts({
+    enabled: !isLoading && !isFinished && !isAnalyzing && !editingContext && !!currentItem,
+    mode: isQuestion ? 'question' : 'flashcard',
+    isJumpBarOpen,
+    isNotebookModalOpen,
+    onPrevious: handlePrevious,
+    onNext: () => (isAnswered ? handleNext() : handleSkip()),
+    onJumpPrevious: () => handleJumpTo(currentIndex - 1),
+    onJumpNext: () => handleJumpTo(currentIndex + 1),
+    onToggleNotebook: handleOpenNotebookModal,
+    onCloseNotebook: () => setIsNotebookModalOpen(false),
+    onToggleAttention: toggleAttention,
+    onQuickEdit: handleOpenQuickEdit,
+    availableOptionIds: (currentItem?.content?.options || []).map((o: any) => o.id),
+    selectedOption,
+    isAnswered,
+    onSelectOption: (optId) => handleSelectOption(optId, true),
+    onConfirmAnswer: handleSubmitQuestion,
+    onCrossOutSelected: () => {
+      if (selectedOption) toggleCrossOut(selectedOption);
+    },
+    onFlipCard: () => {
+      setIsFlipped(prev => !prev);
+      playPlayerSound('flip');
+    },
+    onReviewFlashcard: handleSubmitFlashcard,
+  });
 
   // ==============================================================
   // RENDERIZAÇÕES PRINCIPAIS
@@ -971,14 +1076,27 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
           </button>
         </div>
         
-        {/* Centro: Contagem (Esquerda no Mobile, Centro no Desktop) */}
+        {/* Centro: Contagem (Duplo toque abre/fecha Ir para item) */}
         <div className="flex-1 flex flex-col justify-start md:justify-center items-start md:items-center shrink-0 pl-2 md:pl-2 overflow-hidden">
-           <span className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-widest truncate w-full md:w-auto text-left md:text-center transition-colors">
-             {currentMissionName}
-           </span>
-           <span className="text-[9px] md:text-[10px] font-bold text-texto uppercase tracking-widest text-left md:text-center transition-colors">
-             {currentIndex + 1}/{items.length}
-           </span>
+           <button
+             type="button"
+             onClick={handleCounterTap}
+             title="Clique duas vezes para ir direto a um item"
+             className={`flex flex-col items-start md:items-center px-2 py-0.5 rounded-lg transition-all max-w-full select-none touch-manipulation cursor-pointer ${
+               isJumpBarOpen
+                 ? isLight
+                   ? 'bg-sky-100 ring-1 ring-sky-400'
+                   : 'bg-white/15 ring-1 ring-white/30'
+                 : ''
+             }`}
+           >
+             <span className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-widest truncate w-full md:w-auto text-left md:text-center transition-colors">
+               {currentMissionName}
+             </span>
+             <span className="text-[9px] md:text-[10px] font-bold text-texto uppercase tracking-widest text-left md:text-center transition-colors">
+               {currentIndex + 1}/{items.length}
+             </span>
+           </button>
         </div>
 
         {/* Lado Direito: Ações e Contadores */}
@@ -1000,6 +1118,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
            <div className="flex items-center gap-1 md:gap-2">
              <button onClick={handleOpenNotebookModal} className={`p-1.5 md:p-2 rounded-lg border shadow-sm ${activeItemNotebooks.length > 0 ? (isLight ? 'text-purple-600 bg-purple-50 border-purple-200' : 'text-purple-400 bg-purple-500/10 border-purple-500/30') : (isLight ? 'text-opaco hover:text-purple-600 border-transparent hover:border-borda' : 'text-[#8197a4] hover:text-purple-400 border-transparent')}`}><BookmarkPlus size={18}/></button>
              <button onClick={toggleAttention} className={`p-1.5 md:p-2 rounded-lg border shadow-sm ${currentItem.is_attention ? (isLight ? 'text-red-600 bg-red-50 border-red-200' : 'text-red-500 bg-red-500/10 border-red-500/30') : (isLight ? 'text-opaco hover:text-red-600 border-transparent hover:border-borda' : 'text-[#8197a4] hover:text-red-400 border-transparent')}`}><AlertCircle size={18}/></button>
+             <button onClick={handleOpenQuickEdit} className={`p-1.5 md:p-2 rounded-lg border shadow-sm cursor-pointer ${isLight ? 'text-opaco hover:text-sky-600 border-transparent hover:border-borda' : 'text-[#8197a4] hover:text-[#00a8e1] border-transparent'}`} title="Editar item"><Pencil size={18}/></button>
            </div>
         </div>
       </header>
@@ -1100,7 +1219,19 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                     </div>
                  )}
                  <div className="hidden md:flex justify-end pt-6 w-full">
-                   {isAnswered ? (
+                   {isJumpBarOpen ? (
+                     <PlayerJumpBar
+                       currentIndex={currentIndex}
+                       totalItems={items.length}
+                       itemLabel="item"
+                       isLight={isLight}
+                       accent="sky"
+                       onJump={handleJumpTo}
+                       onPrevious={handlePrevious}
+                       onNext={() => handleJumpTo(currentIndex + 1)}
+                       onClose={() => setIsJumpBarOpen(false)}
+                     />
+                   ) : isAnswered ? (
                      <button onClick={handleNext} className={`py-2.5 px-8 text-white font-bold rounded-full transition-all flex justify-center items-center gap-2 cursor-pointer text-sm shadow-md active:scale-[0.98] ${isLight ? 'bg-sky-700 hover:bg-sky-800 shadow-sky-700/30' : 'bg-[#0284c7] hover:bg-[#0369a1] shadow-[0_0_20px_rgba(2,132,199,0.4)]'}`}>
                        {currentIndex < items.length - 1 ? 'Próxima Questão' : 'Finalizar Fase'} <ArrowRight size={16}/>
                      </button>
@@ -1177,21 +1308,50 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                  </div>
               </div>
 
-              <div className={`w-full flex gap-2 md:gap-4 transition-all duration-500 ${isFlipped ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8 pointer-events-none'}`}>
-                 <button onClick={(e) => { e.stopPropagation(); handleSubmitFlashcard('errou'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${isLight ? 'bg-white border-borda text-red-600 hover:bg-red-50 hover:border-red-500 hover:shadow-[0_10px_20px_rgba(220,38,38,0.15)]' : 'bg-[#19222c] hover:bg-red-500 border-white/5 hover:border-red-500 text-red-500 hover:text-white hover:shadow-[0_0_20px_rgba(239,68,68,0.4)]'}`}>Errei</button>
-                 <button onClick={(e) => { e.stopPropagation(); handleSubmitFlashcard('duvida'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${isLight ? 'bg-white border-borda text-amber-600 hover:bg-amber-50 hover:border-amber-500 hover:shadow-[0_10px_20px_rgba(245,158,11,0.15)]' : 'bg-[#19222c] hover:bg-yellow-500 border-white/5 hover:border-yellow-500 text-yellow-500 hover:text-white hover:shadow-[0_0_20px_rgba(234,179,8,0.4)]'}`}>Dúvida</button>
-                 <button onClick={(e) => { e.stopPropagation(); handleSubmitFlashcard('acertou'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${isLight ? 'bg-white border-borda text-emerald-600 hover:bg-emerald-50 hover:border-emerald-500 hover:shadow-[0_10px_20px_rgba(16,185,129,0.15)]' : 'bg-[#19222c] hover:bg-green-500 border-white/5 hover:border-green-500 text-green-500 hover:text-white hover:shadow-[0_0_20px_rgba(34,197,94,0.4)]'}`}>Acertei</button>
+              <div className={`w-full flex gap-2 md:gap-4 transition-all duration-500 ${isFlipped ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8 pointer-events-none'}`}>{isJumpBarOpen ? (
+                <div className="hidden md:flex w-full">
+                  <PlayerJumpBar
+                    currentIndex={currentIndex}
+                    totalItems={items.length}
+                    itemLabel="item"
+                    isLight={isLight}
+                    accent="orange"
+                    onJump={handleJumpTo}
+                    onPrevious={handlePrevious}
+                    onNext={() => handleJumpTo(currentIndex + 1)}
+                    onClose={() => setIsJumpBarOpen(false)}
+                  />
+                </div>
+              ) : (
+                <div className={`w-full flex gap-2 md:gap-4 transition-all duration-500 ${isFlipped ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8 pointer-events-none'}`}>
+                   <button onClick={(e) => { e.stopPropagation(); handleSubmitFlashcard('errou'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${isLight ? 'bg-white border-borda text-red-600 hover:bg-red-50 hover:border-red-500 hover:shadow-[0_10px_20px_rgba(220,38,38,0.15)]' : 'bg-[#19222c] hover:bg-red-500 border-white/5 hover:border-red-500 text-red-500 hover:text-white hover:shadow-[0_0_20px_rgba(239,68,68,0.4)]'}`}>Errei</button>
+                   <button onClick={(e) => { e.stopPropagation(); handleSubmitFlashcard('duvida'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${isLight ? 'bg-white border-borda text-amber-600 hover:bg-amber-50 hover:border-amber-500 hover:shadow-[0_10px_20px_rgba(245,158,11,0.15)]' : 'bg-[#19222c] hover:bg-yellow-500 border-white/5 hover:border-yellow-500 text-yellow-500 hover:text-white hover:shadow-[0_0_20px_rgba(234,179,8,0.4)]'}`}>Dúvida</button>
+                   <button onClick={(e) => { e.stopPropagation(); handleSubmitFlashcard('acertou'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${isLight ? 'bg-white border-borda text-emerald-600 hover:bg-emerald-50 hover:border-emerald-500 hover:shadow-[0_10px_20px_rgba(16,185,129,0.15)]' : 'bg-[#19222c] hover:bg-green-500 border-white/5 hover:border-green-500 text-green-500 hover:text-white hover:shadow-[0_0_20px_rgba(34,197,94,0.4)]'}`}>Acertei</button>
+                </div>
+              )}
               </div>
             </div>
           </div>
         </main>
       )}
 
-      {/* BARRA INFERIOR FLUTUANTE MOBILE (QUESTÕES APENAS) */}
-      {isQuestion && (
+      {/* BARRA INFERIOR FLUTUANTE MOBILE */}
+      {(isQuestion || isJumpBarOpen) && (
         <div className={`rk-mobile-footer md:hidden absolute bottom-0 left-0 right-0 z-40 p-4 border-t shrink-0 flex justify-center pointer-events-none transition-colors ${isLight ? 'bg-white/90 backdrop-blur-xl border-borda' : 'bg-[#19222c]/90 backdrop-blur-xl border-white/5'}`}>
            <div className="w-full max-w-[800px] flex justify-center pointer-events-auto">
-             {isAnswered ? (
+             {isJumpBarOpen ? (
+                <PlayerJumpBar
+                  currentIndex={currentIndex}
+                  totalItems={items.length}
+                  itemLabel="item"
+                  isLight={isLight}
+                  accent={isQuestion ? 'sky' : 'orange'}
+                  onJump={handleJumpTo}
+                  onPrevious={handlePrevious}
+                  onNext={() => handleJumpTo(currentIndex + 1)}
+                  onClose={() => setIsJumpBarOpen(false)}
+                />
+             ) : isAnswered ? (
                 <button onClick={handleNext} className={`w-full py-3.5 text-white font-black rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer text-base shadow-md active:scale-[0.98] ${isLight ? 'bg-sky-700 hover:bg-sky-800 shadow-sky-700/30' : 'bg-[#0284c7] hover:bg-[#0369a1] shadow-[0_0_20px_rgba(2,132,199,0.4)]'}`}>
                    {currentIndex < items.length - 1 ? 'Próxima Questão' : 'Finalizar Fase'} <ArrowRight size={20} />
                 </button>
@@ -1199,6 +1359,18 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                 <button onClick={handleSubmitQuestion} disabled={!selectedOption} className={`w-full py-3.5 text-white font-black rounded-xl transition-all disabled:opacity-30 disabled:shadow-none cursor-pointer flex justify-center items-center text-base shadow-md active:scale-[0.98] ${isLight ? 'bg-sky-700 hover:bg-sky-800 shadow-sky-700/30' : 'bg-[#0284c7] hover:bg-[#0369a1] shadow-[0_0_20px_rgba(2,132,199,0.4)]'}`}>Confirmar Resposta</button>
              )}
            </div>
+        </div>
+      )}
+
+      {/* OVERLAY DE EDIÇÃO RÁPIDA */}
+      {editingContext && (
+        <div className="fixed inset-0 z-[120]">
+          <StudioCreator
+            isOverlay
+            initialContext={editingContext}
+            onExit={() => setEditingContext(null)}
+            onSaved={handleQuickEditSaved}
+          />
         </div>
       )}
 

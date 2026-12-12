@@ -912,20 +912,22 @@ export default function HomePerformanceDashboard({
   };
 
   return (
-    <section className="pt-8 md:pt-20 px-6 md:px-16 pb-32 md:pb-16 flex flex-col flex-1 w-full max-w-[100vw] z-20 relative animate-in fade-in duration-300">
+    <section className="relative pt-16 md:pt-24 px-6 md:px-16 pb-32 md:pb-16 flex flex-col flex-1 w-full max-w-[100vw] z-20 animate-in fade-in duration-300">
+      {/* BOTÃO VOLTAR PADRONIZADO (rola junto no mobile; fixo alinhado ao topo no desktop) */}
+      {onBack && (
+        <button
+          onClick={onBack}
+          className={`rk-back-top absolute top-4 left-6 md:fixed md:top-6 md:left-[294px] z-[25] flex items-center gap-1.5 h-8 md:h-10 px-3 md:px-4 rounded-full border shadow-lg transition-colors cursor-pointer font-bold text-xs md:text-sm ${isLight ? 'bg-white/95 border-slate-200 text-texto hover:bg-white' : 'bg-[#0f171e]/85 border-white/10 text-white hover:bg-[#19222c]'}`}
+        >
+          <ArrowLeft size={15} className="md:w-4 md:h-4" /> <span>Voltar</span>
+        </button>
+      )}
+
       {/* ========================================================= */}
-      {/* CABEÇALHO + BOTÃO VOLTAR + SELETOR RÁPIDO DE ESCOPO       */}
+      {/* CABEÇALHO + SELETOR RÁPIDO DE ESCOPO                      */}
       {/* ========================================================= */}
       <div className="rk-perf-header flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6 pb-4 border-b border-borda">
         <div className="flex flex-col gap-2">
-          {onBack && (
-            <button
-              onClick={onBack}
-              className="flex items-center gap-2 text-opaco hover:text-texto transition-colors w-fit cursor-pointer bg-transparent border-none font-bold text-sm"
-            >
-              <ArrowLeft size={16} /> Voltar
-            </button>
-          )}
           <div>
             <h2 className="text-xl md:text-2xl font-black text-texto flex items-center gap-2.5 drop-shadow-sm transition-colors">
               <BarChart3 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={24} />

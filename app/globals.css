@@ -1458,7 +1458,7 @@ body {
   box-shadow: var(--rk-hero-shadow) !important;
 }
 
-[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-hero-banner .rk-hero-bg-photo {
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-hero-banner .rk-hero-bg-photo:not(.opacity-0) {
   opacity: var(--rk-hero-photo-opacity) !important;
 }
 
@@ -2424,39 +2424,39 @@ body {
 }
 
 /* ========================================================= */
-/* 8.8 TEMA CLARO PREMIUM (EXECUTIVE LIGHT + SIDEBAR NAVY)   */
+/* 8.8 TEMA CLARO PREMIUM (EXECUTIVE NAVY "L" + ICE CANVAS)  */
 /* ========================================================= */
 
 [data-system-theme="light"] {
-  --color-fundo: #f4f6fa;
+  --color-fundo: #e8edf5;
   --color-superficie: #ffffff;
   --color-texto: #0f172a;
-  --color-opaco: #64748b;
-  --color-borda: rgba(15, 23, 42, 0.09);
-  --color-borda-forte: rgba(15, 23, 42, 0.18);
-  --color-hover: rgba(15, 23, 42, 0.045);
+  --color-opaco: #526075;
+  --color-borda: rgba(15, 23, 42, 0.11);
+  --color-borda-forte: rgba(15, 23, 42, 0.22);
+  --color-hover: rgba(15, 23, 42, 0.05);
 }
 
-/* 1. Barra Lateral Esquerda: Azul-Marinho Profundo (Midnight Royal) */
+/* 1. Barra Lateral Esquerda: Azul-Marinho Executivo (harmonia com a logo) */
 [data-system-theme="light"] .rk-sidebar {
   --color-texto: #f1f5f9;
   --color-opaco: #94a3b8;
-  --color-borda: rgba(255, 255, 255, 0.08);
+  --color-borda: rgba(255, 255, 255, 0.09);
   --color-hover: rgba(255, 255, 255, 0.07);
-  background: linear-gradient(180deg, #0b1324 0%, #101b33 100%) !important;
-  border-right: 1px solid rgba(15, 23, 42, 0.18) !important;
+  background: linear-gradient(180deg, #121f38 0%, #172744 100%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
   box-shadow: 4px 0 24px rgba(15, 23, 42, 0.12) !important;
 }
 
 [data-system-theme="light"] .rk-sidebar button:hover {
-  background: rgba(255, 255, 255, 0.07) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
   color: #ffffff !important;
 }
 
 /* Item ativo na Sidebar: Azul-Ciano (Visão Geral / Trilhas) */
 [data-system-theme="light"] .rk-sidebar button.border-sky-600,
 [data-system-theme="light"] .rk-sidebar button.border-\[\#00a8e1\] {
-  background: rgba(56, 189, 248, 0.14) !important;
+  background: rgba(56, 189, 248, 0.16) !important;
   color: #ffffff !important;
   border-left-color: #38bdf8 !important;
   font-weight: 700 !important;
@@ -2468,7 +2468,7 @@ body {
 
 /* Item ativo na Sidebar: Lilás (Meus Cadernos) */
 [data-system-theme="light"] .rk-sidebar button.border-purple-600 {
-  background: rgba(192, 132, 252, 0.14) !important;
+  background: rgba(192, 132, 252, 0.16) !important;
   color: #ffffff !important;
   border-left-color: #c084fc !important;
   font-weight: 700 !important;
@@ -2479,7 +2479,7 @@ body {
 
 /* Item ativo na Sidebar: Coral (Central de Atenção) */
 [data-system-theme="light"] .rk-sidebar button.border-red-600 {
-  background: rgba(251, 113, 133, 0.14) !important;
+  background: rgba(251, 113, 133, 0.16) !important;
   color: #ffffff !important;
   border-left-color: #fb7185 !important;
   font-weight: 700 !important;
@@ -2498,36 +2498,54 @@ body {
   background: rgba(56, 189, 248, 0.16) !important;
 }
 
-/* 2. Pílulas Flutuantes do Topo (Relógio e Ícones) + Selos de XP no Banner */
+/* 2. Banner QG Real: Enquadramento em "L" conectado à Sidebar + Vidro Fosco */
+[data-system-theme="light"] .rk-hero-banner {
+  --color-fundo: #121f38;
+  --color-texto: #ffffff;
+  --color-opaco: #cbd5e1;
+  background: linear-gradient(125deg, #121f38 0%, #192b4c 58%, #0f1b30 100%) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.16) !important;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14) !important;
+}
+
+[data-system-theme="light"] .rk-hero-banner .rk-hero-bg-photo:not(.opacity-0) {
+  opacity: 0.36 !important;
+}
+
+/* Pílulas de XP / Contadores em Vidro Fosco sobre o Banner Navy */
+[data-system-theme="light"] .rk-hero-banner .backdrop-blur-xl {
+  --color-texto: #ffffff;
+  --color-opaco: #cbd5e1;
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18) !important;
+}
+
+/* 3. Pílulas Flutuantes do Topo (Relógio e Ícones) */
 [data-system-theme="light"] .rk-header-pill {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
   color: #0f172a !important;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16) !important;
 }
 
 [data-system-theme="light"] .rk-header-pill:hover {
   background: #ffffff !important;
-  border-color: rgba(2, 132, 199, 0.35) !important;
+  border-color: rgba(2, 132, 199, 0.45) !important;
 }
 
-[data-system-theme="light"] .rk-hero-banner .backdrop-blur-xl {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border: 1px solid rgba(15, 23, 42, 0.08) !important;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
-}
-
-/* 3. Cards Executivos (Bordas neutras unificadas + elevação multicamada suave) */
+/* 4. Cards Executivos (Branco Puro com contraste nítido sobre o Ice Canvas) */
 [data-system-theme="light"] .rk-shortcut-card,
 [data-system-theme="light"] .rk-mission-card,
 [data-system-theme="light"] .rk-folder-card,
 [data-system-theme="light"] .rk-file-card,
 [data-system-theme="light"] .rk-card {
   background: #ffffff !important;
-  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  border: 1px solid rgba(15, 23, 42, 0.11) !important;
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    0 6px 18px rgba(15, 23, 42, 0.045) !important;
+    0 1px 3px rgba(15, 23, 42, 0.06),
+    0 8px 20px rgba(15, 23, 42, 0.06) !important;
   transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
 }
 
@@ -2536,24 +2554,615 @@ body {
 [data-system-theme="light"] .rk-folder-card:hover,
 [data-system-theme="light"] .rk-file-card:hover,
 [data-system-theme="light"] .rk-card-interactive:hover {
-  border-color: rgba(2, 132, 199, 0.32) !important;
+  border-color: rgba(2, 132, 199, 0.42) !important;
   box-shadow:
-    0 4px 12px rgba(15, 23, 42, 0.06),
-    0 14px 28px rgba(15, 23, 42, 0.08) !important;
+    0 4px 12px rgba(15, 23, 42, 0.08),
+    0 16px 30px rgba(15, 23, 42, 0.1) !important;
   transform: translateY(-2px);
 }
 
-/* Botões neutros internos dos cards de Missão (mais limpos e nítidos) */
+/* Botões neutros internos dos cards de Missão */
 [data-system-theme="light"] .rk-mission-card button[disabled],
 [data-system-theme="light"] .rk-mission-card button.bg-fundo {
-  background: #f8fafc !important;
-  border: 1px solid rgba(15, 23, 42, 0.08) !important;
-  color: #475569 !important;
+  background: #f1f5f9 !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  color: #334155 !important;
 }
 
-/* 4. Barra Inferior Mobile em Vidro Limpo */
+/* 5. Barra Inferior Mobile em Vidro Limpo */
 [data-system-theme="light"] .rk-bottom-nav {
-  background: rgba(255, 255, 255, 0.94) !important;
-  border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
-  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.07) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.09) !important;
+}
+
+/* ========================================================= */
+/* 8.9 TEMA CLARO: CABEÇALHOS PREENCHIDOS POR COR DO MÓDULO  */
+/* ========================================================= */
+
+/* Base executiva (NOB, Configurações, Estruturador de Edital e modais neutros) */
+[data-system-theme="light"] .rk-page-header,
+[data-system-theme="light"] .rk-modal-header {
+  --color-texto: #ffffff;
+  --color-opaco: rgba(255, 255, 255, 0.8);
+  --color-hover: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(135deg, #121f38 0%, #1b2f52 100%) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.22) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12) !important;
+}
+
+/* Remove o degradê claro interno no header da Agenda (Planner) */
+[data-system-theme="light"] .rk-page-header > header {
+  background: transparent !important;
+}
+
+/* Azul Royal: Questões, Agenda (Planner), Importador, Central do Cronograma */
+[data-system-theme="light"] .rk-page-header[class*="from-sky-"],
+[data-system-theme="light"] .rk-modal-header[class*="from-sky-"],
+[data-system-theme="light"] .rk-page-header:has([class*="from-sky-"]) {
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%) !important;
+  border-bottom-color: #075985 !important;
+}
+
+/* Laranja: Flashcards (Estúdio e Filtro) */
+[data-system-theme="light"] .rk-page-header[class*="from-orange-"],
+[data-system-theme="light"] .rk-modal-header[class*="from-orange-"] {
+  background: linear-gradient(135deg, #c2410c 0%, #ea580c 100%) !important;
+  border-bottom-color: #9a3412 !important;
+}
+
+/* Âmbar / Dourado: Mapas Mentais (Estúdio e Filtro) */
+[data-system-theme="light"] .rk-page-header[class*="from-amber-"],
+[data-system-theme="light"] .rk-modal-header[class*="from-amber-"] {
+  background: linear-gradient(135deg, #b45309 0%, #d97706 100%) !important;
+  border-bottom-color: #92400e !important;
+}
+
+/* Esmeralda: Notas de Estudo (Estúdio e Filtro) */
+[data-system-theme="light"] .rk-page-header[class*="from-emerald-"],
+[data-system-theme="light"] .rk-modal-header[class*="from-emerald-"] {
+  background: linear-gradient(135deg, #047857 0%, #059669 100%) !important;
+  border-bottom-color: #065f46 !important;
+}
+
+/* Roxo: Simulados, Desempenho de Trilhas e Cadernos */
+[data-system-theme="light"] .rk-page-header[class*="from-purple-"],
+[data-system-theme="light"] .rk-modal-header[class*="from-purple-"] {
+  background: linear-gradient(135deg, #6d28d9 0%, #7c3aed 100%) !important;
+  border-bottom-color: #5b21b6 !important;
+}
+
+/* Botões Voltar / Fechar / Reset dentro de cabeçalhos preenchidos */
+[data-system-theme="light"] .rk-page-header .rk-modal-close,
+[data-system-theme="light"] .rk-modal-header .rk-modal-close {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+[data-system-theme="light"] .rk-page-header .rk-modal-close:hover,
+[data-system-theme="light"] .rk-modal-header .rk-modal-close:hover {
+  background: rgba(255, 255, 255, 0.28) !important;
+  color: #ffffff !important;
+}
+
+/* Botão de Ação Principal no cabeçalho (Salvar Arquivo, + Nova Tarefa, Estúdio de Prompts) */
+[data-system-theme="light"] .rk-page-header .rk-btn-primary:not(.bg-emerald-500),
+[data-system-theme="light"] .rk-modal-header .rk-btn-primary:not(.bg-emerald-500) {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+}
+
+[data-system-theme="light"] .rk-page-header .rk-btn-primary:not(.bg-emerald-500):hover,
+[data-system-theme="light"] .rk-modal-header .rk-btn-primary:not(.bg-emerald-500):hover {
+  background: #f1f5f9 !important;
+}
+
+/* Caixinha do ícone destacada em branco sólido */
+[data-system-theme="light"] .rk-page-header div.bg-white,
+[data-system-theme="light"] .rk-modal-header div.bg-white {
+  background: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.65) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15) !important;
+}
+
+/* Ícones diretos em títulos (ex.: Estruturador de Edital, Ferramentas Mágicas) */
+[data-system-theme="light"] .rk-modal-header h3 svg {
+  color: #ffffff !important;
+}
+
+/* Abas internas do cabeçalho (Central do Cronograma) */
+[data-system-theme="light"] .rk-modal-header .rk-tab-active {
+  color: #ffffff !important;
+  border-bottom-color: #ffffff !important;
+}
+
+/* Selects dentro de cabeçalhos preenchidos */
+[data-system-theme="light"] .rk-modal-header select {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
+  color: #ffffff !important;
+}
+[data-system-theme="light"] .rk-modal-header select option {
+  background: #121f38;
+  color: #ffffff;
+}
+
+/* Agenda (Planner): dias da semana, hover do mês e selo HOJE sobre o cabeçalho azul */
+[data-system-theme="light"] .rk-page-header .rk-day-btn {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+[data-system-theme="light"] .rk-page-header .rk-day-btn:hover {
+  background: rgba(255, 255, 255, 0.25) !important;
+}
+
+[data-system-theme="light"] .rk-page-header .rk-day-btn-active {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #0369a1 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18) !important;
+}
+
+[data-system-theme="light"] .rk-page-header .rk-day-btn-active span {
+  color: #0369a1 !important;
+}
+
+[data-system-theme="light"] .rk-page-header .hover\:bg-fundo:hover,
+[data-system-theme="light"] .rk-page-header .hover\:bg-hover:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+}
+
+[data-system-theme="light"] .rk-page-header span.bg-sky-100 {
+  background: #ffffff !important;
+  color: #0369a1 !important;
+  border-color: #ffffff !important;
+}
+
+/* --------------------------------------------------------- */
+/* PLAYERS NO TEMA CLARO (Questões, Flashcards, Simulado, Mix) */
+/* (Atua apenas quando a skin do player for a padrão/clássica) */
+/* --------------------------------------------------------- */
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header {
+  --color-texto: #ffffff;
+  --color-opaco: rgba(255, 255, 255, 0.84);
+  --color-borda: rgba(255, 255, 255, 0.24);
+  --color-hover: rgba(255, 255, 255, 0.16);
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.16) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12) !important;
+}
+
+/* FlashcardPlayer: Laranja preenchido */
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header:has(.bg-orange-600),
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header:has(svg.text-orange-600) {
+  background: linear-gradient(135deg, #c2410c 0%, #ea580c 100%) !important;
+}
+
+/* SimuladosPlayer: Roxo preenchido */
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header:has(.bg-purple-600) {
+  background: linear-gradient(135deg, #6d28d9 0%, #7c3aed 100%) !important;
+}
+
+/* Contraste dos ícones de placar (Acertos / Erros / Dúvidas) no topo colorido do Player */
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header svg.text-emerald-600,
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header svg.text-green-500 {
+  color: #86efac !important;
+}
+
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header svg.text-red-600,
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header svg.text-red-500 {
+  color: #fecaca !important;
+}
+
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header svg.text-amber-500,
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header svg.text-yellow-500 {
+  color: #fde047 !important;
+}
+
+/* Botões de Caderno e Atenção ativos no topo do Player (pílula branca com ícone vivo) */
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header button[class*="bg-purple-"] {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #7c3aed !important;
+}
+
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header button[class*="bg-red-"] {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #dc2626 !important;
+}
+
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header button[class*="bg-red-"] svg {
+  color: #dc2626 !important;
+}
+
+/* Barra de progresso fina na borda inferior do cabeçalho colorido */
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header > div.absolute.bottom-0 {
+  background: rgba(0, 0, 0, 0.22) !important;
+  border-top: none !important;
+}
+
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header > div.absolute.bottom-0 > div {
+  background: rgba(255, 255, 255, 0.92) !important;
+}
+
+/* ========================================================= */
+/* 8.10 TEMA CLARO: MODAIS QUE SOBEM & BOTÃO VOLTAR          */
+/* ========================================================= */
+
+/* Remove o degrau branco acima do cabeçalho preenchido nas gavetas mobile */
+[data-system-theme="light"] .rk-modal-shell {
+  overflow: hidden;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 -10px 35px rgba(15, 23, 42, 0.18) !important;
+}
+
+[data-system-theme="light"] .rk-modal-shell > div.rounded-full.mx-auto:has(+ .rk-modal-header) {
+  display: none !important;
+}
+
+/* Acabamento dos Bottom Sheets simples (sem cabeçalho escuro, ex.: Renomear, Filtrar, Organizar) */
+[data-system-theme="light"] div[class*="max-md:rounded-t-3xl"]:not(.rk-bottom-nav) {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 -10px 32px rgba(15, 23, 42, 0.16) !important;
+}
+
+/* Botão Voltar do topo acompanhando as pílulas flutuantes no Tema Claro */
+[data-system-theme="light"] .rk-back-top {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  color: #0f172a !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14) !important;
+}
+
+[data-system-theme="light"] .rk-back-top:hover {
+  background: #ffffff !important;
+  border-color: rgba(2, 132, 199, 0.45) !important;
+}
+
+/* ========================================================= */
+/* 8.11 BLINDAGEM DE CAMADAS DOS MODAIS & CLIQUE NO VOLTAR   */
+/* ========================================================= */
+
+/* 1. Libera toques na área vazia à esquerda da barra fixa do topo (mantendo relógio e ícones clicáveis) */
+[class*="fixed"]:not([class*="inset-0"]):has(.rk-header-pill) {
+  pointer-events: none !important;
+}
+
+[class*="fixed"]:not([class*="inset-0"]):has(.rk-header-pill) .rk-header-pill,
+[class*="fixed"]:not([class*="inset-0"]):has(.rk-header-pill) button,
+[class*="fixed"]:not([class*="inset-0"]):has(.rk-header-pill) a,
+[class*="fixed"]:not([class*="inset-0"]):has(.rk-header-pill) input,
+[class*="fixed"]:not([class*="inset-0"]):has(.rk-header-pill) [class*="absolute"] {
+  pointer-events: auto !important;
+}
+
+/* Mantém o botão Voltar sempre clicável acima da barra de diretório quando não há modal aberto */
+.rk-back-top {
+  z-index: 35 !important;
+  pointer-events: auto !important;
+}
+
+/* 2. Quando um modal/gaveta abre dentro da barra da Trilha/Caderno (mantém abaixo do topo fixo e da barra inferior) */
+.rk-directory-header:has([class*="fixed"][class*="inset-0"]) {
+  z-index: 40 !important;
+}
+
+/* Rebaixa os botões/campos irmãos (Pesquisar, Filtro, Lixeira, etc.) sob o fundo escuro do modal */
+.rk-directory-header:has([class*="fixed"][class*="inset-0"]) div:not(:has([class*="fixed"][class*="inset-0"])):not([class*="fixed"]):not([class*="fixed"] *) {
+  z-index: 1 !important;
+}
+
+/* Eleva apenas o ramo do modal aberto dentro da barra */
+.rk-directory-header div:has([class*="fixed"][class*="inset-0"]) {
+  z-index: 50 !important;
+}
+
+/* Rebaixa o botão Voltar para trás do fundo escuro SOMENTE quando houver um modal aberto */
+body:has(.rk-directory-header [class*="fixed"][class*="inset-0"]) .rk-back-top,
+body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) .rk-back-top {
+  z-index: 10 !important;
+}
+
+/* ========================================================= */
+/* 8.12 BOTÃO VOLTAR / FECHAR NOS CABEÇALHOS DE JANELA CHEIA */
+/* ========================================================= */
+
+/* Cor dedicada do ícone por tema (imune à cor de texto branca do cabeçalho) */
+[data-system-theme="gameshow"] { --rk-header-btn-text: #111827; }
+[data-system-theme="neopop"]   { --rk-header-btn-text: #0f172a; }
+[data-system-theme="duel"]     { --rk-header-btn-text: #e6f4f7; }
+[data-system-theme="cyber"]    { --rk-header-btn-text: #22d3ee; }
+
+/* 1. Temas Estilizados (Palco Quiz Show, Neo-Pop HQ, Desafio Arcade e Cyber Focus) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header .rk-modal-close,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-header .rk-modal-close {
+  background: var(--rk-card-bg) !important;
+  color: var(--rk-header-btn-text, #111827) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header .rk-modal-close svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-header .rk-modal-close svg {
+  color: var(--rk-header-btn-text, #111827) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header .rk-modal-close:hover,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-header .rk-modal-close:hover {
+  background: var(--rk-card-bg) !important;
+  transform: translateY(-1px);
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header .rk-modal-close:active,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-header .rk-modal-close:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(17, 24, 39, 0.85) !important;
+}
+
+/* 2. Tema Claro (Sólido branco polido em simetria com "Salvar Arquivo" e a caixinha central) */
+[data-system-theme="light"] .rk-page-header .rk-modal-close,
+[data-system-theme="light"] .rk-modal-header .rk-modal-close {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16) !important;
+  transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+[data-system-theme="light"] .rk-page-header .rk-modal-close svg,
+[data-system-theme="light"] .rk-modal-header .rk-modal-close svg {
+  color: #0f172a !important;
+}
+
+[data-system-theme="light"] .rk-page-header .rk-modal-close:hover,
+[data-system-theme="light"] .rk-modal-header .rk-modal-close:hover {
+  background: #f1f5f9 !important;
+  transform: translateY(-1px);
+}
+
+/* ========================================================= */
+/* 8.13 CONTRASTE NÍTIDO DO ÍCONE DE ATENÇÃO NOS PLAYERS     */
+/* ========================================================= */
+
+/* Remove o preenchimento claro que tampava o "!" nos temas com botão vermelho sólido */
+[data-player-skin="gameshow"] .rk-player-header button[class*="bg-red-"],
+[data-player-skin="neopop"] .rk-player-header button[class*="bg-red-"] {
+  background: #ef4444 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+[data-player-skin="gameshow"] .rk-player-header button[class*="bg-red-"] svg,
+[data-player-skin="neopop"] .rk-player-header button[class*="bg-red-"] svg {
+  fill: rgba(127, 29, 29, 0.25) !important;
+  stroke: #ffffff !important;
+  stroke-width: 2.4 !important;
+}
+
+/* Mantém o marcador de Caderno igualmente nítido sobre o botão amarelo */
+[data-player-skin="gameshow"] .rk-player-header button[class*="bg-purple-"] svg,
+[data-player-skin="neopop"] .rk-player-header button[class*="bg-purple-"] svg {
+  fill: rgba(17, 24, 39, 0.18) !important;
+  stroke: #111827 !important;
+  stroke-width: 2.3 !important;
+}
+
+/* Desafio Arcade e Cyber Focus: botão vermelho vivo com "!" branco bem desenhado */
+[data-player-skin="duel"] .rk-player-header button[class*="bg-red-"],
+[data-player-skin="cyber"] .rk-player-header button[class*="bg-red-"] {
+  background: #ef4444 !important;
+  border: 1.5px solid #fca5a5 !important;
+  color: #ffffff !important;
+}
+
+[data-player-skin="duel"] .rk-player-header button[class*="bg-red-"] svg,
+[data-player-skin="cyber"] .rk-player-header button[class*="bg-red-"] svg {
+  fill: none !important;
+  stroke: #ffffff !important;
+  stroke-width: 2.4 !important;
+}
+
+/* Tema Claro (Player Clássico): ícone vermelho bem definido sobre a pílula branca */
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header button[class*="bg-red-"] svg {
+  fill: rgba(220, 38, 38, 0.12) !important;
+  stroke: #dc2626 !important;
+  stroke-width: 2.4 !important;
+}
+
+/* ========================================================= */
+/* 8.14 BARRA DE SALTO RÁPIDO (PLAYER JUMP BAR) NOS TEMAS    */
+/* ========================================================= */
+
+[data-player-skin="gameshow"] .rk-jump-bar .rk-jump-btn-center,
+[data-player-skin="neopop"] .rk-jump-bar .rk-jump-btn-center,
+[data-player-skin="duel"] .rk-jump-bar .rk-jump-btn-center,
+[data-player-skin="cyber"] .rk-jump-bar .rk-jump-btn-center {
+  background: var(--rk-card-bg) !important;
+  color: var(--color-texto) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.85) !important;
+}
+
+[data-player-skin="gameshow"] .rk-jump-bar .rk-jump-btn-primary,
+[data-player-skin="neopop"] .rk-jump-bar .rk-jump-btn-primary,
+[data-player-skin="duel"] .rk-jump-bar .rk-jump-btn-primary,
+[data-player-skin="cyber"] .rk-jump-bar .rk-jump-btn-primary {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.85) !important;
+}
+
+[data-player-skin="gameshow"] .rk-jump-bar .rk-jump-input,
+[data-player-skin="neopop"] .rk-jump-bar .rk-jump-input,
+[data-player-skin="duel"] .rk-jump-bar .rk-jump-input,
+[data-player-skin="cyber"] .rk-jump-bar .rk-jump-input {
+  background: var(--rk-card-bg) !important;
+  color: var(--color-texto) !important;
+  border: var(--rk-pill-border) !important;
+}
+
+/* Mantém setas legíveis sobre o rodapé colorido nos temas claros/estilizados */
+[data-player-skin="gameshow"] .rk-jump-bar .rk-jump-btn-sec,
+[data-player-skin="neopop"] .rk-jump-bar .rk-jump-btn-sec {
+  color: #111827 !important;
+}
+
+/* ========================================================= */
+/* 8.14 BARRA DE SALTO RÁPIDO, CONTADOR & BOTÃO CONFIRMAR    */
+/* ========================================================= */
+
+/* 1. Destaque do contador no topo ao clicar 2x (acompanha cada tema) */
+[data-player-skin="gameshow"] .rk-player-header button.ring-1 {
+  background: #facc15 !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+[data-player-skin="gameshow"] .rk-player-header button.ring-1 span {
+  color: #111827 !important;
+}
+
+[data-player-skin="neopop"] .rk-player-header button.ring-1 {
+  background: var(--rk-btn-bg, #facc15) !important;
+  color: var(--rk-btn-text, #0f172a) !important;
+  border: 2px solid #0f172a !important;
+  box-shadow: 0 2px 0 #0f172a !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+[data-player-skin="neopop"] .rk-player-header button.ring-1 span {
+  color: var(--rk-btn-text, #0f172a) !important;
+}
+
+[data-player-skin="duel"] .rk-player-header button.ring-1,
+[data-player-skin="cyber"] .rk-player-header button.ring-1 {
+  background: var(--rk-btn-bg, #06b6d4) !important;
+  color: var(--rk-btn-text, #0b1120) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.45) !important;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.35) !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+[data-player-skin="duel"] .rk-player-header button.ring-1 span,
+[data-player-skin="cyber"] .rk-player-header button.ring-1 span {
+  color: var(--rk-btn-text, #0b1120) !important;
+}
+
+/* Tema Claro Clássico (cabeçalho preenchido azul/laranja/roxo) */
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header button.ring-1 {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.9) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18) !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+[data-system-theme="light"]:not([data-player-skin="gameshow"]):not([data-player-skin="duel"]):not([data-player-skin="neopop"]):not([data-player-skin="cyber"]):not([data-player-skin="editorial"]) .rk-player-header button.ring-1 span {
+  color: #0f172a !important;
+}
+
+/* 2. Barra de Salto (Base nos temas estilizados) */
+[data-player-skin="gameshow"] .rk-jump-bar .rk-jump-btn-center,
+[data-player-skin="neopop"] .rk-jump-bar .rk-jump-btn-center,
+[data-player-skin="duel"] .rk-jump-bar .rk-jump-btn-center,
+[data-player-skin="cyber"] .rk-jump-bar .rk-jump-btn-center {
+  background: var(--rk-card-bg) !important;
+  color: var(--color-texto) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.85) !important;
+}
+
+[data-player-skin="gameshow"] .rk-jump-bar .rk-jump-btn-primary,
+[data-player-skin="neopop"] .rk-jump-bar .rk-jump-btn-primary,
+[data-player-skin="duel"] .rk-jump-bar .rk-jump-btn-primary,
+[data-player-skin="cyber"] .rk-jump-bar .rk-jump-btn-primary {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.85) !important;
+}
+
+[data-player-skin="gameshow"] .rk-jump-bar .rk-jump-input,
+[data-player-skin="neopop"] .rk-jump-bar .rk-jump-input,
+[data-player-skin="duel"] .rk-jump-bar .rk-jump-input,
+[data-player-skin="cyber"] .rk-jump-bar .rk-jump-input {
+  background: var(--rk-card-bg) !important;
+  color: var(--color-texto) !important;
+  border: var(--rk-pill-border) !important;
+}
+
+/* Mobile: mantém texto das setas legível sobre o rodapé estilizado */
+@media (max-width: 767px) {
+  [data-player-skin="gameshow"] .rk-jump-bar .rk-jump-btn-sec,
+  [data-player-skin="neopop"] .rk-jump-bar .rk-jump-btn-sec {
+    color: #111827 !important;
+  }
+}
+
+/* 3. Desktop: Botão Confirmar Resposta roxo no Quiz Show + Setas estilizadas por tema */
+@media (min-width: 768px) {
+  /* Confirmar Resposta / Próxima Questão / Ir para questão em roxo com texto branco no Palco Quiz Show */
+  [data-player-skin="gameshow"] .rk-options-wrapper > div.hidden.md\:flex > button,
+  [data-player-skin="gameshow"] .rk-jump-bar .rk-jump-btn-primary {
+    background: #5b21b6 !important;
+    color: #ffffff !important;
+    border: 2px solid #111827 !important;
+    box-shadow: 0 3px 0 #111827 !important;
+  }
+
+  [data-player-skin="gameshow"] .rk-options-wrapper > div.hidden.md\:flex > button:hover:not(:disabled),
+  [data-player-skin="gameshow"] .rk-jump-bar .rk-jump-btn-primary:hover:not(:disabled) {
+    background: #4c1d95 !important;
+    transform: translateY(-1px);
+  }
+
+  [data-player-skin="gameshow"] .rk-options-wrapper > div.hidden.md\:flex > button:active:not(:disabled),
+  [data-player-skin="gameshow"] .rk-jump-bar .rk-jump-btn-primary:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #111827 !important;
+  }
+
+  [data-player-skin="gameshow"] .rk-options-wrapper > div.hidden.md\:flex > button:disabled {
+    opacity: 0.55 !important;
+  }
+
+  /* Setas < e > (e botão X) elegantes no Desktop — Palco Quiz Show */
+  [data-player-skin="gameshow"] .rk-jump-bar .rk-jump-btn-sec {
+    background: #5b21b6 !important;
+    color: #ffffff !important;
+    border: 2px solid #111827 !important;
+    box-shadow: 0 2px 0 #111827 !important;
+  }
+  [data-player-skin="gameshow"] .rk-jump-bar .rk-jump-btn-sec:hover:not(:disabled) {
+    background: #4c1d95 !important;
+    transform: translateY(-1px);
+  }
+
+  /* Setas < e > no Desktop — Neo-Pop HQ */
+  [data-player-skin="neopop"] .rk-jump-bar .rk-jump-btn-sec {
+    background: var(--rk-pill-bg) !important;
+    color: var(--rk-pill-text) !important;
+    border: var(--rk-pill-border) !important;
+    box-shadow: 0 2px 0 #0f172a !important;
+  }
+
+  /* Setas < e > no Desktop — Desafio Arcade & Cyber Focus */
+  [data-player-skin="duel"] .rk-jump-bar .rk-jump-btn-sec,
+  [data-player-skin="cyber"] .rk-jump-bar .rk-jump-btn-sec {
+    background: var(--rk-card-bg) !important;
+    color: var(--rk-btn-bg, #22d3ee) !important;
+    border: var(--rk-pill-border) !important;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55) !important;
+  }
 }

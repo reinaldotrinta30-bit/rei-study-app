@@ -1,18 +1,22 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, Loader2, ArrowRight, SkipForward, Clock, BarChart, Target, SkipBack, Scissors, Bookmark, BookmarkPlus, X, FolderOpen } from 'lucide-react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
+import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, Loader2, ArrowRight, SkipForward, Clock, BarChart, Target, SkipBack, Scissors, Bookmark, BookmarkPlus, X, FolderOpen, Pencil } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { calculateElo } from '../utils/algorithms';
 import { getErrorNotebookQueue, DAILY_ERROR_LIMIT } from '../utils/studyQueueEngine';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import { useTelemetry } from '../hooks/useTelemetry';
+import { usePlayerShortcuts } from '../hooks/usePlayerShortcuts';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { formatQuestionPrompt } from '../utils/formatQuestionPrompt';
 import PlayerCompanionBanner from './PlayerCompanionBanner';
 import { playPlayerSound } from '../utils/playerSkins';
+import PlayerJumpBar from './PlayerJumpBar';
+import StudioCreator from './StudioCreator';
+import { parsePlayerContent } from '../utils/parsePlayerContent';
 
 interface StudyPlayerProps {
   onExit: () => void;
@@ -52,6 +56,68 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
   const [isLinkingNotebook, setIsLinkingNotebook] = useState(false);
   const { trackResponse, resetTimer } = useTelemetry('study');
 
+  // === SALTO RÁPIDO & EDIÇÃO INSTANTÂNEA ===
+  const [isJumpBarOpen, setIsJumpBarOpen] = useState(false);
+  const lastHeaderTapRef = useRef<number>(0);
+  const [editingContext, setEditingContext] = useState<any>(null);
+  const isEditingRef = useRef(false);
+
+  useEffect(() => {
+    isEditingRef.current = !!editingContext;
+  }, [editingContext]);
+
+  const handleCounterTap = () => {
+    const now = Date.now();
+    if (now - lastHeaderTapRef.current < 350) {
+      setIsJumpBarOpen(prev => !prev);
+      lastHeaderTapRef.current = 0;
+    } else {
+      lastHeaderTapRef.current = now;
+    }
+  };
+
+  const handleJumpTo = (targetIndex: number) => {
+    if (targetIndex < 0 || targetIndex >= items.length) return;
+    setForceShowExp(false);
+    setCrossedOut({});
+    setSelectedOption(null);
+    setCurrentIndex(targetIndex);
+    setQuestionStartTime(Date.now());
+    resetTimer();
+  };
+
+  const handleOpenQuickEdit = async () => {
+    if (!currentItem) return;
+    try {
+      const record = await database.get('questions').find(currentItem.id);
+      let rawContent = (record as any).content ?? (record as any)._raw?.content;
+      if (typeof rawContent === 'string') {
+        try { rawContent = JSON.parse(rawContent); } catch {}
+        try { if (typeof rawContent === 'string') rawContent = JSON.parse(rawContent); } catch {}
+      }
+      setEditingContext({
+        mode: 'edit',
+        fileId: currentItem.id,
+        type: currentItem.type,
+        fileData: {
+          id: currentItem.id,
+          type: currentItem.type,
+          content: rawContent || currentItem.content,
+        },
+      });
+    } catch (err) {
+      console.error('Erro ao abrir edição rápida:', err);
+    }
+  };
+
+  const handleQuickEditSaved = (updatedRawContent: any) => {
+    const parsed = parsePlayerContent(updatedRawContent, true);
+    setItems(prev =>
+      prev.map((item, idx) => (idx === currentIndex ? { ...item, content: parsed } : item))
+    );
+    setEditingContext(null);
+  };
+
   const fType = config?.folderType;
   const fId = config?.folderId;
   const fFileId = config?.fileId;
@@ -81,16 +147,17 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
 
     // Navegador (Consome o popstate natural sem injetar falso histórico)
     const handlePopState = () => {
+      if (isEditingRef.current) return;
       handleSafeClose();
     };
     window.addEventListener('popstate', handlePopState);
 
-    // Nativo Capacitor
     let nativeListener: any = null;
     const setupNativeBack = async () => {
       try {
         const { App } = await import('@capacitor/app');
         nativeListener = await App.addListener('backButton', () => {
+          if (isEditingRef.current) return;
           handleSafeClose();
         });
       } catch (err) { }
@@ -302,7 +369,11 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
   const toggleCrossOut = (optId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     if (isAnswered) return;
-    setCrossedOut(prev => ({ ...prev, [optId]: !prev[optId] }));
+    const willCrossOut = !crossedOut[optId];
+    setCrossedOut(prev => ({ ...prev, [optId]: willCrossOut }));
+    if (willCrossOut && selectedOption === optId) {
+      setSelectedOption(null);
+    }
   };
 
   const handleTouchStart = (e: React.TouchEvent, optId: string) => {
@@ -338,12 +409,15 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
     setDraggingOpt(null);
   };
 
-  const handleSelectOption = (optId: string) => {
-  if (isAnswered) return;
-  if (crossedOut[optId]) return; // Bloqueia a seleção se a opção estiver "cortada" pela tesourinha
-  setSelectedOption(optId);
-  playPlayerSound('select');
-};
+  const handleSelectOption = (optId: string, allowUncross = false) => {
+    if (isAnswered) return;
+    if (crossedOut[optId]) {
+      if (!allowUncross) return;
+      setCrossedOut(prev => ({ ...prev, [optId]: false }));
+    }
+    setSelectedOption(optId);
+    playPlayerSound('select');
+  };
 
  // === CIRURGIA 3: Salvar Estatísticas e ELO (Offline) ===
   const saveAttemptStats = async (questionId: string, correct: boolean, timeSpentMs: number) => {
@@ -507,6 +581,29 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
     setStartTime(Date.now());
     setQuestionStartTime(Date.now());
   };
+
+  usePlayerShortcuts({
+    enabled: !isLoading && !isFinished && !editingContext && !!currentItem,
+    mode: 'question',
+    isJumpBarOpen,
+    isNotebookModalOpen,
+    onPrevious: handlePrevious,
+    onNext: () => (isAnswered ? handleNext() : handleSkip()),
+    onJumpPrevious: () => handleJumpTo(currentIndex - 1),
+    onJumpNext: () => handleJumpTo(currentIndex + 1),
+    onToggleNotebook: handleOpenNotebookModal,
+    onCloseNotebook: () => setIsNotebookModalOpen(false),
+    onToggleAttention: toggleAttention,
+    onQuickEdit: handleOpenQuickEdit,
+    availableOptionIds: (currentItem?.content?.options || []).map((o: any) => o.id),
+    selectedOption,
+    isAnswered,
+    onSelectOption: (optId) => handleSelectOption(optId, true),
+    onConfirmAnswer: handleSubmitAnswer,
+    onCrossOutSelected: () => {
+      if (selectedOption) toggleCrossOut(selectedOption);
+    },
+  });
 
   const formatTime = (ms: number) => {
     const totalSeconds = Math.floor(ms / 1000);
@@ -693,11 +790,22 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
           </button>
         </div>
         
-        {/* Centro: Contagem de Questões */}
+        {/* Centro: Contagem de Questões (Duplo toque abre/fecha Ir para questão) */}
         <div className="flex-1 flex justify-start md:justify-center items-center shrink-0 pl-2 md:pl-2">
-           <span className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-widest transition-colors whitespace-nowrap">
+           <button
+             type="button"
+             onClick={handleCounterTap}
+             title="Clique duas vezes para ir direto a uma questão"
+             className={`px-2 py-1 rounded-lg text-[10px] md:text-xs font-bold uppercase tracking-widest transition-all whitespace-nowrap select-none touch-manipulation cursor-pointer ${
+               isJumpBarOpen
+                 ? isLight
+                   ? 'bg-sky-100 text-sky-700 ring-1 ring-sky-400'
+                   : 'bg-white/15 text-white ring-1 ring-white/30'
+                 : 'text-opaco hover:text-texto'
+             }`}
+           >
              Questão {currentIndex + 1} de {items.length}
-           </span>
+           </button>
         </div>
 
         {/* Lado Direito: Ações e Contadores */}
@@ -731,6 +839,14 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
                  title={currentItem.is_attention ? 'Remover da Atenção' : 'Marcar como Atenção'}
                >
                  <AlertCircle size={18} className={`md:w-5 md:h-5 ${currentItem.is_attention ? (isLight ? 'fill-red-100' : 'fill-red-500/20') : ''}`} />
+               </button>
+               {/* Editar Item */}
+               <button
+                 onClick={handleOpenQuickEdit}
+                 className={`p-1.5 md:p-2 rounded-lg transition-colors cursor-pointer flex items-center justify-center shadow-sm border ${isLight ? 'text-opaco hover:text-sky-600 hover:bg-hover border-transparent hover:border-borda' : 'text-[#8197a4] hover:text-[#00a8e1] hover:bg-white/5 border-transparent'}`}
+                 title="Editar questão"
+               >
+                 <Pencil size={18} className="md:w-5 md:h-5" />
                </button>
              </div>
            )}
@@ -888,7 +1004,19 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
                  )}
                  
                  <div className="hidden md:flex justify-end pt-2 w-full">
-                   {isAnswered ? (
+                   {isJumpBarOpen ? (
+                     <PlayerJumpBar
+                       currentIndex={currentIndex}
+                       totalItems={items.length}
+                       itemLabel="questão"
+                       isLight={isLight}
+                       accent="sky"
+                       onJump={handleJumpTo}
+                       onPrevious={handlePrevious}
+                       onNext={() => handleJumpTo(currentIndex + 1)}
+                       onClose={() => setIsJumpBarOpen(false)}
+                     />
+                   ) : isAnswered ? (
                       <button onClick={handleNext} className={`py-2.5 px-8 text-white font-bold rounded-full transition-all flex justify-center items-center gap-2 cursor-pointer text-sm shadow-md active:scale-[0.98] ${isLight ? 'bg-sky-700 hover:bg-sky-800 shadow-sky-700/30' : 'bg-[#0284c7] hover:bg-[#0369a1] shadow-[0_0_20px_rgba(2,132,199,0.4)]'}`}>
                          {currentIndex < items.length - 1 ? 'Próxima Questão' : 'Ver Resultados'} <ArrowRight size={16} />
                       </button>
@@ -907,7 +1035,19 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
 
       <div className={`rk-mobile-footer md:hidden absolute bottom-0 left-0 right-0 z-40 p-4 border-t shrink-0 flex justify-center pointer-events-none transition-colors ${isLight ? 'bg-white/90 backdrop-blur-xl border-borda' : 'bg-[#19222c]/90 backdrop-blur-xl border-white/5'}`}>
          <div className="w-full max-w-[800px] flex justify-center pointer-events-auto">
-           {isAnswered ? (
+           {isJumpBarOpen ? (
+             <PlayerJumpBar
+               currentIndex={currentIndex}
+               totalItems={items.length}
+               itemLabel="questão"
+               isLight={isLight}
+               accent="sky"
+               onJump={handleJumpTo}
+               onPrevious={handlePrevious}
+               onNext={() => handleJumpTo(currentIndex + 1)}
+               onClose={() => setIsJumpBarOpen(false)}
+             />
+           ) : isAnswered ? (
               <button onClick={handleNext} className={`w-full py-3.5 text-white font-black rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer text-base shadow-md active:scale-[0.98] ${isLight ? 'bg-sky-700 hover:bg-sky-800 shadow-sky-700/30' : 'bg-[#0284c7] hover:bg-[#0369a1] shadow-[0_0_20px_rgba(2,132,199,0.4)]'}`}>
                  {currentIndex < items.length - 1 ? 'Próxima Questão' : 'Ver Resultados'} <ArrowRight size={20} />
               </button>
@@ -957,6 +1097,18 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
             
             <button onClick={() => setIsNotebookModalOpen(false)} className={`w-full py-3.5 rounded-xl font-bold text-sm transition-all cursor-pointer ${isLight ? 'bg-fundo border border-borda text-texto hover:bg-hover' : 'bg-white/5 text-white hover:bg-white/10 border border-transparent'}`}>Concluir</button>
           </div>
+        </div>
+      )}
+
+      {/* OVERLAY DE EDIÇÃO RÁPIDA */}
+      {editingContext && (
+        <div className="fixed inset-0 z-[120]">
+          <StudioCreator
+            isOverlay
+            initialContext={editingContext}
+            onExit={() => setEditingContext(null)}
+            onSaved={handleQuickEditSaved}
+          />
         </div>
       )}
 

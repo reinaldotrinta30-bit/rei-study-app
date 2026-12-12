@@ -7,6 +7,7 @@ import { calculateElo, calculateNextReview } from '../utils/algorithms';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import { useTelemetry } from '../hooks/useTelemetry';
+import { usePlayerShortcuts } from '../hooks/usePlayerShortcuts';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { formatQuestionPrompt } from '../utils/formatQuestionPrompt';
@@ -325,7 +326,15 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
   // ==========================================================================
   const toggleCrossOut = (optId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    setCrossedOut(prev => ({ ...prev, [optId]: !prev[optId] }));
+    const willCrossOut = !crossedOut[optId];
+    setCrossedOut(prev => ({ ...prev, [optId]: willCrossOut }));
+    if (willCrossOut && responses[currentIndex]?.option === optId) {
+      setResponses(prev => {
+        const next = { ...prev };
+        delete next[currentIndex];
+        return next;
+      });
+    }
   };
 
   const handleOptTouchStart = (e: React.TouchEvent, optId: string) => {
@@ -353,8 +362,11 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     setDraggingOpt(null);
   };
 
-  const handleSelectOption = (optId: string) => {
-    if (crossedOut[optId]) return; // Impede seleção se a opção estiver "cortada" pela tesourinha
+  const handleSelectOption = (optId: string, allowUncross = false) => {
+    if (crossedOut[optId]) {
+      if (!allowUncross) return;
+      setCrossedOut(prev => ({ ...prev, [optId]: false }));
+    }
     const isAnsCorrect = optId === currentItem.content.correct_answer[0];
     
     // No simulado, ao clicar na opção, disparamos o tempo gasto até ali
@@ -566,6 +578,29 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     setAnalysisPage(1);
     setStartTime(Date.now());
   };
+
+  usePlayerShortcuts({
+    enabled: !isLoading && !isFinished && !isAnalyzing && !!currentItem,
+    mode: isQuestion ? 'question' : 'flashcard',
+    onPrevious: handlePrevious,
+    onNext: () => {
+      if (currentIndex < items.length - 1) handleNext();
+    },
+    onToggleAttention: toggleAttention,
+    availableOptionIds: (currentItem?.content?.options || []).map((o: any) => o.id),
+    selectedOption: responses[currentIndex]?.option || null,
+    isAnswered: false,
+    onSelectOption: (optId) => handleSelectOption(optId, true),
+    onConfirmAnswer: () => {
+      if (currentIndex < items.length - 1) handleNext();
+      else finishSession();
+    },
+    onCrossOutSelected: () => {
+      const currentOpt = responses[currentIndex]?.option;
+      if (currentOpt) toggleCrossOut(currentOpt);
+    },
+    onReviewFlashcard: handleReviewFlashcard,
+  });
 
   const formatTime = (ms: number) => {
     const totalSeconds = Math.floor(ms / 1000);

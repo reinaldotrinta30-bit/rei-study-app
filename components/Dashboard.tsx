@@ -2052,9 +2052,9 @@ const bgImages = [
       <main className="rk-main-area flex-1 flex flex-col min-h-screen w-full max-w-[100vw] overflow-y-auto overflow-x-hidden relative bg-fundo hide-scrollbar md:custom-scrollbar transition-colors duration-300 pb-32 md:pb-0">
         
         {/* HEADER FLUTUANTE (Apenas Ferramentas de Sistema) */}
-        <div className="absolute top-4 right-2 md:top-6 md:right-8 flex justify-end items-center z-[90] pointer-events-none transition-colors duration-300 w-full px-2 md:px-0">
+        <div className="absolute top-4 right-4 md:top-6 md:right-8 flex justify-end items-center z-[90] pointer-events-none transition-colors duration-300 w-auto">
           
-          <div className="flex items-center justify-end gap-1.5 md:gap-3 pointer-events-auto w-full md:w-auto">
+          <div className="flex items-center justify-end gap-1.5 md:gap-3 pointer-events-auto w-auto">
             
             {/* RELÓGIO */}
             <div className={`rk-header-pill backdrop-blur-xl border px-3 py-1.5 md:px-4 md:py-2 rounded-full flex items-center shadow-lg transition-colors shrink-0 ${theme === 'light' ? 'bg-white/80 border-white/40 text-texto' : 'bg-[#0f171e]/80 border-white/10 text-white'}`}>
@@ -2462,7 +2462,7 @@ const bgImages = [
          {/* BOTÃO VOLTAR FLUTUANTE (ALINHADO VERTICALMENTE À FAIXA DO TOPO) */}
          <button
            onClick={handleBack}
-           className={`rk-back-top fixed top-4 left-4 md:top-6 md:left-[294px] z-[95] flex items-center gap-1.5 h-8 md:h-10 px-3 md:px-4 rounded-full border shadow-lg transition-colors cursor-pointer font-bold text-xs md:text-sm ${theme === 'light' ? 'bg-white/85 border-white/40 text-texto hover:bg-white' : 'bg-[#0f171e]/85 border-white/10 text-white hover:bg-[#19222c]'}`}
+           className={`rk-back-top absolute top-4 left-6 md:fixed md:top-6 md:left-[294px] z-[25] flex items-center gap-1.5 h-8 md:h-10 px-3 md:px-4 rounded-full border shadow-lg transition-colors cursor-pointer font-bold text-xs md:text-sm ${theme === 'light' ? 'bg-white/85 border-white/40 text-texto hover:bg-white' : 'bg-[#0f171e]/85 border-white/10 text-white hover:bg-[#19222c]'}`}
          >
            <ArrowLeft size={15} className="md:w-4 md:h-4" /> <span>Voltar</span>
          </button>

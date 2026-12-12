@@ -15,6 +15,8 @@ interface StudioCreatorProps {
   onExit: () => void; 
   onOpenMindMap?: (id: string) => void;
   onOpenNote?: (id: string) => void;
+  isOverlay?: boolean;
+  onSaved?: (updatedContent: any) => void;
 }
 
 // ============================================================================
@@ -312,15 +314,17 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
 // ============================================================================
 // COMPONENTE PRINCIPAL: STUDIO CREATOR
 // ============================================================================
-export default function StudioCreator({ initialContext, onExit, onOpenMindMap, onOpenNote }: StudioCreatorProps) {
+export default function StudioCreator({ initialContext, onExit, onOpenMindMap, onOpenNote, isOverlay = false, onSaved }: StudioCreatorProps) {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const isLight = theme === 'light';
 
   // MÁGICA: FUNÇÃO DE SAÍDA SEGURA E DO ESCUDO PROTETOR
   const handleSafeClose = useCallback(() => {
-    document.body.classList.remove('global-modal-open');
+    if (!isOverlay) {
+      document.body.classList.remove('global-modal-open');
+    }
     onExit();
-  }, [onExit]);
+  }, [onExit, isOverlay]);
 
   const [type, setType] = useState('multiple_choice');
   const [prompt, setPrompt] = useState('');
@@ -384,12 +388,13 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
     setupNativeBack();
 
     return () => {
-      // Limpeza brutal para não deixar rastros
-      document.body.classList.remove('global-modal-open');
+      if (!isOverlay) {
+        document.body.classList.remove('global-modal-open');
+      }
       window.removeEventListener('popstate', handlePopState);
       if (nativeListener) nativeListener.remove();
     };
-  }, [handleSafeClose]);
+  }, [handleSafeClose, isOverlay]);
 
   // === CIRURGIA 1: Carregando Trilhas do Banco Local (Com Deep Sort Alfanumérico) ===
   useEffect(() => {
@@ -671,6 +676,13 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
       }
       
       setIsSaved(true);
+      if (isEditing && onSaved) {
+        setTimeout(() => {
+          setIsSaved(false);
+          onSaved(payloadContent);
+        }, 350);
+        return;
+      }
       setTimeout(() => { 
         setIsSaved(false); 
         if (type === 'flashcard') { setFront(''); setBack(''); setIsFlipped(false); }
@@ -833,6 +845,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
         <div className="w-full max-w-[800px] flex flex-col gap-2 pb-24 md:pb-20 mx-auto mt-2">
           
           {/* SELETOR DE TIPO (CARROSSEL NO MOBILE) */}
+          {!(isEditing && isOverlay) && (
           <div className={`rk-card flex w-full max-w-full overflow-x-auto snap-x snap-mandatory flex-nowrap md:w-fit p-1.5 rounded-xl border mx-auto mb-4 shadow-sm transition-colors duration-300 hide-scrollbar ${isLight ? 'bg-white border-borda' : 'bg-fundo border-borda'}`}>
             <button onClick={() => setType('multiple_choice')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'multiple_choice' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Múltipla Escolha</button>
             <button onClick={() => setType('true_false')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'true_false' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Certo / Errado</button>
@@ -840,6 +853,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
             <button onClick={() => setType('mindmap')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${type === 'mindmap' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Mapa Mental</button>
             <button onClick={() => setType('note')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${type === 'note' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Nota de Estudo</button>
           </div>
+          )}
 
           {!isEditing && (
             <div className={`rk-card p-5 md:p-6 rounded-2xl border shadow-sm w-full animate-in fade-in slide-in-from-top-4 transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
