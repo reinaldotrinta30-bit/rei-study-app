@@ -1,16 +1,17 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useMemo,
+  useCallback,
+} from 'react';
 import {
   Crown,
   Star,
   Trophy,
-  Landmark,
-  Shield,
-  Scale,
-  BookOpen,
-  Calculator,
-  Cpu,
   Compass,
   ChevronRight,
   Map as MapIcon,
@@ -19,118 +20,382 @@ import {
   Move,
 } from 'lucide-react';
 import { ComputedWorld, BiomeMeta } from '../utils/gamificationEngine';
-import { getScenicPalette } from './GamifiedMapScenery';
+import { detectIslandTheme, getIslandThemeById } from '../utils/islandThemes';
+import { MiniIslandSilhouetteSvg } from './NeighborIslandsLayer';
 
 interface GamifiedArchipelagoMapProps {
   worlds: ComputedWorld[];
   trackBiome: BiomeMeta;
+  trackName?: string;
   onSelectWorld: (disciplineId: string) => void;
 }
 
-const ArchipelagoBiomeIcon: React.FC<{
-  iconKey: BiomeMeta['iconKey'];
-  size?: number;
-  className?: string;
-}> = ({ iconKey, size = 22, className = '' }) => {
-  switch (iconKey) {
-    case 'finance':
-      return <Landmark size={size} className={className} />;
-    case 'social':
-      return <Shield size={size} className={className} />;
-    case 'law':
-      return <Scale size={size} className={className} />;
-    case 'language':
-      return <BookOpen size={size} className={className} />;
-    case 'math':
-      return <Calculator size={size} className={className} />;
-    case 'tech':
-      return <Cpu size={size} className={className} />;
-    default:
-      return <Compass size={size} className={className} />;
-  }
-};
+interface PointerPos {
+  x: number;
+  y: number;
+}
+
+interface DragState {
+  x: number;
+  y: number;
+  camX: number;
+  camY: number;
+}
+
+interface PinchState {
+  dist: number;
+  scale: number;
+  midX: number;
+  midY: number;
+  camX: number;
+  camY: number;
+}
+
+const MIN_SCALE = 0.36;
+const MAX_SCALE = 1.45;
+
+/**
+ * Ilha Central da Trilha (Hub Náutico Monumental no centro do arquipélago)
+ */
+const CentralTrackHubSvg: React.FC<{
+  primary: string;
+  secondary: string;
+  accentFoam: string;
+}> = ({ primary, secondary, accentFoam }) => (
+  <svg
+    width="340"
+    height="226"
+    viewBox="0 0 340 226"
+    fill="none"
+    className="drop-shadow-[0_22px_40px_rgba(2,10,26,0.72)]"
+  >
+    {/* Aura náutica + anel de bússola no oceano */}
+    <ellipse cx="170" cy="122" rx="156" ry="90" fill={primary} opacity="0.14" />
+    <ellipse
+      cx="170"
+      cy="120"
+      rx="144"
+      ry="80"
+      fill="none"
+      stroke={accentFoam}
+      strokeWidth="1.6"
+      strokeDasharray="6 10"
+      opacity="0.38"
+    />
+    <ellipse
+      cx="170"
+      cy="120"
+      rx="126"
+      ry="68"
+      fill="none"
+      stroke="#fbbf24"
+      strokeWidth="2"
+      strokeDasharray="14 10"
+      opacity="0.55"
+    />
+
+    {/* Sombra projetada e paredão 2.5D da ilha central */}
+    <path
+      d="M 56 118 C 60 68, 114 48, 170 48 C 226 48, 280 68, 284 118 C 280 166, 224 184, 170 184 C 116 184, 60 166, 56 118 Z"
+      fill="rgba(2, 8, 22, 0.58)"
+      transform="translate(0, 18)"
+    />
+    <path
+      d="M 56 118 C 60 68, 114 48, 170 48 C 226 48, 280 68, 284 118 C 280 166, 224 184, 170 184 C 116 184, 60 166, 56 118 Z"
+      fill="#334155"
+      transform="translate(0, 10)"
+    />
+    <path
+      d="M 56 118 C 60 68, 114 48, 170 48 C 226 48, 280 68, 284 118 C 280 166, 224 184, 170 184 C 116 184, 60 166, 56 118 Z"
+      fill="#e7d9bc"
+      transform="translate(0, 4)"
+    />
+
+    {/* Platô base verde/pedra nobre */}
+    <path
+      d="M 62 116 C 66 72, 118 54, 170 54 C 222 54, 274 72, 278 116 C 274 160, 222 178, 170 178 C 118 178, 66 160, 62 116 Z"
+      fill="#1e3a52"
+      stroke="rgba(255,255,255,0.22)"
+      strokeWidth="2"
+    />
+
+    {/* Terraço central de mármore / cidadela */}
+    <ellipse cx="170" cy="112" rx="84" ry="44" fill="#334155" transform="translate(0, 7)" />
+    <ellipse
+      cx="170"
+      cy="110"
+      rx="84"
+      ry="44"
+      fill="#cbd5e1"
+      stroke="#fbbf24"
+      strokeWidth="2.2"
+    />
+    <ellipse cx="170" cy="110" rx="68" ry="34" fill="#0f172a" opacity="0.16" />
+
+    {/* Estrela da Rosa dos Ventos gravada no pátio */}
+    <path d="M 170 80 L 177 104 L 204 110 L 177 116 L 170 140 L 163 116 L 136 110 L 163 104 Z" fill="#f8fafc" opacity="0.82" />
+
+    {/* Monumento Farol / Torre Central da Trilha */}
+    <ellipse cx="170" cy="114" rx="34" ry="13" fill="rgba(2, 10, 24, 0.36)" />
+    <rect x="144" y="96" width="52" height="16" rx="4" fill="#f1f5f9" stroke="#64748b" strokeWidth="1.4" />
+    <path d="M 152 96 L 158 50 H 182 L 188 96 Z" fill={secondary} stroke="#e2e8f0" strokeWidth="1.5" />
+    <path d="M 170 50 H 182 L 188 96 H 170 Z" fill="#0f172a" opacity="0.26" />
+    <rect x="150" y="44" width="40" height="8" rx="3" fill="#f8fafc" stroke="#64748b" strokeWidth="1.2" />
+    {/* Cúpula luminosa no topo */}
+    <circle cx="170" cy="34" r="18" fill={primary} opacity="0.32" />
+    <path d="M 156 44 C 156 26, 184 26, 184 44 Z" fill={primary} stroke="#fef08a" strokeWidth="1.8" />
+    <polygon points="170,12 177,26 170,38 163,26" fill="#fde047" stroke="#fffbeb" strokeWidth="1.4" />
+
+    {/* Pequenos píeres radiais nos 4 pontos cardeais da ilha central */}
+    <rect x="165" y="168" width="10" height="18" rx="2.5" fill="#b45309" stroke="#451a03" strokeWidth="1.2" />
+    <rect x="165" y="38" width="10" height="16" rx="2.5" fill="#b45309" stroke="#451a03" strokeWidth="1.2" />
+    <rect x="44" y="112" width="18" height="10" rx="2.5" fill="#b45309" stroke="#451a03" strokeWidth="1.2" />
+    <rect x="278" y="112" width="18" height="10" rx="2.5" fill="#b45309" stroke="#451a03" strokeWidth="1.2" />
+
+    {/* Vegetação nobre lateral */}
+    <circle cx="96" cy="116" r="11" fill="#15803d" />
+    <circle cx="108" cy="126" r="8" fill="#166534" />
+    <circle cx="244" cy="116" r="11" fill="#15803d" />
+    <circle cx="232" cy="126" r="8" fill="#166534" />
+  </svg>
+);
 
 export default function GamifiedArchipelagoMap({
   worlds,
   trackBiome,
+  trackName,
   onSelectWorld,
 }: GamifiedArchipelagoMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const trackPalette = useMemo(() => getScenicPalette(trackBiome.iconKey), [trackBiome.iconKey]);
+  const trackTheme = useMemo(
+    () =>
+      getIslandThemeById(trackBiome.themeId) ||
+      detectIslandTheme(trackName || trackBiome.label),
+    [trackBiome.themeId, trackName, trackBiome.label]
+  );
 
-  const cols = worlds.length <= 2 ? worlds.length || 1 : worlds.length <= 4 ? 2 : 3;
-  const rows = Math.max(1, Math.ceil(worlds.length / cols));
-  const cellW = 470;
-  const cellH = 350;
-  const padX = 180;
-  const padY = 150;
-
-  const mapWidth = Math.max(1120, padX * 2 + (cols - 1) * cellW + 260);
-  const mapHeight = Math.max(760, padY * 2 + (rows - 1) * cellH + 160);
-
-  const islandPositions = useMemo(() => {
-    return worlds.map((world, idx) => {
-      const r = Math.floor(idx / cols);
-      const c = idx % cols;
-      // Alterna direção nas linhas pares/ímpares para criar rota marítima orgânica
-      const effectiveCol = r % 2 === 1 ? cols - 1 - c : c;
-      const staggerX = cols > 1 && effectiveCol === 1 ? 28 : -16;
-      const staggerY = (idx % 2 === 0 ? -18 : 22);
-
-      const x = padX + 130 + effectiveCol * cellW + staggerX;
-      const y = padY + 90 + r * cellH + staggerY;
-      return { world, idx, x, y };
-    });
-  }, [worlds, cols, cellW, cellH, padX, padY]);
-
-  const seaRoutes = useMemo(() => {
-    const routes: Array<{ id: string; d: string; isDone: boolean; isSpecialist: boolean }> = [];
-    for (let i = 0; i < islandPositions.length - 1; i++) {
-      const a = islandPositions[i];
-      const b = islandPositions[i + 1];
-      const midX = (a.x + b.x) / 2;
-      const midY = (a.y + b.y) / 2 - 42;
-      const d = `M ${a.x} ${a.y} Q ${midX} ${midY}, ${b.x} ${b.y}`;
-      const isDone = a.world.totalStages > 0 && a.world.completedStages === a.world.totalStages;
-      routes.push({
-        id: `sea-${a.world.disciplineId}-${b.world.disciplineId}`,
-        d,
-        isDone,
-        isSpecialist: a.world.isWorldSpecialist,
-      });
+  // Calcula layout radial equilibrado com a Ilha Central da Trilha no meio
+  const constellation = useMemo(() => {
+    const count = worlds.length;
+    if (count === 0) {
+      return {
+        mapWidth: 1200,
+        mapHeight: 820,
+        centerX: 600,
+        centerY: 410,
+        ringGuides: [] as Array<{ rx: number; ry: number }>,
+        islands: [] as Array<{
+          world: ComputedWorld;
+          idx: number;
+          x: number;
+          y: number;
+          angle: number;
+          hubAnchorX: number;
+          hubAnchorY: number;
+          islandAnchorX: number;
+          islandAnchorY: number;
+          theme: ReturnType<typeof detectIslandTheme>;
+        }>,
+      };
     }
-    return routes;
-  }, [islandPositions]);
 
-  const [cam, setCam] = useState({ x: 0, y: 0, scale: 0.92 });
-  const [isDragging, setIsDragging] = useState(false);
-  const pointersRef = useRef(new Map());
-  const dragStartRef = useRef<{ x: number; y: number; camX: number; camY: number } | null>(null);
-  const didDragRef = useRef(false);
+    const rawPlacements: Array<{
+      world: ComputedWorld;
+      idx: number;
+      dx: number;
+      dy: number;
+      angle: number;
+    }> = [];
+    const ringGuides: Array<{ rx: number; ry: number }> = [];
 
-  const centerOnArchipelago = useCallback(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const fitScale = Math.max(
-      0.52,
-      Math.min(
-        1,
-        Math.min((rect.width - 40) / mapWidth, (rect.height - 40) / mapHeight)
-      )
-    );
-    setCam({
-      scale: fitScale,
-      x: (rect.width - mapWidth * fitScale) / 2,
-      y: Math.max(16, (rect.height - mapHeight * fitScale) / 2),
+    if (count <= 8) {
+      // 1 anel radial espaçoso e proporcional à quantidade de disciplinas
+      const rx =
+        count <= 2
+          ? 470
+          : count <= 4
+          ? 500
+          : count <= 5
+          ? 590
+          : count <= 6
+          ? 620
+          : 710;
+      const ry =
+        count <= 2
+          ? 280
+          : count <= 4
+          ? 370
+          : count <= 5
+          ? 435
+          : count <= 6
+          ? 470
+          : 545;
+
+      ringGuides.push({ rx, ry });
+
+      const startAngle =
+        count === 1
+          ? 0
+          : count === 2
+          ? Math.PI
+          : count === 4
+          ? -Math.PI * 0.75
+          : -Math.PI / 2;
+
+      for (let i = 0; i < count; i++) {
+        const angle = startAngle + (i / count) * Math.PI * 2;
+        rawPlacements.push({
+          world: worlds[i],
+          idx: i,
+          dx: Math.cos(angle) * rx,
+          dy: Math.sin(angle) * ry,
+          angle,
+        });
+      }
+    } else {
+      // 2 anéis concêntricos alternados quando a trilha tiver 9+ disciplinas
+      const innerCount = 6;
+      const outerCount = count - innerCount;
+      const rx1 = 600;
+      const ry1 = 450;
+      const rx2 = 1040;
+      const ry2 = 770;
+      ringGuides.push({ rx: rx1, ry: ry1 }, { rx: rx2, ry: ry2 });
+
+      for (let i = 0; i < innerCount; i++) {
+        const angle = -Math.PI / 2 + (i / innerCount) * Math.PI * 2;
+        rawPlacements.push({
+          world: worlds[i],
+          idx: i,
+          dx: Math.cos(angle) * rx1,
+          dy: Math.sin(angle) * ry1,
+          angle,
+        });
+      }
+      for (let j = 0; j < outerCount; j++) {
+        const angle = -Math.PI / 2 + ((j + 0.5) / outerCount) * Math.PI * 2;
+        rawPlacements.push({
+          world: worlds[innerCount + j],
+          idx: innerCount + j,
+          dx: Math.cos(angle) * rx2,
+          dy: Math.sin(angle) * ry2,
+          angle,
+        });
+      }
+    }
+
+    const maxAbsX = Math.max(460, ...rawPlacements.map((p) => Math.abs(p.dx)));
+    const maxAbsY = Math.max(320, ...rawPlacements.map((p) => Math.abs(p.dy)));
+
+    const padX = 300;
+    const padY = 270;
+    const mapWidth = Math.round((maxAbsX + padX) * 2);
+    const mapHeight = Math.round((maxAbsY + padY) * 2);
+    const centerX = Math.round(mapWidth / 2);
+    const centerY = Math.round(mapHeight / 2);
+
+    const islands = rawPlacements.map((p) => {
+      const x = Math.round(centerX + p.dx);
+      const y = Math.round(centerY + p.dy);
+      const theme =
+        getIslandThemeById(p.world.biome.themeId) ||
+        detectIslandTheme(p.world.name, p.idx);
+
+      const hubAnchorX = Math.round(centerX + Math.cos(p.angle) * 142);
+      const hubAnchorY = Math.round(centerY + Math.sin(p.angle) * 86);
+      const islandAnchorX = Math.round(x - Math.cos(p.angle) * 126);
+      const islandAnchorY = Math.round(y - Math.sin(p.angle) * 76);
+
+      return {
+        world: p.world,
+        idx: p.idx,
+        x,
+        y,
+        angle: p.angle,
+        hubAnchorX,
+        hubAnchorY,
+        islandAnchorX,
+        islandAnchorY,
+        theme,
+      };
     });
-  }, [mapWidth, mapHeight]);
+
+    return { mapWidth, mapHeight, centerX, centerY, ringGuides, islands };
+  }, [worlds]);
+
+  const totalStagesAll = useMemo(
+    () => worlds.reduce((s, w) => s + w.totalStages, 0),
+    [worlds]
+  );
+  const completedStagesAll = useMemo(
+    () => worlds.reduce((s, w) => s + w.completedStages, 0),
+    [worlds]
+  );
+  const overallPercent =
+    totalStagesAll > 0 ? Math.round((completedStagesAll / totalStagesAll) * 100) : 0;
+
+  const [cam, setCam] = useState({ x: 0, y: 0, scale: 0.85 });
+  const [isReady, setIsReady] = useState(false);
+  const [isAnimating, setIsAnimating] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [enteringWorld, setEnteringWorld] = useState<{ id: string; name: string } | null>(
+    null
+  );
+
+  const pointersRef = useRef(new Map<number, PointerPos>());
+  const dragStartRef = useRef<DragState | null>(null);
+  const pinchStartRef = useRef<PinchState | null>(null);
+  const didDragRef = useRef(false);
+  const enterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => centerOnArchipelago(), 30);
-    return () => clearTimeout(t);
-  }, [worlds.length, centerOnArchipelago]);
+    return () => {
+      if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
+    };
+  }, []);
 
+  const centerOnArchipelago = useCallback(
+    (animate = false) => {
+      const el = containerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 50 || rect.height < 50) return;
+
+      const fitScale = Math.max(
+        MIN_SCALE,
+        Math.min(
+          0.95,
+          Math.min(
+            (rect.width - 44) / constellation.mapWidth,
+            (rect.height - 44) / constellation.mapHeight
+          )
+        )
+      );
+
+      setIsAnimating(animate);
+      setCam({
+        scale: fitScale,
+        x: Math.round((rect.width - constellation.mapWidth * fitScale) / 2),
+        y: Math.round((rect.height - constellation.mapHeight * fitScale) / 2),
+      });
+      setIsReady(true);
+    },
+    [constellation.mapWidth, constellation.mapHeight]
+  );
+
+  // Enquadra o arquipélago antes da primeira pintura (zero pulo brusco no Mobile e Desktop)
+  useLayoutEffect(() => {
+    centerOnArchipelago(false);
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      if (!didDragRef.current) centerOnArchipelago(false);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [centerOnArchipelago]);
+
+  // Zoom no cursor via scroll
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -140,8 +405,9 @@ export default function GamifiedArchipelagoMap({
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
       const factor = e.deltaY < 0 ? 1.1 : 0.91;
+      setIsAnimating(false);
       setCam((prev) => {
-        const nextScale = Math.max(0.45, Math.min(1.4, prev.scale * factor));
+        const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor));
         const ratio = nextScale / prev.scale;
         return {
           scale: nextScale,
@@ -157,27 +423,60 @@ export default function GamifiedArchipelagoMap({
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('[data-map-control="true"]')) return;
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    setIsAnimating(false);
+
     if (pointersRef.current.size === 1) {
       didDragRef.current = false;
       setIsDragging(true);
       dragStartRef.current = { x: e.clientX, y: e.clientY, camX: cam.x, camY: cam.y };
+      pinchStartRef.current = null;
+    } else if (pointersRef.current.size === 2) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      const rect = containerRef.current?.getBoundingClientRect();
+      const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left || 0);
+      const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top || 0);
+      pinchStartRef.current = {
+        dist,
+        scale: cam.scale,
+        midX,
+        midY,
+        camX: cam.x,
+        camY: cam.y,
+      };
+      dragStartRef.current = null;
+      didDragRef.current = true;
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!pointersRef.current.has(e.pointerId)) return;
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointersRef.current.size === 2 && pinchStartRef.current) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      const p0 = pinchStartRef.current;
+      const nextScale = Math.max(
+        MIN_SCALE,
+        Math.min(MAX_SCALE, p0.scale * (dist / p0.dist))
+      );
+      const ratio = nextScale / p0.scale;
+      setCam({
+        scale: nextScale,
+        x: p0.midX - (p0.midX - p0.camX) * ratio,
+        y: p0.midY - (p0.midY - p0.camY) * ratio,
+      });
+      return;
+    }
+
     if (pointersRef.current.size === 1 && dragStartRef.current) {
       const dx = e.clientX - dragStartRef.current.x;
       const dy = e.clientY - dragStartRef.current.y;
       if (Math.abs(dx) > 6 || Math.abs(dy) > 6) didDragRef.current = true;
       const nextX = dragStartRef.current.camX + dx;
       const nextY = dragStartRef.current.camY + dy;
-      setCam((prev) => ({
-        ...prev,
-        x: nextX,
-        y: nextY,
-      }));
+      setCam((prev) => ({ ...prev, x: nextX, y: nextY }));
     }
   };
 
@@ -186,7 +485,48 @@ export default function GamifiedArchipelagoMap({
     if (pointersRef.current.size === 0) {
       setIsDragging(false);
       dragStartRef.current = null;
+      pinchStartRef.current = null;
     }
+  };
+
+  const handleZoomStep = (delta: number) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    setIsAnimating(true);
+    setCam((prev) => {
+      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale + delta));
+      const ratio = nextScale / prev.scale;
+      return {
+        scale: nextScale,
+        x: cx - (cx - prev.x) * ratio,
+        y: cy - (cy - prev.y) * ratio,
+      };
+    });
+  };
+
+  // Zoom suave direto na ilha clicada antes de entrar no mapa dela
+  const handleEnterIsland = (world: ComputedWorld, ix: number, iy: number) => {
+    if (enteringWorld) return;
+    const el = containerRef.current;
+    setEnteringWorld({ id: world.disciplineId, name: world.name });
+
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      const targetScale = Math.min(MAX_SCALE, Math.max(1.25, cam.scale * 1.5));
+      setIsAnimating(true);
+      setCam({
+        scale: targetScale,
+        x: Math.round(rect.width / 2 - ix * targetScale),
+        y: Math.round(rect.height / 2 - iy * targetScale),
+      });
+    }
+
+    enterTimerRef.current = setTimeout(() => {
+      onSelectWorld(world.disciplineId);
+    }, 340);
   };
 
   if (worlds.length === 0) {
@@ -201,6 +541,8 @@ export default function GamifiedArchipelagoMap({
     );
   }
 
+  const hubTitle = (trackName || trackBiome.label).trim();
+
   return (
     <div
       ref={containerRef}
@@ -211,55 +553,188 @@ export default function GamifiedArchipelagoMap({
       className={`flex-1 min-w-0 h-full relative overflow-hidden touch-none select-none ${
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
-      style={{ background: trackPalette.skyBg }}
+      style={{
+        background: `radial-gradient(ellipse at 50% 44%, ${trackTheme.palette.oceanShallow} 0%, ${trackTheme.palette.oceanDeep} 58%, #041020 100%)`,
+      }}
     >
       <div
-        className="absolute top-0 left-0 origin-top-left will-change-transform"
+        className="absolute top-0 left-0 origin-top-left"
         style={{
-          width: `${mapWidth}px`,
-          height: `${mapHeight}px`,
-          transform: `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.scale})`,
+          width: `${constellation.mapWidth}px`,
+          height: `${constellation.mapHeight}px`,
+          opacity: isReady ? (enteringWorld ? 0.35 : 1) : 0,
+          transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})`,
+          transition: isAnimating
+            ? 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease-out'
+            : 'opacity 0.18s ease-out',
         }}
       >
-        {/* ROTAS MARÍTIMAS ENTRE AS ILHAS */}
+        {/* CAMADA 1: CARTA NÁUTICA, ONDAS SUAVES E ROTAS RADIAIS SAINDO DA ILHA CENTRAL */}
         <svg
-          width={mapWidth}
-          height={mapHeight}
-          viewBox={`0 0 ${mapWidth} ${mapHeight}`}
+          width={constellation.mapWidth}
+          height={constellation.mapHeight}
+          viewBox={`0 0 ${constellation.mapWidth} ${constellation.mapHeight}`}
           className="absolute inset-0 pointer-events-none"
         >
-          {seaRoutes.map((rt) => (
-            <g key={rt.id}>
-              <path
-                d={rt.d}
-                fill="none"
-                stroke="rgba(2, 8, 22, 0.45)"
-                strokeWidth="12"
-                strokeLinecap="round"
-                transform="translate(0, 5)"
-              />
-              <path
-                d={rt.d}
-                fill="none"
-                stroke={
-                  rt.isSpecialist
-                    ? '#fbbf24'
-                    : rt.isDone
-                    ? '#34d399'
-                    : 'rgba(186, 230, 253, 0.35)'
-                }
-                strokeWidth="4.5"
-                strokeDasharray="12 14"
-                strokeLinecap="round"
-                className="rk-map-path-flow"
-              />
-            </g>
+          <defs>
+            <radialGradient id="rkArchOceanSun" cx="50%" cy="46%" r="52%">
+              <stop offset="0%" stopColor={trackTheme.palette.primary} stopOpacity="0.16" />
+              <stop offset="65%" stopColor="#38bdf8" stopOpacity="0.04" />
+              <stop offset="100%" stopColor="#041020" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+
+          {/* Brilho oceânico central */}
+          <ellipse
+            cx={constellation.centerX}
+            cy={constellation.centerY}
+            rx={constellation.mapWidth * 0.46}
+            ry={constellation.mapHeight * 0.46}
+            fill="url(#rkArchOceanSun)"
+          />
+
+          {/* Anéis orbitais sutis de carta náutica */}
+          {constellation.ringGuides.map((rg, idx) => (
+            <ellipse
+              key={`ring-${idx}`}
+              cx={constellation.centerX}
+              cy={constellation.centerY}
+              rx={rg.rx}
+              ry={rg.ry}
+              fill="none"
+              stroke="rgba(186, 230, 253, 0.09)"
+              strokeWidth="2"
+              strokeDasharray="6 14"
+            />
           ))}
+
+          {/* Linhas sutis de latitude/longitude da bússola central */}
+          <line
+            x1={constellation.centerX - constellation.mapWidth * 0.42}
+            y1={constellation.centerY}
+            x2={constellation.centerX + constellation.mapWidth * 0.42}
+            y2={constellation.centerY}
+            stroke="rgba(186, 230, 253, 0.06)"
+            strokeWidth="1.5"
+          />
+          <line
+            x1={constellation.centerX}
+            y1={constellation.centerY - constellation.mapHeight * 0.42}
+            x2={constellation.centerX}
+            y2={constellation.centerY + constellation.mapHeight * 0.42}
+            stroke="rgba(186, 230, 253, 0.06)"
+            strokeWidth="1.5"
+          />
+
+          {/* Ondas animadas no oceano */}
+          <g opacity="0.22">
+            {Array.from({ length: 16 }).map((_, i) => {
+              const wx = 100 + ((i * 293) % Math.max(400, constellation.mapWidth - 220));
+              const wy = 90 + ((i * 199) % Math.max(300, constellation.mapHeight - 180));
+              return (
+                <path
+                  key={`wave-${i}`}
+                  d={`M ${wx} ${wy} Q ${wx + 18} ${wy - 5}, ${wx + 36} ${wy} T ${wx + 72} ${wy}`}
+                  fill="none"
+                  stroke="#bae6fd"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  className="rk-ocean-wave"
+                  style={{ animationDelay: `${(i % 6) * 0.6}s` }}
+                />
+              );
+            })}
+          </g>
+
+          {/* Rotas marítimas radiais: Ilha Central da Trilha -> Cada Ilha de Disciplina */}
+          {constellation.islands.map((item) => {
+            const isDone =
+              item.world.totalStages > 0 &&
+              item.world.completedStages === item.world.totalStages;
+            const isSpec = item.world.isWorldSpecialist;
+            const isActiveTarget = enteringWorld?.id === item.world.disciplineId;
+
+            const midX = (item.hubAnchorX + item.islandAnchorX) / 2;
+            const midY = (item.hubAnchorY + item.islandAnchorY) / 2;
+            // Curva orgânica suave perpendicular ao raio
+            const bendSign = item.idx % 2 === 0 ? 1 : -1;
+            const ctrlX = midX - (item.islandAnchorY - item.hubAnchorY) * 0.11 * bendSign;
+            const ctrlY = midY + (item.islandAnchorX - item.hubAnchorX) * 0.11 * bendSign;
+
+            const pathD = `M ${item.hubAnchorX} ${item.hubAnchorY} Q ${ctrlX} ${ctrlY}, ${item.islandAnchorX} ${item.islandAnchorY}`;
+
+            const strokeColor = isActiveTarget
+              ? '#38bdf8'
+              : isSpec
+              ? '#fbbf24'
+              : isDone
+              ? '#34d399'
+              : 'rgba(186, 230, 253, 0.36)';
+
+            return (
+              <g key={`hub-route-${item.world.disciplineId}`}>
+                {/* Sombra da rota marítima */}
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke="rgba(2, 8, 22, 0.45)"
+                  strokeWidth="9"
+                  strokeLinecap="round"
+                  transform="translate(0, 4)"
+                />
+                {/* Linha tracejada náutica animada */}
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth={isActiveTarget ? 5 : 3.5}
+                  strokeDasharray="11 13"
+                  strokeLinecap="round"
+                  className="rk-map-path-flow"
+                />
+                {/* Pontos de atracação no Hub e na Ilha */}
+                <circle cx={item.hubAnchorX} cy={item.hubAnchorY} r="5.5" fill={strokeColor} />
+                <circle
+                  cx={item.islandAnchorX}
+                  cy={item.islandAnchorY}
+                  r="5.5"
+                  fill={item.theme.palette.primary}
+                  stroke="#081526"
+                  strokeWidth="2"
+                />
+              </g>
+            );
+          })}
         </svg>
 
-        {/* ILHAS 2.5D FLUTUANTES (CADA DISCIPLINA = 1 ILHA) */}
-        {islandPositions.map(({ world, idx, x, y }) => {
-          const wPalette = getScenicPalette(world.biome.iconKey);
+        {/* CAMADA 2: ILHA CENTRAL DA TRILHA (HUB PRINCIPAL) */}
+        <div
+          className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center pointer-events-none"
+          style={{ left: `${constellation.centerX}px`, top: `${constellation.centerY}px` }}
+        >
+          <CentralTrackHubSvg
+            primary={trackTheme.palette.primary}
+            secondary={trackTheme.palette.secondary}
+            accentFoam={trackTheme.palette.oceanFoam}
+          />
+
+          {/* Placa nobre da Trilha ancorada na base da Ilha Central */}
+          <div className="-mt-8 px-5 py-2.5 rounded-2xl bg-[#071324]/92 border border-amber-300/40 backdrop-blur-xl shadow-[0_18px_40px_rgba(0,0,0,0.68)] text-center min-w-[230px] max-w-[310px]">
+            <span className="inline-flex items-center gap-1.5 text-[9.5px] font-black uppercase tracking-[0.18em] text-amber-300">
+              <Compass size={11} /> Arquipélago da Trilha
+            </span>
+            <h2 className="text-lg font-black text-white tracking-tight leading-tight truncate mt-0.5">
+              {hubTitle}
+            </h2>
+            <p className="text-[10.5px] font-bold text-slate-300/85 mt-1">
+              {worlds.length} {worlds.length === 1 ? 'ilha' : 'ilhas'} • {overallPercent}% concluído
+            </p>
+          </div>
+        </div>
+
+        {/* CAMADA 3: ILHAS 2.5D DAS DISCIPLINAS CONECTADAS AO HUB */}
+        {constellation.islands.map(({ world, idx, x, y, theme }) => {
+          const isEntering = enteringWorld?.id === world.disciplineId;
           const nextStage =
             world.stages.find((s) => s.status === 'in_progress') ||
             world.stages.find((s) => s.status === 'available') ||
@@ -268,154 +743,172 @@ export default function GamifiedArchipelagoMap({
           return (
             <div
               key={world.disciplineId}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (didDragRef.current) return;
-                onSelectWorld(world.disciplineId);
-              }}
-              className="group absolute -translate-x-1/2 -translate-y-1/2 w-[330px] cursor-pointer transition-transform duration-300 hover:-translate-y-[calc(50%+6px)]"
+              className="absolute -translate-x-1/2 -translate-y-1/2 z-20"
               style={{ left: `${x}px`, top: `${y}px` }}
             >
-              {/* Aura e espuma ao redor da ilha */}
-              <div
-                className="absolute -inset-4 rounded-[2.6rem] blur-xl opacity-35 group-hover:opacity-60 transition-opacity pointer-events-none"
-                style={{ background: wPalette.accent }}
-              />
-
-              {/* Corpo da Ilha 2.5D com falésia inferior */}
-              <div
-                className="relative rounded-[2.25rem] border-2 overflow-hidden shadow-[0_22px_45px_rgba(0,0,0,0.6),0_10px_0_#1e293b]"
-                style={{
-                  background: wPalette.skyBg,
-                  borderColor: world.isWorldSpecialist
-                    ? 'rgba(251, 191, 36, 0.85)'
-                    : 'rgba(255, 255, 255, 0.2)',
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (didDragRef.current) return;
+                  handleEnterIsland(world, x, y);
                 }}
+                className={`group relative flex flex-col items-center cursor-pointer transition-transform duration-300 focus:outline-none ${
+                  isEntering ? 'scale-110' : 'hover:-translate-y-2 hover:scale-[1.03] active:scale-[0.98]'
+                }`}
+                title={`Explorar ${world.name}`}
               >
-                <div className="p-5 pb-3 flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shrink-0 border border-white/25 shadow-lg"
-                      style={{
-                        background: `linear-gradient(135deg, ${world.biome.secondary}, ${world.biome.primary})`,
-                      }}
-                    >
-                      <ArchipelagoBiomeIcon iconKey={world.biome.iconKey} size={22} />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[9px] font-black uppercase tracking-[0.16em] text-cyan-300 block">
-                        ILHA {String(idx + 1).padStart(2, '0')} • {world.biome.badge}
-                      </span>
-                      <h3 className="text-base font-black text-white leading-snug line-clamp-2">
-                        {world.name}
-                      </h3>
-                    </div>
+                {/* Brilho sutil da ilha no hover */}
+                <div
+                  className="absolute top-6 w-[250px] h-[145px] rounded-full blur-2xl opacity-22 group-hover:opacity-48 transition-opacity pointer-events-none"
+                  style={{ background: theme.palette.primary }}
+                />
+
+                {/* Coroa flutuante se a ilha for 100% Especialista */}
+                {world.isWorldSpecialist && (
+                  <div className="rk-map-float absolute -top-5 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+                    <Crown
+                      size={28}
+                      className="text-amber-300 fill-amber-400 drop-shadow-[0_0_14px_rgba(251,191,36,0.95)]"
+                    />
                   </div>
+                )}
 
-                  {world.isWorldSpecialist && (
-                    <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black uppercase flex items-center gap-1">
-                      <Crown size={10} /> Esp.
-                    </span>
-                  )}
-                </div>
+                {/* Miniatura 2.5D real da ilha da disciplina */}
+                <MiniIslandSilhouetteSvg
+                  theme={theme}
+                  isSpecialist={world.isWorldSpecialist}
+                  width={320}
+                  height={208}
+                />
 
-                {/* Mini-trilha de fases da ilha */}
-                <div className="px-5 py-1.5 flex items-center gap-1">
-                  {world.stages.slice(0, 9).map((st) => (
+                {/* Placa Premium de Progresso ancorada na borda inferior da ilha */}
+                <div
+                  className={`-mt-7 w-[312px] rounded-2xl border backdrop-blur-2xl shadow-[0_18px_38px_rgba(0,0,0,0.62)] p-3.5 text-left transition-all ${
+                    isEntering
+                      ? 'bg-[#08192e]/96 border-cyan-300 ring-2 ring-cyan-400/50'
+                      : world.isWorldSpecialist
+                      ? 'bg-[#081526]/92 border-amber-400/65 group-hover:border-amber-300'
+                      : 'bg-[#081526]/90 border-white/18 group-hover:border-cyan-300/75 group-hover:bg-[#0b1c33]/95'
+                  }`}
+                >
+                  {/* Cabeçalho da placa: Ilha + Selo + Estrelas */}
+                  <div className="flex items-center justify-between gap-2 mb-0.5">
                     <span
-                      key={st.stageKey}
-                      className={`h-1.5 flex-1 rounded-full ${
-                        st.status === 'specialist'
-                          ? 'bg-amber-400'
-                          : st.status === 'completed'
-                          ? 'bg-emerald-400'
-                          : st.status === 'in_progress'
-                          ? 'bg-sky-400 animate-pulse'
-                          : st.status === 'available'
-                          ? 'bg-white/60'
-                          : 'bg-white/15'
-                      }`}
-                    />
-                  ))}
-                  {world.bossStage && (
-                    <Trophy
-                      size={12}
-                      className={
-                        world.bossStage.status === 'completed' ||
-                        world.bossStage.status === 'specialist'
-                          ? 'text-amber-400 shrink-0 ml-0.5'
-                          : 'text-white/30 shrink-0 ml-0.5'
-                      }
-                    />
-                  )}
-                </div>
-
-                <div className="p-5 pt-3 flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-200">
-                    <span>
-                      {world.completedStages}/{world.totalStages} fases ({world.progressPercent}%)
+                      className="text-[9.5px] font-black uppercase tracking-[0.15em] truncate"
+                      style={{ color: theme.palette.pathActive }}
+                    >
+                      ILHA {String(idx + 1).padStart(2, '0')} • {theme.badge}
                     </span>
-                    <span className="flex items-center gap-1 text-amber-300">
-                      <Star size={12} className="fill-amber-300" /> {world.earnedStars}/
-                      {world.maxStars}
+                    <span className="shrink-0 flex items-center gap-1 text-[11px] font-black text-amber-300 tabular-nums">
+                      <Star size={11} className="fill-amber-300" />
+                      {world.earnedStars}/{world.maxStars}
                     </span>
                   </div>
 
-                  <div className="w-full h-1.5 rounded-full bg-black/45 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{
-                        width: `${world.progressPercent}%`,
-                        background: `linear-gradient(90deg, ${wPalette.accent}, #34d399)`,
-                      }}
-                    />
+                  {/* Nome da Disciplina */}
+                  <h3 className="text-[14.5px] font-black text-white leading-snug truncate">
+                    {world.name}
+                  </h3>
+
+                  {/* Mini-trilha de progresso de fases + troféu do Boss */}
+                  <div className="mt-2 flex items-center gap-1">
+                    {world.stages.slice(0, 10).map((st) => (
+                      <span
+                        key={st.stageKey}
+                        className={`h-1.5 flex-1 rounded-full ${
+                          st.status === 'specialist'
+                            ? 'bg-amber-400'
+                            : st.status === 'completed'
+                            ? 'bg-emerald-400'
+                            : st.status === 'in_progress'
+                            ? 'bg-sky-400 animate-pulse'
+                            : st.status === 'available'
+                            ? 'bg-white/55'
+                            : 'bg-white/15'
+                        }`}
+                      />
+                    ))}
+                    {world.bossStage && (
+                      <Trophy
+                        size={12}
+                        className={
+                          world.bossStage.status === 'completed' ||
+                          world.bossStage.status === 'specialist'
+                            ? 'text-amber-400 shrink-0 ml-0.5'
+                            : 'text-white/30 shrink-0 ml-0.5'
+                        }
+                      />
+                    )}
                   </div>
 
-                  <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-slate-300/80 truncate">
+                  {/* Barra fina de percentual + resumo numérico */}
+                  <div className="mt-2 flex items-center gap-2.5">
+                    <div className="flex-1 h-1.5 rounded-full bg-black/50 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${world.progressPercent}%`,
+                          background: `linear-gradient(90deg, ${theme.palette.primary}, #34d399)`,
+                        }}
+                      />
+                    </div>
+                    <span className="text-[10.5px] font-black text-slate-200 tabular-nums shrink-0">
+                      {world.completedStages}/{world.totalStages} ({world.progressPercent}%)
+                    </span>
+                  </div>
+
+                  {/* Rodapé elegante: próxima fase + Explorar */}
+                  <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-300/80 font-medium truncate">
                       {nextStage ? nextStage.title : 'Ilha dominada!'}
                     </span>
                     <span className="shrink-0 font-black text-cyan-300 flex items-center gap-0.5 group-hover:translate-x-1 transition-transform">
-                      Explorar <ChevronRight size={14} />
+                      {isEntering ? 'Entrando...' : 'Explorar'}
+                      <ChevronRight size={13} />
                     </span>
                   </div>
                 </div>
-              </div>
+              </button>
             </div>
           );
         })}
       </div>
 
+      {/* Banner discreto durante o voo de entrada na ilha */}
+      {enteringWorld && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-2 rounded-full bg-[#071526]/92 border border-cyan-400/50 text-cyan-200 text-xs font-black tracking-wide shadow-[0_10px_28px_rgba(0,0,0,0.55)] backdrop-blur-xl pointer-events-none animate-in fade-in duration-150">
+          <Compass size={14} className="animate-spin text-amber-300" />
+          Abrindo {enteringWorld.name}...
+        </div>
+      )}
+
       {/* Controles de Zoom do Arquipélago */}
-<div
-  data-map-control="true"
-  onPointerDown={(e) => e.stopPropagation()}
-  className="absolute bottom-4 right-4 z-30 flex items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl"
->
+      <div
+        data-map-control="true"
+        onPointerDown={(e) => e.stopPropagation()}
+        className="absolute bottom-4 right-4 z-30 flex items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl"
+      >
         <button
           type="button"
-          onClick={() =>
-            setCam((prev) => ({ ...prev, scale: Math.max(0.45, prev.scale - 0.14) }))
-          }
-          className="w-8 h-8 rounded-full hover:bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer"
+          onClick={() => handleZoomStep(-0.14)}
+          className="w-8 h-8 rounded-full hover:bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
           title="Afastar zoom"
         >
           <ZoomOut size={15} />
         </button>
         <button
           type="button"
-          onClick={centerOnArchipelago}
-          className="text-[10px] font-black text-slate-300 px-2 cursor-pointer tabular-nums"
+          onClick={() => centerOnArchipelago(true)}
+          className="text-[10px] font-black text-slate-300 px-2 cursor-pointer tabular-nums hover:text-white transition-colors"
           title="Centralizar arquipélago"
         >
           {Math.round(cam.scale * 100)}%
         </button>
         <button
           type="button"
-          onClick={() =>
-            setCam((prev) => ({ ...prev, scale: Math.min(1.4, prev.scale + 0.14) }))
-          }
-          className="w-8 h-8 rounded-full hover:bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer"
+          onClick={() => handleZoomStep(0.14)}
+          className="w-8 h-8 rounded-full hover:bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
           title="Aproximar zoom"
         >
           <ZoomIn size={15} />
@@ -423,7 +916,7 @@ export default function GamifiedArchipelagoMap({
       </div>
 
       <div className="hidden sm:flex absolute bottom-4 left-4 z-30 items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#091526]/75 border border-white/10 text-[10px] font-bold text-slate-300/80 backdrop-blur-md pointer-events-none">
-        <Move size={12} className="text-cyan-400" /> Arraste o oceano para explorar as ilhas
+        <Move size={12} className="text-cyan-400" /> Arraste o oceano para explorar • Clique em uma ilha para navegar
       </div>
     </div>
   );

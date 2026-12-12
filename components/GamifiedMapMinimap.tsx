@@ -88,6 +88,30 @@ export default function GamifiedMapMinimap({
             strokeWidth={28}
           />
 
+          {/* Riacho em miniatura */}
+          <defs>
+            <clipPath id="rkMiniIslandClip">
+              <rect
+                x={140}
+                y={80}
+                width={layout.worldWidth - 280}
+                height={layout.worldHeight - 160}
+                rx={220}
+              />
+            </clipPath>
+          </defs>
+
+          {/* Riacho em miniatura (recortado na borda da ilha) */}
+          <path
+            d={layout.riverPath}
+            clipPath="url(#rkMiniIslandClip)"
+            fill="none"
+            stroke="rgba(56, 189, 248, 0.72)"
+            strokeWidth={54}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
           {/* Rotas em miniatura */}
           {layout.edges.map((edge) => (
             <path
@@ -99,10 +123,11 @@ export default function GamifiedMapMinimap({
                   ? edge.isSpecialist
                     ? '#fbbf24'
                     : '#34d399'
-                  : 'rgba(148, 163, 184, 0.35)'
+                  : 'rgba(226, 232, 240, 0.55)'
               }
-              strokeWidth={22}
+              strokeWidth={34}
               strokeLinecap="round"
+              strokeLinejoin="round"
             />
           ))}
 

@@ -3300,6 +3300,32 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
   animation: rkOceanWave 5.5s ease-in-out infinite;
 }
 
+@keyframes rkBoatBob {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(1.5deg);
+  }
+}
+
+@keyframes rkWaterfallFlow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -52;
+  }
+}
+
+.rk-boat-bob {
+  animation: rkBoatBob 4.2s ease-in-out infinite;
+}
+
+.rk-waterfall-flow {
+  animation: rkWaterfallFlow 1.1s linear infinite;
+}
+
 /* ========================================================= */
 /* 8.16 ANIMAÇÕES DE CELEBRAÇÃO E CONFETES (GAMIFICAÇÃO)     */
 /* ========================================================= */

@@ -1,6 +1,13 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useMemo,
+  useCallback,
+} from 'react';
 import {
   Crown,
   Star,
@@ -14,68 +21,206 @@ import {
   ZoomIn,
   ZoomOut,
   Move,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
 } from 'lucide-react';
 import { ComputedWorld, ComputedStage } from '../utils/gamificationEngine';
 import { computeIslandLayout } from '../utils/mapLayoutEngine';
-import { getScenicPalette } from './GamifiedMapScenery';
+import {
+  detectIslandTheme,
+  getIslandThemeById,
+  type RoadStyle,
+} from '../utils/islandThemes';
 import GamifiedIslandArt from './GamifiedIslandArt';
 import GamifiedMapMinimap from './GamifiedMapMinimap';
+import NeighborIslandsLayer from './NeighborIslandsLayer';
 
 interface GamifiedMapViewportProps {
   world: ComputedWorld;
   stages: ComputedStage[];
   selectedStageKey: string | null;
   onSelectStage: (stageKey: string) => void;
+  allWorlds?: ComputedWorld[];
+  onSwitchWorld?: (disciplineId: string) => void;
 }
 
-const MIN_SCALE = 0.48;
-const MAX_SCALE = 1.45;
+interface PointerPos {
+  x: number;
+  y: number;
+}
 
-export default function GamifiedMapViewport({
-  world,
-  stages,
-  selectedStageKey,
-  onSelectStage,
-}: GamifiedMapViewportProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const palette = useMemo(() => getScenicPalette(world.biome.iconKey), [world.biome.iconKey]);
-  const layout = useMemo(() => computeIslandLayout(stages), [stages]);
-
-  const [cam, setCam] = useState({ x: 0, y: 0, scale: 0.9 });
-  const [viewportSize, setViewportSize] = useState({ width: 960, height: 700 });
-  const [isAnimating, setIsAnimating] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-
-  // Refs para gestos fluidos (mouse drag + pinça mobile)
-const pointersRef = useRef<Map<number, { x: number; y: number }>>(
-  new Map<number, { x: number; y: number }>()
-);
-
-const dragStartRef = useRef<{
+interface DragState {
   x: number;
   y: number;
   camX: number;
   camY: number;
-} | null>(null);
+}
 
-const pinchStartRef = useRef<{
+interface PinchState {
   dist: number;
   scale: number;
   midX: number;
   midY: number;
   camX: number;
   camY: number;
-} | null>(null);
+}
 
-const didDragRef = useRef(false);
+const MIN_SCALE = 0.16;
+const MAX_SCALE = 1.85;
 
+export default function GamifiedMapViewport({
+  world,
+  stages,
+  selectedStageKey,
+  onSelectStage,
+  allWorlds = [],
+  onSwitchWorld,
+}: GamifiedMapViewportProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const islandTheme = useMemo(
+    () =>
+      getIslandThemeById(world.biome.themeId) ||
+      detectIslandTheme(world.name),
+    [world.biome.themeId, world.name]
+  );
+
+  const layout = useMemo(
+    () =>
+      computeIslandLayout(stages, world.disciplineId || world.name, {
+        theme: islandTheme,
+        disciplineName: world.name,
+      }),
+    [stages, world.disciplineId, world.name, islandTheme]
+  );
+
+  const roadVisual = useMemo(() => {
+    const rs: RoadStyle = layout.terrain.roadStyle;
+    const pal = islandTheme.palette;
+    if (rs === 'asphalt_road') {
+      return {
+        border: '#dbe4ee',
+        surface: '#1e293b',
+        dash: pal.roadStripe || '#facc15',
+        dashArray: '11 11',
+        bridgeDeck: '#334155',
+        bridgeInner: '#475569',
+        bridgeRail: '#e2e8f0',
+      };
+    }
+    if (rs === 'neon_circuit') {
+      return {
+        border: 'rgba(34, 211, 238, 0.65)',
+        surface: '#0f172a',
+        dash: '#22d3ee',
+        dashArray: '8 10',
+        bridgeDeck: '#1e293b',
+        bridgeInner: '#0f172a',
+        bridgeRail: '#38bdf8',
+      };
+    }
+    if (rs === 'marble_avenue') {
+      return {
+        border: 'rgba(203, 213, 225, 0.8)',
+        surface: '#d6d3d1',
+        dash: pal.roadStripe || '#a78bfa',
+        dashArray: '4 12',
+        bridgeDeck: '#94a3b8',
+        bridgeInner: '#f1f5f9',
+        bridgeRail: '#f8fafc',
+      };
+    }
+    if (rs === 'sand_track') {
+      return {
+        border: 'rgba(254, 243, 199, 0.68)',
+        surface: '#9a6b35',
+        dash: '#fef3c7',
+        dashArray: '2 14',
+        bridgeDeck: '#78350f',
+        bridgeInner: '#d4a36a',
+        bridgeRail: '#f3d5a5',
+      };
+    }
+    if (rs === 'snow_path') {
+      return {
+        border: 'rgba(224, 242, 254, 0.78)',
+        surface: '#64748b',
+        dash: '#f8fafc',
+        dashArray: '3 13',
+        bridgeDeck: '#475569',
+        bridgeInner: '#cbd5e1',
+        bridgeRail: '#e0f2fe',
+      };
+    }
+    return {
+      border: 'rgba(235, 220, 186, 0.62)',
+      surface: '#6b6356',
+      dash: 'rgba(254, 243, 199, 0.75)',
+      dashArray: '2 14',
+      bridgeDeck: '#64748b',
+      bridgeInner: '#cbd5e1',
+      bridgeRail: '#f1f5f9',
+    };
+  }, [layout.terrain.roadStyle, islandTheme.palette]);
+
+  const [cam, setCam] = useState({ x: 0, y: 0, scale: 1 });
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const [isCameraReady, setIsCameraReady] = useState(false);
+  const [isAnimating, setIsAnimating] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [focusedStageKey, setFocusedStageKey] = useState<string | null>(null);
+  const [travelingWorld, setTravelingWorld] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [isTravelFadeOut, setIsTravelFadeOut] = useState(false);
+
+  const pointersRef = useRef(new Map());
+  const dragStartRef = useRef<DragState | null>(null);
+  const pinchStartRef = useRef<PinchState | null>(null);
+  const didDragRef = useRef(false);
+  const userInteractedRef = useRef(false);
+  const travelTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  const neighborWorlds = useMemo(
+    () => allWorlds.filter((w) => w.disciplineId !== world.disciplineId),
+    [allWorlds, world.disciplineId]
+  );
+
+  // Limpa timers pendentes ao desmontar
+  useEffect(() => {
+    return () => {
+      for (const t of travelTimersRef.current) clearTimeout(t);
+      travelTimersRef.current = [];
+    };
+  }, []);
 
   const firstCurrentIdx = useMemo(
     () => stages.findIndex((s) => s.status === 'in_progress' || s.status === 'available'),
     [stages]
   );
 
-  // Centraliza a câmera com voo suave em qualquer coordenada do mundo
+  // Mede o container antes da primeira pintura na tela (evita flash/salto brusco no Mobile)
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width >= 50 && rect.height >= 50) {
+        setViewportSize((prev) =>
+          Math.abs(prev.width - rect.width) < 1 && Math.abs(prev.height - rect.height) < 1
+            ? prev
+            : { width: rect.width, height: rect.height }
+        );
+      }
+    };
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Voo suave para qualquer coordenada do mundo
   const flyToPoint = useCallback(
     (
       worldX: number,
@@ -83,18 +228,20 @@ const didDragRef = useRef(false);
       targetScale?: number,
       animate = true,
       verticalAnchor = 0.5
-    ) => {
+    ): boolean => {
       const el = containerRef.current;
-      if (!el) return;
+      if (!el) return false;
       const rect = el.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
+      if (rect.width < 50 || rect.height < 50) return false;
 
+      // Zoom confortável e nítido na fase atual (adaptado para Mobile e Desktop)
       const defaultScale =
         rect.width < 640
-          ? Math.min(0.92, Math.max(0.76, (rect.width - 32) / 360))
+          ? Math.min(0.95, Math.max(0.76, (rect.width - 28) / 348))
           : rect.width < 1100
-          ? 0.9
-          : 0.96;
+          ? 0.96
+          : 1.06;
+
       const clampedScale = Math.max(
         MIN_SCALE,
         Math.min(MAX_SCALE, targetScale ?? defaultScale)
@@ -103,42 +250,182 @@ const didDragRef = useRef(false);
       setIsAnimating(animate);
       setCam({
         scale: clampedScale,
-        x: rect.width / 2 - worldX * clampedScale,
-        y: rect.height * verticalAnchor - worldY * clampedScale,
+        x: Math.round(rect.width / 2 - worldX * clampedScale),
+        y: Math.round(rect.height * verticalAnchor - worldY * clampedScale),
       });
+      return true;
     },
     []
   );
 
-  // Enquadra nó + placa inteira (sem cortar no mobile e sem deixar metade da tela em oceano vazio)
   const focusOnNode = useCallback(
-    (nodeIdx: number, animate = true) => {
+    (nodeIdx: number, animate = true): boolean => {
       const targetNode = layout.nodes[nodeIdx] || layout.nodes[0];
-      if (!targetNode) return;
+      if (!targetNode) return false;
       const labelOnRight = targetNode.isBranch
         ? targetNode.branchSide === 'right'
         : targetNode.branchSide === 'left';
-      const visualCenterX = targetNode.x + (labelOnRight ? 115 : -115);
-      flyToPoint(visualCenterX, targetNode.y, undefined, animate, 0.3);
+      const offset = 116;
+      const visualCenterX = targetNode.x + (labelOnRight ? offset : -offset);
+      return flyToPoint(visualCenterX, targetNode.y, undefined, animate, 0.5);
     },
     [layout.nodes, flyToPoint]
   );
 
-  const initialFocusKeyRef = useRef<string>('');
+  const initialFocusKeyRef = useRef('');
 
-  // Foca automaticamente na fase atual ao abrir o mundo ou trocar de jornada
+  // Sincroniza foco quando o pai altera a fase selecionada
   useEffect(() => {
-    if (!viewportSize.width || !viewportSize.height) return;
-    const focusKey = `${world.disciplineId}:${stages[0]?.stageKey || ''}:${stages.length}`;
-    if (initialFocusKeyRef.current === focusKey) return;
-    initialFocusKeyRef.current = focusKey;
+    if (selectedStageKey) {
+      setFocusedStageKey(selectedStageKey);
+    }
+  }, [selectedStageKey]);
 
-    const idx = firstCurrentIdx >= 0 ? firstCurrentIdx : 0;
-    const raf = requestAnimationFrame(() => focusOnNode(idx, false));
-    return () => cancelAnimationFrame(raf);
-  }, [world.disciplineId, stages, firstCurrentIdx, viewportSize.width, viewportSize.height, focusOnNode]);
+  // Ao trocar de disciplina, prepara a câmera já enquadrada sem salto visível
+  useLayoutEffect(() => {
+    for (const t of travelTimersRef.current) clearTimeout(t);
+    travelTimersRef.current = [];
+    userInteractedRef.current = false;
+    initialFocusKeyRef.current = '';
+    setFocusedStageKey(null);
+    setTravelingWorld(null);
+    setIsTravelFadeOut(false);
+    setIsCameraReady(false);
+  }, [world.disciplineId]);
 
-  // Zoom no cursor via scroll do mouse (listener não-passivo para evitar scroll da página)
+  // Voo com zoom suave na miniatura vizinha -> carrega a nova disciplina
+  const handleSelectNeighborWorld = useCallback(
+    (targetWorld: ComputedWorld, pos: { x: number; y: number }) => {
+      if (!onSwitchWorld || travelingWorld) return;
+      userInteractedRef.current = true;
+      setTravelingWorld({ id: targetWorld.disciplineId, name: targetWorld.name });
+
+      // Zoom suave aproximando na miniatura clicada
+      flyToPoint(pos.x, pos.y, 1.42, true, 0.5);
+
+      const t1 = setTimeout(() => {
+        setIsTravelFadeOut(true);
+      }, 360);
+
+      const t2 = setTimeout(() => {
+        onSwitchWorld(targetWorld.disciplineId);
+      }, 520);
+
+      travelTimersRef.current = [t1, t2];
+    },
+    [onSwitchWorld, travelingWorld, flyToPoint]
+  );
+
+  // Enquadra diretamente na fase atual ANTES de exibir o mapa (zero mudança brusca)
+  useLayoutEffect(() => {
+    if (viewportSize.width < 50 || viewportSize.height < 50) return;
+
+    if (layout.nodes.length === 0) {
+      setIsCameraReady(true);
+      return;
+    }
+
+    const targetStageKey =
+      firstCurrentIdx >= 0 ? stages[firstCurrentIdx]?.stageKey : stages[0]?.stageKey;
+    const nodeIdx = Math.max(
+      0,
+      layout.nodes.findIndex((n) => n.stage.stageKey === targetStageKey)
+    );
+
+    const focusKey = `${world.disciplineId}:${targetStageKey || ''}:${layout.nodes.length}:${Math.round(viewportSize.width)}x${Math.round(viewportSize.height)}`;
+    if (initialFocusKeyRef.current === focusKey) {
+      setIsCameraReady(true);
+      return;
+    }
+    if (
+      userInteractedRef.current &&
+      initialFocusKeyRef.current.startsWith(`${world.disciplineId}:`)
+    ) {
+      setIsCameraReady(true);
+      return;
+    }
+
+    if (focusOnNode(nodeIdx, false)) {
+      initialFocusKeyRef.current = focusKey;
+      setIsCameraReady(true);
+    }
+  }, [
+    world.disciplineId,
+    stages,
+    layout.nodes,
+    firstCurrentIdx,
+    viewportSize.width,
+    viewportSize.height,
+    focusOnNode,
+  ]);
+
+  // Índice de referência para navegação sequencial com setas (parte da última fase clicada ou da fase atual)
+  const activeFocusIdx = useMemo(() => {
+    if (layout.nodes.length === 0) return -1;
+    if (focusedStageKey) {
+      const idx = layout.nodes.findIndex((n) => n.stage.stageKey === focusedStageKey);
+      if (idx >= 0) return idx;
+    }
+    if (selectedStageKey) {
+      const idx = layout.nodes.findIndex((n) => n.stage.stageKey === selectedStageKey);
+      if (idx >= 0) return idx;
+    }
+    const curKey =
+      firstCurrentIdx >= 0 ? stages[firstCurrentIdx]?.stageKey : stages[0]?.stageKey;
+    const curIdx = layout.nodes.findIndex((n) => n.stage.stageKey === curKey);
+    return curIdx >= 0 ? curIdx : 0;
+  }, [layout.nodes, focusedStageKey, selectedStageKey, firstCurrentIdx, stages]);
+
+  // Navega entre fases (setas do teclado no Desktop ou botões de seta no Mobile)
+  const stepStageNavigation = useCallback(
+    (delta: -1 | 1, source: 'keyboard' | 'mobile_button') => {
+      if (layout.nodes.length === 0) return;
+      const baseIdx = activeFocusIdx >= 0 ? activeFocusIdx : 0;
+      const nextIdx = Math.max(0, Math.min(layout.nodes.length - 1, baseIdx + delta));
+      const nextNode = layout.nodes[nextIdx];
+      if (!nextNode) return;
+
+      userInteractedRef.current = true;
+      setFocusedStageKey(nextNode.stage.stageKey);
+      focusOnNode(nextIdx, true);
+
+      // No Desktop (painel lateral), sincroniza a seleção; no Mobile, mantém o modal fechado até o usuário clicar na fase
+      if (source === 'keyboard' && viewportSize.width >= 1024) {
+        onSelectStage(nextNode.stage.stageKey);
+      }
+    },
+    [layout.nodes, activeFocusIdx, focusOnNode, viewportSize.width, onSelectStage]
+  );
+
+  // Atalhos das setas do teclado (→ / ↑ avança no percurso | ← / ↓ volta)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        stepStageNavigation(1, 'keyboard');
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        stepStageNavigation(-1, 'keyboard');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [stepStageNavigation]);
+
+  // Zoom no cursor via scroll
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -148,8 +435,9 @@ const didDragRef = useRef(false);
       const rect = el.getBoundingClientRect();
       const mouseX = e.clientX - rect.left;
       const mouseY = e.clientY - rect.top;
-      const factor = e.deltaY < 0 ? 1.1 : 0.91;
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
 
+      userInteractedRef.current = true;
       setIsAnimating(false);
       setCam((prev) => {
         const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor));
@@ -167,11 +455,9 @@ const didDragRef = useRef(false);
   }, []);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    // Nunca intercepta cliques nos controles flutuantes (zoom, radar, fase atual)
-    if ((e.target as HTMLElement).closest('[data-map-control="true"]')) {
-      return;
-    }
+    if ((e.target as HTMLElement).closest('[data-map-control="true"]')) return;
 
+    userInteractedRef.current = true;
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     setIsAnimating(false);
 
@@ -186,7 +472,7 @@ const didDragRef = useRef(false);
       };
       pinchStartRef.current = null;
     } else if (pointersRef.current.size === 2) {
-      const pts = Array.from(pointersRef.current.values());
+      const pts = Array.from(pointersRef.current.values()) as PointerPos[];
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
       const rect = containerRef.current?.getBoundingClientRect();
       const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left || 0);
@@ -209,7 +495,7 @@ const didDragRef = useRef(false);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointersRef.current.size === 2 && pinchStartRef.current) {
-      const pts = Array.from(pointersRef.current.values());
+      const pts = Array.from(pointersRef.current.values()) as PointerPos[];
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
       const p0 = pinchStartRef.current;
       const nextScale = Math.max(
@@ -230,7 +516,6 @@ const didDragRef = useRef(false);
       const dy = e.clientY - dragStartRef.current.y;
       if (!didDragRef.current && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
         didDragRef.current = true;
-        // Só captura o ponteiro quando realmente arrastar (não bloqueia cliques simples)
         try {
           (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
         } catch {}
@@ -262,6 +547,7 @@ const didDragRef = useRef(false);
   };
 
   const handleZoomStep = (delta: number) => {
+    userInteractedRef.current = true;
     const el = containerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -280,9 +566,42 @@ const didDragRef = useRef(false);
   };
 
   const handleCenterCurrent = () => {
-    const idx = firstCurrentIdx >= 0 ? firstCurrentIdx : 0;
-    focusOnNode(idx, true);
+    const curKey =
+      firstCurrentIdx >= 0 ? stages[firstCurrentIdx]?.stageKey : stages[0]?.stageKey;
+    const nodeIdx = Math.max(
+      0,
+      layout.nodes.findIndex((n) => n.stage.stageKey === curKey)
+    );
+    if (curKey) setFocusedStageKey(curKey);
+    focusOnNode(nodeIdx, true);
   };
+
+  const fitWholeIsland = useCallback(() => {
+    userInteractedRef.current = true;
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    // Quando há ilhas vizinhas na trilha, abre um pouco mais o panorama para exibi-las no horizonte!
+    const hasNeighbors = neighborWorlds.length > 0 && Boolean(onSwitchWorld);
+    const spanW = hasNeighbors ? layout.worldWidth + 1150 : layout.worldWidth;
+    const spanH = hasNeighbors ? layout.worldHeight + 920 : layout.worldHeight;
+
+    const fitScale = Math.max(
+      MIN_SCALE,
+      Math.min(
+        0.92,
+        Math.min((rect.width - 36) / spanW, (rect.height - 36) / spanH)
+      )
+    );
+    setIsAnimating(true);
+    setCam({
+      scale: fitScale,
+      x: Math.round((rect.width - layout.worldWidth * fitScale) / 2),
+      y: Math.round((rect.height - layout.worldHeight * fitScale) / 2),
+    });
+  }, [layout.worldWidth, layout.worldHeight, neighborWorlds.length, onSwitchWorld]);
 
   return (
     <div
@@ -294,29 +613,51 @@ const didDragRef = useRef(false);
       className={`flex-1 min-w-0 h-full relative overflow-hidden touch-none select-none ${
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
-      style={{ background: palette.skyBg }}
+      style={{
+        background: `radial-gradient(ellipse at 50% 38%, ${islandTheme.palette.oceanShallow} 0%, ${islandTheme.palette.oceanDeep} 60%, #041122 100%)`,
+      }}
     >
-      {/* MUND0 2D TRANSFORMÁVEL (PAN 360° + ZOOM) */}
+      {/* MUNDO 2D (ABRE JÁ ENQUADRADO NA FASE ATUAL SEM SALTO BRUSCO) */}
       <div
-        className="absolute top-0 left-0 origin-top-left will-change-transform"
+        className="absolute top-0 left-0 origin-top-left"
         style={{
           width: `${layout.worldWidth}px`,
           height: `${layout.worldHeight}px`,
-          transform: `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.scale})`,
+          opacity: isCameraReady && !isTravelFadeOut ? 1 : 0,
+          transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})`,
           transition: isAnimating
-            ? 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)'
-            : 'none',
+            ? 'transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease-out'
+            : 'opacity 0.22s ease-out',
         }}
       >
-        {/* ARTE 2.5D DA ILHA: OCEANO, ESPUMA, FALÉSIA, MICRO-TEXTURAS E CENÁRIO SEM COLISÃO */}
-        <GamifiedIslandArt biome={world.biome} layout={layout} />
+        {/* CAMADA 1: ARTE 2.5D DA ILHA, RELEVO, CACHOEIRA, RIACHO E MONUMENTOS */}
+        <GamifiedIslandArt
+          biome={world.biome}
+          layout={layout}
+          disciplineName={world.name}
+        />
 
-        {/* ESTRADAS PRINCIPAIS & BIFURCAÇÕES */}
+        {/* CAMADA 1B: MINIATURAS DE ILHAS VIZINHAS NO OCEANO (NAVEGAÇÃO FLUIDA ENTRE DISCIPLINAS) */}
+        {neighborWorlds.length > 0 && onSwitchWorld && (
+          <NeighborIslandsLayer
+            neighborWorlds={neighborWorlds}
+            worldWidth={layout.worldWidth}
+            worldHeight={layout.worldHeight}
+            islandCx={layout.terrain.cx}
+            islandCy={layout.terrain.cy}
+            islandRx={layout.terrain.rx}
+            islandRy={layout.terrain.ry}
+            travelingWorldId={travelingWorld?.id || null}
+            didDragRef={didDragRef}
+            onSelectNeighbor={handleSelectNeighborWorld}
+          />
+        )}
+
+        {/* CAMADA 2: PONTES DE PEDRA + TRILHAS PRINCIPAIS & BIFURCAÇÕES */}
         <svg
           width={layout.worldWidth}
           height={layout.worldHeight}
           viewBox={`0 0 ${layout.worldWidth} ${layout.worldHeight}`}
-          preserveAspectRatio="none"
           className="absolute inset-0 pointer-events-none z-10"
         >
           <defs>
@@ -329,128 +670,484 @@ const didDragRef = useRef(false);
             </filter>
           </defs>
 
-          {/* ESTRADAS PRINCIPAIS & BIFURCAÇÕES */}
-          {layout.edges.map((edge) => (
-            <g key={edge.id}>
-              {/* Sombra projetada */}
-              <path
-                d={edge.pathD}
-                fill="none"
-                stroke="rgba(2, 6, 23, 0.58)"
-                strokeWidth={edge.isBranch ? 24 : 34}
-                strokeLinecap="round"
-                transform="translate(0, 7)"
+          {/* BASE DAS PONTES (ADAPTADAS AO ESTILO DA VIA) */}
+          {layout.bridges.map((br) => (
+            <g
+              key={`${br.id}-deck`}
+              transform={`translate(${br.x}, ${br.y}) rotate(${br.angleDeg})`}
+            >
+              <rect
+                x="-48"
+                y="-22"
+                width="96"
+                height="48"
+                rx="10"
+                fill="rgba(2, 10, 24, 0.5)"
+                transform="translate(0, 8)"
               />
-              {/* Borda da pista */}
-              <path
-                d={edge.pathD}
-                fill="none"
-                stroke={
-                  edge.isDone
-                    ? 'rgba(52, 211, 153, 0.45)'
-                    : edge.isBranch
-                    ? 'rgba(168, 85, 247, 0.28)'
-                    : 'rgba(148, 163, 184, 0.22)'
-                }
-                strokeWidth={edge.isBranch ? 19 : 27}
-                strokeLinecap="round"
+              <rect
+                x="-48"
+                y="-24"
+                width="96"
+                height="48"
+                rx="9"
+                fill={roadVisual.bridgeDeck}
+                stroke="#334155"
+                strokeWidth="2"
               />
-              {/* Pavimento */}
-              <path
-                d={edge.pathD}
-                fill="none"
-                stroke={edge.isDone ? '#064e3b' : '#1e293b'}
-                strokeWidth={edge.isBranch ? 14 : 21}
-                strokeLinecap="round"
-              />
-              {/* Núcleo luminoso ou tracejado */}
-              {edge.isDone ? (
-                <>
+              <rect x="-44" y="-19" width="88" height="38" rx="6" fill={roadVisual.bridgeInner} />
+            </g>
+          ))}
+
+          {/* TRILHAS / AVENIDAS / CIRCUITOS */}
+          {layout.edges.map((edge) => {
+            const isUrbanStreet = Boolean(layout.terrain.urbanLayout);
+
+            // Setas direcionais discretas no asfalto urbano para mostrar claramente o sentido da próxima fase
+            const directionChevrons: Array<{ x: number; y: number; angle: number }> = [];
+            if (isUrbanStreet && edge.samplePoints.length >= 6) {
+              const pts = edge.samplePoints;
+              const fractions = pts.length >= 16 ? [0.34, 0.66] : [0.5];
+              for (const frac of fractions) {
+                const idx = Math.max(1, Math.min(pts.length - 2, Math.floor(pts.length * frac)));
+                const pPrev = pts[idx - 1];
+                const pCur = pts[idx];
+                const pNext = pts[idx + 1];
+                const angle = (Math.atan2(pNext.y - pPrev.y, pNext.x - pPrev.x) * 180) / Math.PI;
+                directionChevrons.push({ x: pCur.x, y: pCur.y, angle });
+              }
+            }
+
+            return (
+              <g key={edge.id}>
+                {!isUrbanStreet && (
                   <path
                     d={edge.pathD}
                     fill="none"
-                    stroke={edge.isSpecialist ? '#fbbf24' : '#34d399'}
-                    strokeWidth={edge.isBranch ? 6 : 9}
-                    strokeLinecap="round"
-                    filter="url(#rkRoadGlow2D)"
+                    stroke="rgba(2, 10, 22, 0.46)"
+                    strokeWidth={edge.isBranch ? 24 : 34}
+                    strokeLinecap="butt"
+                    strokeLinejoin="round"
+                    transform="translate(0, 7)"
                   />
-                  {edge.isActive && (
-                    <path
-                      d={edge.pathD}
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth={3}
-                      strokeDasharray="10 15"
-                      strokeLinecap="round"
-                      className="rk-map-path-flow"
-                    />
-                  )}
-                </>
-              ) : (
+                )}
                 <path
                   d={edge.pathD}
                   fill="none"
                   stroke={
-                    edge.isBranch
-                      ? 'rgba(216, 180, 254, 0.5)'
-                      : 'rgba(226, 232, 240, 0.42)'
+                    edge.isDone
+                      ? edge.isSpecialist
+                        ? 'rgba(253, 224, 71, 0.85)'
+                        : 'rgba(110, 231, 183, 0.78)'
+                      : edge.isBranch
+                      ? 'rgba(216, 180, 254, 0.6)'
+                      : isUrbanStreet
+                      ? '#f1f5f9'
+                      : roadVisual.border
                   }
-                  strokeWidth={3.5}
-                  strokeDasharray={edge.isBranch ? '6 10' : '10 14'}
+                  strokeWidth={edge.isBranch ? 20 : isUrbanStreet ? 34 : 27}
+                  strokeLinecap="butt"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d={edge.pathD}
+                  fill="none"
+                  stroke={
+                    edge.isDone
+                      ? edge.isSpecialist
+                        ? '#b45309'
+                        : '#0f766e'
+                      : isUrbanStreet
+                      ? '#131c2e'
+                      : roadVisual.surface
+                  }
+                  strokeWidth={edge.isBranch ? 14 : isUrbanStreet ? 26 : 19}
+                  strokeLinecap="butt"
+                  strokeLinejoin="round"
+                />
+                {edge.isDone ? (
+                  <>
+                    <path
+                      d={edge.pathD}
+                      fill="none"
+                      stroke={edge.isSpecialist ? '#fde047' : '#34d399'}
+                      strokeWidth={edge.isBranch ? 6 : isUrbanStreet ? 10 : 9}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      filter="url(#rkRoadGlow2D)"
+                    />
+                    {edge.isActive && (
+                      <path
+                        d={edge.pathD}
+                        fill="none"
+                        stroke="#fffbeb"
+                        strokeWidth={3.5}
+                        strokeDasharray="10 16"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="rk-map-path-flow"
+                      />
+                    )}
+                  </>
+                ) : (
+                  <path
+                    d={edge.pathD}
+                    fill="none"
+                    stroke={
+                      edge.isBranch
+                        ? 'rgba(243, 232, 255, 0.78)'
+                        : roadVisual.dash
+                    }
+                    strokeWidth={edge.isBranch ? 4 : isUrbanStreet ? 4.5 : 5}
+                    strokeDasharray={roadVisual.dashArray}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
+
+                {/* Setas direcionais discretas indicando a ordem da trilha na avenida */}
+                {directionChevrons.map((ch, idx) => (
+                  <g
+                    key={`ch-${edge.id}-${idx}`}
+                    transform={`translate(${ch.x}, ${ch.y}) rotate(${ch.angle})`}
+                  >
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="9.5"
+                      fill={
+                        edge.isDone
+                          ? edge.isSpecialist
+                            ? '#92400e'
+                            : '#065f46'
+                          : '#0f172a'
+                      }
+                      stroke={
+                        edge.isDone
+                          ? edge.isSpecialist
+                            ? '#fde047'
+                            : '#6ee7b7'
+                          : roadVisual.dash
+                      }
+                      strokeWidth="1.6"
+                    />
+                    <path
+                      d="M -2.5 -4 L 3.5 0 L -2.5 4"
+                      fill="none"
+                      stroke={edge.isDone ? '#fffbeb' : roadVisual.dash}
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                ))}
+              </g>
+            );
+          })}
+
+          {/* ESCADARIAS VERTICAIS NO PAREDÃO + PASSARELAS DE BORDA (ESTILO SUPER MARIO WORLD) */}
+          {layout.stairs.map((st) => {
+            if (st.kind === 'stone_pass') {
+              // Passarela de madeira/pedra nas saídas traseiras (norte) dos platôs
+              return (
+                <g
+                  key={st.id}
+                  transform={`translate(${st.top.x}, ${st.top.y}) rotate(${st.angleDeg})`}
+                >
+                  <rect
+                    x="-24"
+                    y="-16"
+                    width="48"
+                    height="36"
+                    rx="5"
+                    fill="rgba(2, 10, 22, 0.35)"
+                    transform="translate(0, 5)"
+                  />
+                  <rect
+                    x="-24"
+                    y="-16"
+                    width="48"
+                    height="32"
+                    rx="4"
+                    fill="#785233"
+                    stroke="#3f2715"
+                    strokeWidth="1.6"
+                  />
+                  {[-18, -10, -2, 6, 14].map((px) => (
+                    <rect
+                      key={px}
+                      x={px}
+                      y="-13"
+                      width="6"
+                      height="26"
+                      rx="1"
+                      fill="#b88456"
+                      stroke="#5c3a21"
+                      strokeWidth="0.9"
+                    />
+                  ))}
+                  {st.isDone && (
+                    <line
+                      x1="-22"
+                      y1="0"
+                      x2="22"
+                      y2="0"
+                      stroke={st.isSpecialist ? '#fde047' : '#34d399'}
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                      opacity="0.72"
+                    />
+                  )}
+                  <rect x="-24" y="-19" width="48" height="4.5" rx="2" fill="#d9b282" stroke="#5c3a21" strokeWidth="1" />
+                  <rect x="-24" y="14.5" width="48" height="4.5" rx="2" fill="#c99e6b" stroke="#5c3a21" strokeWidth="1" />
+                </g>
+              );
+            }
+
+            // ESCADARIA 2.5D VERTICAL ENCAIXADA NO PAREDÃO MARROM (EXATO AO RASCUNHO!)
+            const hw = st.isBranch ? 9.5 : 13.5;
+            const TL = { x: st.top.x - st.tau.x * hw, y: st.top.y - st.tau.y * hw };
+            const TR = { x: st.top.x + st.tau.x * hw, y: st.top.y + st.tau.y * hw };
+            const BL = { x: TL.x, y: TL.y + st.cliffH };
+            const BR = { x: TR.x, y: TR.y + st.cliffH };
+
+            const stepsCount = st.cliffH >= 25 ? 5 : 4;
+
+            return (
+              <g key={st.id}>
+                {/* Sombra suave no sopé da escadaria apoiada na grama */}
+                <polygon
+                  points={`${BL.x - 1},${BL.y + 1} ${BR.x + 1},${BR.y + 1} ${BR.x + 1},${BR.y + 7} ${BL.x - 1},${BL.y + 7}`}
+                  fill="rgba(2, 10, 22, 0.36)"
+                />
+
+                {/* Corpo da escada acompanhando 100% da queda vertical da falésia */}
+                <polygon
+                  points={`${TL.x},${TL.y} ${TR.x},${TR.y} ${BR.x},${BR.y} ${BL.x},${BL.y}`}
+                  fill="#6e6559"
+                  stroke="#3b342c"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+
+                {/* Degraus individuais PARALELOS à curva da borda do platô */}
+                {Array.from({ length: stepsCount }).map((_, idx) => {
+                  const y0 = (idx / stepsCount) * st.cliffH;
+                  const yMid = ((idx + 0.56) / stepsCount) * st.cliffH;
+                  const y1 = ((idx + 1) / stepsCount) * st.cliffH;
+
+                  const treadColor =
+                    idx === 0 ? '#ebe2d0' : idx < stepsCount - 1 ? '#d8ceba' : '#c2b6a1';
+
+                  return (
+                    <g key={idx}>
+                      {/* Piso iluminado do degrau */}
+                      <polygon
+                        points={`${TL.x},${TL.y + y0} ${TR.x},${TR.y + y0} ${TR.x},${TR.y + yMid} ${TL.x},${TL.y + yMid}`}
+                        fill={treadColor}
+                      />
+                      {/* Espelho sombreado do degrau (dá profundidade real de descida) */}
+                      <polygon
+                        points={`${TL.x},${TL.y + yMid} ${TR.x},${TR.y + yMid} ${TR.x},${TR.y + y1} ${TL.x},${TL.y + y1}`}
+                        fill="#786e61"
+                      />
+                      <line
+                        x1={TL.x}
+                        y1={TL.y + y1}
+                        x2={TR.x}
+                        y2={TR.y + y1}
+                        stroke="#423a31"
+                        strokeWidth="1.15"
+                      />
+                    </g>
+                  );
+                })}
+
+                {/* Linha de luz subindo os degraus quando o trecho já está conquistado */}
+                {st.isDone && (
+                  <line
+                    x1={st.top.x}
+                    y1={st.top.y + 1}
+                    x2={st.bottom.x}
+                    y2={st.bottom.y - 1}
+                    stroke={st.isSpecialist ? '#fde047' : '#34d399'}
+                    strokeWidth={st.isBranch ? 4.5 : 6.5}
+                    strokeLinecap="round"
+                    opacity="0.72"
+                  />
+                )}
+
+                {/* Laterais verticais de cantaria unindo o meio-fio de cima ao de baixo */}
+                <line
+                  x1={TL.x}
+                  y1={TL.y}
+                  x2={BL.x}
+                  y2={BL.y}
+                  stroke="#3b342c"
+                  strokeWidth="5.2"
                   strokeLinecap="round"
                 />
-              )}
+                <line
+                  x1={TL.x}
+                  y1={TL.y}
+                  x2={BL.x}
+                  y2={BL.y}
+                  stroke="#ebdcba"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={TR.x}
+                  y1={TR.y}
+                  x2={BR.x}
+                  y2={BR.y}
+                  stroke="#3b342c"
+                  strokeWidth="5.2"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={TR.x}
+                  y1={TR.y}
+                  x2={BR.x}
+                  y2={BR.y}
+                  stroke="#ebdcba"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                />
+              </g>
+            );
+          })}
+
+          {/* PARAPEITOS E PILARES DAS PONTES */}
+          {layout.bridges.map((br) => (
+            <g
+              key={`${br.id}-rails`}
+              transform={`translate(${br.x}, ${br.y}) rotate(${br.angleDeg})`}
+            >
+              <rect
+                x="-46"
+                y="-27"
+                width="92"
+                height="8"
+                rx="3.5"
+                fill="#f1f5f9"
+                stroke="#64748b"
+                strokeWidth="1.5"
+              />
+              <rect
+                x="-46"
+                y="19"
+                width="92"
+                height="8"
+                rx="3.5"
+                fill="#e2e8f0"
+                stroke="#64748b"
+                strokeWidth="1.5"
+              />
+              <rect
+                x="-48"
+                y="-29"
+                width="11"
+                height="12"
+                rx="3"
+                fill="#fef3c7"
+                stroke="#64748b"
+                strokeWidth="1.5"
+              />
+              <rect
+                x="37"
+                y="-29"
+                width="11"
+                height="12"
+                rx="3"
+                fill="#fef3c7"
+                stroke="#64748b"
+                strokeWidth="1.5"
+              />
+              <rect
+                x="-48"
+                y="17"
+                width="11"
+                height="12"
+                rx="3"
+                fill="#fef3c7"
+                stroke="#64748b"
+                strokeWidth="1.5"
+              />
+              <rect
+                x="37"
+                y="17"
+                width="11"
+                height="12"
+                rx="3"
+                fill="#fef3c7"
+                stroke="#64748b"
+                strokeWidth="1.5"
+              />
             </g>
           ))}
         </svg>
 
-        {/* NÓS INTERATIVOS 2.5D + CARDS LIMPOS */}
+        {/* CAMADA 3: NÓS 2.5D INTERATIVOS (MÓDULOS GRANDES + SUBFASES MENORES) + CARDS PROGRESSIVOS */}
         {layout.nodes.map((node) => {
-          const { stage, index, x, y, isBranch, branchSide, parentLabel, shortTitle } = node;
+          const {
+            stage,
+            index,
+            x,
+            y,
+            isBranch,
+            isSubStage,
+            branchSide,
+            parentLabel,
+            shortTitle,
+          } = node;
           const isSelected = selectedStageKey === stage.stageKey;
+          const isFocused = focusedStageKey === stage.stageKey;
+          const isHighlighted = isFocused || (!focusedStageKey && isSelected);
           const isCurrentTarget = index === firstCurrentIdx;
           const isLocked = stage.status === 'locked';
           const isCompleted = stage.status === 'completed';
           const isSpecialist = stage.status === 'specialist';
           const isInProgress = stage.status === 'in_progress';
           const nodeNumber = String(index + 1).padStart(2, '0');
+          const depthPx = isSubStage ? 5 : 8;
 
           const labelOnRight = isBranch ? branchSide === 'right' : branchSide === 'left';
 
           let diskStyle: React.CSSProperties = {
             background: 'linear-gradient(180deg, #64748b 0%, #334155 100%)',
-            boxShadow: '0 8px 0 #1e293b, 0 14px 26px rgba(0,0,0,0.55)',
+            boxShadow: `0 ${depthPx}px 0 #1e293b, 0 12px 22px rgba(0,0,0,0.52)`,
             borderColor: 'rgba(255,255,255,0.22)',
           };
 
           if (isSpecialist) {
             diskStyle = {
               background: 'linear-gradient(180deg, #fef08a 0%, #f59e0b 100%)',
-              boxShadow: '0 8px 0 #92400e, 0 0 32px rgba(251, 191, 36, 0.72)',
+              boxShadow: `0 ${depthPx}px 0 #92400e, 0 0 28px rgba(251, 191, 36, 0.72)`,
               borderColor: '#fef9c3',
             };
           } else if (isCompleted) {
             diskStyle = {
               background: 'linear-gradient(180deg, #4ade80 0%, #059669 100%)',
-              boxShadow: '0 8px 0 #065f46, 0 0 26px rgba(16, 185, 129, 0.58)',
+              boxShadow: `0 ${depthPx}px 0 #065f46, 0 0 24px rgba(16, 185, 129, 0.58)`,
               borderColor: '#bbf7d0',
             };
           } else if (isInProgress || isCurrentTarget) {
             diskStyle = {
               background: 'linear-gradient(180deg, #38bdf8 0%, #0284c7 100%)',
-              boxShadow: '0 8px 0 #075985, 0 0 36px rgba(56, 189, 248, 0.8)',
+              boxShadow: `0 ${depthPx}px 0 #075985, 0 0 34px rgba(56, 189, 248, 0.8)`,
               borderColor: '#e0f2fe',
             };
           } else if (stage.isBoss && !isLocked) {
             diskStyle = {
               background: 'linear-gradient(180deg, #c084fc 0%, #6d28d9 100%)',
-              boxShadow: '0 8px 0 #4c1d95, 0 0 28px rgba(168, 85, 247, 0.65)',
+              boxShadow: `0 ${depthPx}px 0 #4c1d95, 0 0 28px rgba(168, 85, 247, 0.65)`,
               borderColor: '#f3e8ff',
             };
           } else if (!isLocked) {
             diskStyle = {
               background: `linear-gradient(180deg, ${world.biome.primary} 0%, ${world.biome.secondary} 100%)`,
-              boxShadow: '0 8px 0 #0f172a, 0 12px 24px rgba(0,0,0,0.45)',
+              boxShadow: `0 ${depthPx}px 0 #0f172a, 0 10px 20px rgba(0,0,0,0.45)`,
               borderColor: 'rgba(255,255,255,0.45)',
             };
           }
@@ -458,25 +1155,49 @@ const didDragRef = useRef(false);
           const handleNodeClick = (e: React.MouseEvent) => {
             e.stopPropagation();
             if (didDragRef.current) return;
+            userInteractedRef.current = true;
+            setFocusedStageKey(stage.stageKey);
+            const targetNodeIdx = layout.nodes.findIndex(
+              (n) => n.stage.stageKey === stage.stageKey
+            );
+            if (targetNodeIdx >= 0) {
+              focusOnNode(targetNodeIdx, true);
+            }
             onSelectStage(stage.stageKey);
           };
+
+          const showCard = isHighlighted || isCurrentTarget;
 
           return (
             <div
               key={stage.stageKey}
-              className="absolute -translate-x-1/2 -translate-y-1/2 z-20"
+              className={`absolute -translate-x-1/2 -translate-y-1/2 ${
+                isHighlighted ? 'z-30' : isCurrentTarget ? 'z-[25]' : 'z-20'
+              }`}
               style={{ left: `${x}px`, top: `${y}px` }}
             >
-              <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 w-[78px] h-5 rounded-full bg-black/48 blur-[2px] pointer-events-none" />
+              <div
+                className={`absolute left-1/2 -translate-x-1/2 rounded-full bg-black/48 blur-[2px] pointer-events-none ${
+                  isSubStage ? '-bottom-2 w-[54px] h-3.5' : '-bottom-3 w-[78px] h-5'
+                }`}
+              />
 
               {(isCurrentTarget || isInProgress) && (
-                <span className="rk-map-node-pulse absolute -inset-3.5 rounded-full pointer-events-none" />
+                <span
+                  className={`rk-map-node-pulse absolute rounded-full pointer-events-none ${
+                    isSubStage ? '-inset-2.5' : '-inset-3.5'
+                  }`}
+                />
               )}
 
               {isInProgress && (
                 <svg
                   viewBox="0 0 92 92"
-                  className="absolute -inset-3 w-[calc(100%+24px)] h-[calc(100%+24px)] -rotate-90 pointer-events-none"
+                  className={`absolute -rotate-90 pointer-events-none ${
+                    isSubStage
+                      ? '-inset-2 w-[calc(100%+16px)] h-[calc(100%+16px)]'
+                      : '-inset-3 w-[calc(100%+24px)] h-[calc(100%+24px)]'
+                  }`}
                 >
                   <circle
                     cx="46"
@@ -484,7 +1205,7 @@ const didDragRef = useRef(false);
                     r="42"
                     fill="none"
                     stroke="rgba(255,255,255,0.16)"
-                    strokeWidth="4.5"
+                    strokeWidth={isSubStage ? '5.5' : '4.5'}
                   />
                   <circle
                     cx="46"
@@ -492,7 +1213,7 @@ const didDragRef = useRef(false);
                     r="42"
                     fill="none"
                     stroke="#7dd3fc"
-                    strokeWidth="5"
+                    strokeWidth={isSubStage ? '6' : '5'}
                     strokeLinecap="round"
                     strokeDasharray={`${2 * Math.PI * 42}`}
                     strokeDashoffset={`${2 * Math.PI * 42 * (1 - stage.progressPercent / 100)}`}
@@ -501,7 +1222,11 @@ const didDragRef = useRef(false);
               )}
 
               {isSpecialist || stage.isBoss ? (
-                <div className="rk-map-float absolute -top-9 left-1/2 -translate-x-1/2 pointer-events-none">
+                <div
+                  className={`rk-map-float absolute left-1/2 -translate-x-1/2 pointer-events-none ${
+                    isSubStage ? '-top-7' : '-top-9'
+                  }`}
+                >
                   {stage.isBoss ? (
                     <Trophy
                       size={28}
@@ -513,13 +1238,17 @@ const didDragRef = useRef(false);
                     />
                   ) : (
                     <Crown
-                      size={25}
+                      size={isSubStage ? 18 : 25}
                       className="text-amber-300 fill-amber-400 drop-shadow-[0_0_14px_rgba(251,191,36,0.95)]"
                     />
                   )}
                 </div>
               ) : isCurrentTarget ? (
-                <div className="rk-map-float absolute -top-9 left-1/2 -translate-x-1/2 pointer-events-none flex flex-col items-center">
+                <div
+                  className={`rk-map-float absolute left-1/2 -translate-x-1/2 pointer-events-none flex flex-col items-center ${
+                    isSubStage ? '-top-8' : '-top-9'
+                  }`}
+                >
                   <span className="px-2.5 py-0.5 rounded-full bg-cyan-400 text-slate-950 text-[9px] font-black uppercase tracking-wider shadow-[0_4px_14px_rgba(34,211,238,0.65)]">
                     Atual
                   </span>
@@ -527,41 +1256,52 @@ const didDragRef = useRef(false);
                 </div>
               ) : null}
 
-              {/* Disco 2.5D */}
+              {/* Disco 2.5D (68px Módulo Principal | 46px Subfase/Divisão) */}
               <button
                 type="button"
                 onClick={handleNodeClick}
-                className={`relative w-[68px] h-[68px] rounded-full border-2 flex flex-col items-center justify-center transition-transform cursor-pointer active:translate-y-1 ${
-                  isSelected ? 'scale-110 ring-4 ring-white/85' : 'hover:scale-105'
-                }`}
+                className={`relative rounded-full border-2 flex flex-col items-center justify-center transition-transform cursor-pointer active:translate-y-1 ${
+                  isSubStage ? 'w-[46px] h-[46px]' : 'w-[68px] h-[68px]'
+                } ${isHighlighted ? 'scale-110 ring-4 ring-white/85' : 'hover:scale-105'}`}
                 style={diskStyle}
                 title={stage.title}
               >
-                <span className="absolute top-1.5 left-1/2 -translate-x-1/2 w-8 h-2.5 rounded-full bg-white/30 blur-[1px] pointer-events-none" />
+                <span
+                  className={`absolute left-1/2 -translate-x-1/2 rounded-full bg-white/30 blur-[1px] pointer-events-none ${
+                    isSubStage ? 'top-1 w-5 h-1.5' : 'top-1.5 w-8 h-2.5'
+                  }`}
+                />
 
                 {isLocked ? (
-                  <Lock size={21} className="text-slate-200/80" />
+                  <Lock size={isSubStage ? 15 : 21} className="text-slate-200/80" />
                 ) : isCompleted || isSpecialist ? (
                   <Check
-                    size={26}
+                    size={isSubStage ? 19 : 26}
                     strokeWidth={3.2}
                     className={isSpecialist ? 'text-slate-950' : 'text-white'}
                   />
                 ) : stage.isBoss ? (
                   <Flame size={24} className="text-white" />
                 ) : (
-                  <span className="font-black text-lg text-white tracking-tight drop-shadow">
+                  <span
+                    className={`font-black text-white tracking-tight drop-shadow ${
+                      isSubStage ? 'text-xs' : 'text-lg'
+                    }`}
+                  >
                     {nodeNumber}
                   </span>
                 )}
 
-                {/* Estrelas com contraste corrigido */}
                 {!isLocked && (
-                  <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#091322]/95 border border-white/20 shadow-lg">
+                  <div
+                    className={`absolute left-1/2 -translate-x-1/2 flex items-center gap-0.5 rounded-full bg-[#091322]/95 border border-white/20 shadow-lg ${
+                      isSubStage ? '-bottom-2.5 px-1.5 py-0.5' : '-bottom-3.5 px-2 py-0.5'
+                    }`}
+                  >
                     {[1, 2, 3].map((s) => (
                       <Star
                         key={s}
-                        size={10}
+                        size={isSubStage ? 8 : 10}
                         className={
                           s <= stage.stars
                             ? 'text-amber-400 fill-amber-400'
@@ -573,87 +1313,97 @@ const didDragRef = useRef(false);
                 )}
               </button>
 
-              {/* Card Glass Limpo (com assunto-pai separado do nome da fase) */}
-              <button
-                type="button"
-                onClick={handleNodeClick}
-                className={`absolute top-1/2 -translate-y-1/2 w-[235px] text-left px-3.5 py-2.5 rounded-2xl border backdrop-blur-xl shadow-[0_14px_30px_rgba(0,0,0,0.48)] transition-all cursor-pointer ${
-                  labelOnRight ? 'left-[calc(100%+16px)]' : 'right-[calc(100%+16px)]'
-                } ${
-                  isSelected
-                    ? 'bg-[#091526]/96 border-cyan-400/90 ring-1 ring-cyan-400/40'
-                    : isLocked
-                    ? 'bg-[#091322]/80 border-white/10 opacity-85 hover:opacity-100'
-                    : 'bg-[#0a1628]/90 border-white/20 hover:border-white/40'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5 mb-0.5">
-                  <span
-                    className={`text-[9px] font-black uppercase tracking-[0.14em] ${
-                      isBranch ? 'text-purple-300' : 'text-cyan-300'
-                    }`}
-                  >
-                    {stage.isBoss
-                      ? 'DESAFIO BOSS'
-                      : isBranch
-                      ? `ROTA EXTRA • ${nodeNumber}`
-                      : `FASE ${nodeNumber}`}
-                  </span>
-                  {isInProgress && (
-                    <span className="text-[10px] font-black text-sky-300 tabular-nums">
-                      {stage.progressPercent}%
+              {/* Card sempre visível apenas na fase atual; demais fases só ao clicar */}
+              {showCard && (
+                <button
+                  type="button"
+                  onClick={handleNodeClick}
+                  className={`absolute top-1/2 -translate-y-1/2 w-[235px] text-left px-3.5 py-2.5 rounded-2xl border backdrop-blur-xl shadow-[0_14px_30px_rgba(0,0,0,0.48)] transition-all cursor-pointer ${
+                    labelOnRight ? 'left-[calc(100%+16px)]' : 'right-[calc(100%+16px)]'
+                  } ${
+                    isHighlighted
+                      ? 'bg-[#081526]/95 border-cyan-400/90 ring-1 ring-cyan-400/40'
+                      : isLocked
+                      ? 'bg-[#091322]/82 border-white/12 opacity-90 hover:opacity-100'
+                      : 'bg-[#091628]/92 border-white/25 hover:border-white/45'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                    <span
+                      className={`text-[9px] font-black uppercase tracking-[0.14em] ${
+                        stage.isBoss
+                          ? 'text-amber-300'
+                          : isBranch
+                          ? 'text-purple-300'
+                          : isSubStage
+                          ? 'text-sky-300'
+                          : 'text-cyan-300'
+                      }`}
+                    >
+                      {stage.isBoss
+                        ? 'DESAFIO BOSS'
+                        : isBranch
+                        ? `ROTA EXTRA • ${nodeNumber}`
+                        : isSubStage
+                        ? `SUBFASE • ${nodeNumber}`
+                        : `FASE ${nodeNumber}`}
                     </span>
-                  )}
-                  {isCompleted && stage.bestAccuracy > 0 && (
-                    <span className="text-[10px] font-black text-emerald-400 tabular-nums">
-                      {stage.bestAccuracy}%
-                    </span>
-                  )}
-                  {isSpecialist && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-[9px] font-black">
-                      ESP
-                    </span>
-                  )}
-                </div>
-
-                {parentLabel && (
-                  <p className="text-[10px] font-semibold text-slate-400 truncate mb-0.5">
-                    {parentLabel}
-                  </p>
-                )}
-
-                <p className="text-xs font-bold text-white leading-snug line-clamp-2">
-                  {shortTitle}
-                </p>
-
-                {isInProgress && (
-                  <div className="w-full h-1 rounded-full bg-white/10 overflow-hidden mt-1.5">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300"
-                      style={{ width: `${stage.progressPercent}%` }}
-                    />
+                    {isInProgress && (
+                      <span className="text-[10px] font-black text-sky-300 tabular-nums">
+                        {stage.progressPercent}%
+                      </span>
+                    )}
+                    {isCompleted && stage.bestAccuracy > 0 && (
+                      <span className="text-[10px] font-black text-emerald-400 tabular-nums">
+                        {stage.bestAccuracy}%
+                      </span>
+                    )}
+                    {isSpecialist && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-amber-400/20 text-amber-300 text-[9px] font-black">
+                        ESP
+                      </span>
+                    )}
                   </div>
-                )}
 
-                <div className="flex items-center gap-2.5 mt-1.5 text-[10px] text-slate-300/80 font-semibold">
-                  {stage.totalQuestions > 0 && (
-                    <span className="flex items-center gap-1">
-                      <Target size={10} className="text-sky-400" />
-                      {isInProgress
-                        ? `${stage.answeredQuestions}/${stage.totalQuestions}Q`
-                        : `${stage.totalQuestions}Q`}
-                    </span>
+                  {parentLabel && (
+                    <p className="text-[10px] font-semibold text-slate-400 truncate mb-0.5">
+                      {parentLabel}
+                    </p>
                   )}
-                  {stage.totalFlashcards > 0 && (
-                    <span className="flex items-center gap-1">
-                      <Zap size={10} className="text-orange-400" />
-                      {isInProgress
-                        ? `${stage.reviewedFlashcards}/${stage.totalFlashcards}F`
-                        : `${stage.totalFlashcards}F`}
-                    </span>
+
+                  <p className="text-xs font-bold text-white leading-snug line-clamp-2">
+                    {shortTitle}
+                  </p>
+
+                  {isInProgress && (
+                    <div className="w-full h-1 rounded-full bg-white/10 overflow-hidden mt-1.5">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300"
+                        style={{ width: `${stage.progressPercent}%` }}
+                      />
+                    </div>
                   )}
-                </div>
-              </button>
+
+                  <div className="flex items-center gap-2.5 mt-1.5 text-[10px] text-slate-300/80 font-semibold">
+                    {stage.totalQuestions > 0 && (
+                      <span className="flex items-center gap-1">
+                        <Target size={10} className="text-sky-400" />
+                        {isInProgress
+                          ? `${stage.answeredQuestions}/${stage.totalQuestions}Q`
+                          : `${stage.totalQuestions}Q`}
+                      </span>
+                    )}
+                    {stage.totalFlashcards > 0 && (
+                      <span className="flex items-center gap-1">
+                        <Zap size={10} className="text-orange-400" />
+                        {isInProgress
+                          ? `${stage.reviewedFlashcards}/${stage.totalFlashcards}F`
+                          : `${stage.totalFlashcards}F`}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              )}
             </div>
           );
         })}
@@ -663,46 +1413,80 @@ const didDragRef = useRef(false);
       <GamifiedMapMinimap
         layout={layout}
         cam={cam}
-        viewportSize={viewportSize}
+        viewportSize={{
+          width: viewportSize.width || 960,
+          height: viewportSize.height || 700,
+        }}
         firstCurrentIdx={firstCurrentIdx}
         accentColor={world.biome.primary}
-        onJumpToWorldPoint={(wx, wy) => flyToPoint(wx, wy, cam.scale, true)}
+        onJumpToWorldPoint={(wx, wy) => flyToPoint(wx, wy, cam.scale, true, 0.5)}
       />
 
-      {/* CONTROLES DE CÂMERA (ZOOM + CENTRALIZAR NA FASE ATUAL) */}
+      {/* CONTROLES DE CÂMERA (MOBILE: ZOOM À ESQ, SETAS AO CENTRO, FASE ATUAL À DIR | DESKTOP: DIREITA) */}
       <div
         data-map-control="true"
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-4 right-4 z-30 flex items-center gap-2"
+        className="absolute bottom-4 inset-x-3 sm:inset-x-auto sm:right-4 z-30 flex items-center justify-between sm:justify-end gap-2 pointer-events-none"
       >
-        <div className="flex items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl">
+        {/* Controle de Zoom */}
+        <div className="pointer-events-auto flex items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl">
           <button
             type="button"
-            onClick={() => handleZoomStep(-0.15)}
-            className="w-8 h-8 rounded-full hover:bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
+            onClick={() => handleZoomStep(-0.18)}
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full hover:bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
             title="Afastar zoom"
           >
             <ZoomOut size={15} />
           </button>
-          <span className="text-[10px] font-black text-slate-300 px-1.5 tabular-nums">
+          <span className="text-[10px] font-black text-slate-300 px-1 sm:px-1.5 tabular-nums">
             {Math.round(cam.scale * 100)}%
           </span>
           <button
             type="button"
-            onClick={() => handleZoomStep(0.15)}
-            className="w-8 h-8 rounded-full hover:bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
+            onClick={() => handleZoomStep(0.18)}
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full hover:bg-white/10 text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
             title="Aproximar zoom"
           >
             <ZoomIn size={15} />
           </button>
         </div>
 
+        {/* Setas sutis de navegação entre fases no centro inferior (Mobile < 640px) */}
+        {layout.nodes.length > 1 && (
+          <div className="pointer-events-auto flex sm:hidden items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl">
+            <button
+              type="button"
+              onClick={() => stepStageNavigation(-1, 'mobile_button')}
+              disabled={activeFocusIdx <= 0}
+              className="w-7 h-7 rounded-full hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
+              title="Fase anterior"
+              aria-label="Fase anterior"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <span className="text-[10px] font-black text-slate-300 px-1.5 tabular-nums">
+              {String(Math.max(0, activeFocusIdx) + 1).padStart(2, '0')}/{layout.nodes.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => stepStageNavigation(1, 'mobile_button')}
+              disabled={activeFocusIdx >= layout.nodes.length - 1}
+              className="w-7 h-7 rounded-full hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
+              title="Próxima fase"
+              aria-label="Próxima fase"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+
+        {/* Botão Fase Atual */}
         {firstCurrentIdx >= 0 && (
           <button
             type="button"
             onClick={handleCenterCurrent}
-            className="h-10 px-3.5 rounded-full bg-[#091526]/90 hover:bg-[#0e213b] border border-cyan-400/40 text-cyan-300 text-xs font-bold flex items-center gap-1.5 shadow-xl backdrop-blur-xl cursor-pointer transition-all"
-            title="Centralizar na fase atual"
+            className="pointer-events-auto h-9 sm:h-10 px-3 sm:px-3.5 rounded-full bg-[#091526]/90 hover:bg-[#0e213b] border border-cyan-400/40 text-cyan-300 text-xs font-bold flex items-center gap-1.5 shadow-xl backdrop-blur-xl cursor-pointer transition-all"
+            title="Focar na fase atual"
           >
             <Navigation size={13} className="fill-cyan-300/20" />
             <span className="hidden sm:inline">Fase atual</span>
@@ -710,9 +1494,108 @@ const didDragRef = useRef(false);
         )}
       </div>
 
-      {/* Dica discreta de exploração */}
+      {/* Setas sutis no centro inferior para Tablets (640px a 1023px) */}
+      {layout.nodes.length > 1 && (
+        <div
+          data-map-control="true"
+          onPointerDown={(e) => e.stopPropagation()}
+          className="hidden sm:flex lg:hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-30 items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl"
+        >
+          <button
+            type="button"
+            onClick={() => stepStageNavigation(-1, 'mobile_button')}
+            disabled={activeFocusIdx <= 0}
+            className="w-8 h-8 rounded-full hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
+            title="Fase anterior"
+            aria-label="Fase anterior"
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <span className="text-[10px] font-black text-slate-300 px-2 tabular-nums">
+            {String(Math.max(0, activeFocusIdx) + 1).padStart(2, '0')}/{layout.nodes.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => stepStageNavigation(1, 'mobile_button')}
+            disabled={activeFocusIdx >= layout.nodes.length - 1}
+            className="w-8 h-8 rounded-full hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 flex items-center justify-center cursor-pointer transition-colors"
+            title="Próxima fase"
+            aria-label="Próxima fase"
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* ROSA DOS VENTOS CLICÁVEL (VISÃO PANORÂMICA DA ILHA) */}
+      <button
+        type="button"
+        data-map-control="true"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={fitWholeIsland}
+        className="hidden sm:flex absolute bottom-14 left-4 z-30 w-16 h-16 rounded-full items-center justify-center bg-[#071324]/75 hover:bg-[#0b1d36]/90 border border-amber-300/35 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.55)] cursor-pointer transition-transform hover:scale-105 active:scale-95"
+        title="Ver ilha inteira (Panorama)"
+      >
+        <svg width="56" height="56" viewBox="0 0 64 64" fill="none">
+          <circle cx="32" cy="32" r="24" stroke="#fbbf24" strokeWidth="1.2" strokeOpacity="0.45" />
+          <circle
+            cx="32"
+            cy="32"
+            r="18"
+            stroke="#fde68a"
+            strokeWidth="0.9"
+            strokeDasharray="3 3"
+            strokeOpacity="0.4"
+          />
+          <path d="M32 32 L43 21 L35 32 Z" fill="#b45309" opacity="0.85" />
+          <path d="M32 32 L43 43 L32 35 Z" fill="#b45309" opacity="0.85" />
+          <path d="M32 32 L21 43 L29 32 Z" fill="#b45309" opacity="0.85" />
+          <path d="M32 32 L21 21 L32 29 Z" fill="#b45309" opacity="0.85" />
+          <path d="M32 10 L36 28 L32 32 L28 28 Z" fill="#fde047" />
+          <path d="M32 54 L36 36 L32 32 L28 36 Z" fill="#d97706" />
+          <path d="M54 32 L36 36 L32 32 L36 28 Z" fill="#f59e0b" />
+          <path d="M10 32 L28 36 L32 32 L28 28 Z" fill="#f59e0b" />
+          <circle cx="32" cy="32" r="3.2" fill="#fffbeb" stroke="#92400e" strokeWidth="1" />
+          <text x="29" y="8" fill="#fef08a" fontSize="7" fontWeight="900">
+            N
+          </text>
+          <text x="29.5" y="62" fill="#cbd5e1" fontSize="6.5" fontWeight="800">
+            S
+          </text>
+          <text x="57" y="34.5" fill="#cbd5e1" fontSize="6.5" fontWeight="800">
+            L
+          </text>
+          <text x="1.5" y="34.5" fill="#cbd5e1" fontSize="6.5" fontWeight="800">
+            O
+          </text>
+        </svg>
+      </button>
+
+      {/* Banner discreto durante o voo suave para uma ilha vizinha */}
+      {travelingWorld && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-2 rounded-full bg-[#071526]/92 border border-cyan-400/50 text-cyan-200 text-xs font-black tracking-wide shadow-[0_10px_28px_rgba(0,0,0,0.55)] backdrop-blur-xl pointer-events-none animate-in fade-in duration-150">
+          <Compass size={14} className="animate-spin text-amber-300" />
+          Navegando para {travelingWorld.name}...
+        </div>
+      )}
+
+      {/* Botão Panorama no Mobile (mostra a ilha inteira + miniaturas das ilhas vizinhas) */}
+      <button
+        type="button"
+        data-map-control="true"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={fitWholeIsland}
+        className="flex sm:hidden absolute top-3.5 left-3 z-30 h-9 px-3 rounded-full items-center gap-1.5 bg-[#071324]/85 hover:bg-[#0b1d36]/95 border border-amber-300/35 text-amber-200 text-[11px] font-black backdrop-blur-md shadow-lg cursor-pointer active:scale-95"
+        title="Ver arquipélago e ilhas vizinhas"
+      >
+        <Compass size={14} className="text-amber-300" />
+        <span>{neighborWorlds.length > 0 ? 'Ilhas' : 'Mapa'}</span>
+      </button>
+
+      {/* Dica discreta de exploração (Desktop) */}
       <div className="hidden sm:flex absolute top-4 left-4 z-30 items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#091526]/75 border border-white/10 text-[10px] font-bold text-slate-300/80 backdrop-blur-md pointer-events-none">
-        <Move size={12} className="text-cyan-400" /> Arraste para explorar • Scroll para zoom
+        <Move size={12} className="text-cyan-400" /> Arraste para explorar • Scroll para zoom • Setas para fases
+        {neighborWorlds.length > 0 ? ' • Rosa dos Ventos para ilhas vizinhas' : ''}
       </div>
     </div>
   );

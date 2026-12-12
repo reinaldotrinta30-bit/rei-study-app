@@ -1,5 +1,10 @@
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
+import {
+  detectIslandTheme,
+  type IslandArchetype,
+  type IslandThemeId,
+} from './islandThemes';
 
 export type GamificationPreset = 'flexible' | 'balanced' | 'challenging' | 'custom';
 export type BatchMode = 'single' | 'progressive' | 'fixed';
@@ -77,6 +82,8 @@ export interface BiomeMeta {
   pathLocked: string;
   bgGradient: string;
   iconKey: 'finance' | 'social' | 'law' | 'language' | 'math' | 'tech' | 'world' | 'crown';
+  themeId?: IslandThemeId;
+  archetype?: IslandArchetype;
 }
 
 export interface ComputedStage {
@@ -300,144 +307,26 @@ export function normalizeRules(raw: any, preset: GamificationPreset = 'balanced'
 // =========================================================
 // DETECÇÃO INTELIGENTE DE BIOMAS (TRILHA & DISCIPLINA)
 // =========================================================
-export function detectBiome(name: string, fallbackSeed = 0): BiomeMeta {
-  const normalized = (name || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-
-  if (/(bnb|banco|bancar|financ|econom|monetar|credit|tribut|contab|tesour|caixa)/.test(normalized)) {
-    return {
-      id: 'finance',
-      label: 'Cidadela Financeira',
-      badge: 'Cofre & Mercado',
-      primary: '#f59e0b',
-      secondary: '#b45309',
-      glow: 'rgba(245, 158, 11, 0.45)',
-      pathActive: '#fbbf24',
-      pathLocked: 'rgba(251, 191, 36, 0.22)',
-      bgGradient: 'linear-gradient(135deg, #1f1708 0%, #3a260a 52%, #17120a 100%)',
-      iconKey: 'finance',
-    };
-  }
-
-  if (/(inss|previdenc|seguridade|benefic|rgps|rpps|assistenc|social)/.test(normalized)) {
-    return {
-      id: 'social',
-      label: 'Fortaleza Previdenciária',
-      badge: 'Escudo Social',
-      primary: '#0ea5e9',
-      secondary: '#0369a1',
-      glow: 'rgba(14, 165, 233, 0.45)',
-      pathActive: '#38bdf8',
-      pathLocked: 'rgba(56, 189, 248, 0.22)',
-      bgGradient: 'linear-gradient(135deg, #081b2e 0%, #0d3252 52%, #091524 100%)',
-      iconKey: 'social',
-    };
-  }
-
-  if (/(direito|constituc|administrat|penal|civil|process|etica|lei|legislac|norma)/.test(normalized)) {
-    return {
-      id: 'law',
-      label: 'Santuário das Leis',
-      badge: 'Ordem & Justiça',
-      primary: '#8b5cf6',
-      secondary: '#5b21b6',
-      glow: 'rgba(139, 92, 246, 0.45)',
-      pathActive: '#a78bfa',
-      pathLocked: 'rgba(167, 139, 250, 0.22)',
-      bgGradient: 'linear-gradient(135deg, #191030 0%, #2d1b59 52%, #130c24 100%)',
-      iconKey: 'law',
-    };
-  }
-
-  if (/(portug|lingua|redac|gramat|texto|ingles|espanhol|literat)/.test(normalized)) {
-    return {
-      id: 'language',
-      label: 'Vale dos Pergaminhos',
-      badge: 'Linguagem & Escrita',
-      primary: '#10b981',
-      secondary: '#047857',
-      glow: 'rgba(16, 185, 129, 0.45)',
-      pathActive: '#34d399',
-      pathLocked: 'rgba(52, 211, 153, 0.22)',
-      bgGradient: 'linear-gradient(135deg, #072219 0%, #0d4030 52%, #071913 100%)',
-      iconKey: 'language',
-    };
-  }
-
-  if (/(matem|racioc|logic|estatist|calcul|probabil|fisic|quimic)/.test(normalized)) {
-    return {
-      id: 'math',
-      label: 'Observatório Lógico',
-      badge: 'Precisão & Cálculo',
-      primary: '#f97316',
-      secondary: '#c2410c',
-      glow: 'rgba(249, 115, 22, 0.45)',
-      pathActive: '#fb923c',
-      pathLocked: 'rgba(251, 146, 60, 0.22)',
-      bgGradient: 'linear-gradient(135deg, #241108 0%, #47200c 52%, #1a0d07 100%)',
-      iconKey: 'math',
-    };
-  }
-
-  if (/(inform|tecnol|comput|sistem|dados|rede|softw|seguranc)/.test(normalized)) {
-    return {
-      id: 'tech',
-      label: 'Núcleo Cibernético',
-      badge: 'Sistemas & Redes',
-      primary: '#06b6d4',
-      secondary: '#0e7490',
-      glow: 'rgba(6, 182, 212, 0.45)',
-      pathActive: '#22d3ee',
-      pathLocked: 'rgba(34, 211, 238, 0.22)',
-      bgGradient: 'linear-gradient(135deg, #061c24 0%, #0c3947 52%, #05141a 100%)',
-      iconKey: 'tech',
-    };
-  }
-
-  if (/(atualid|histor|geograf|gestao|admin|vendas|atendim|mkt|market)/.test(normalized)) {
-    return {
-      id: 'world',
-      label: 'Horizonte Estratégico',
-      badge: 'Visão & Gestão',
-      primary: '#ec4899',
-      secondary: '#be185d',
-      glow: 'rgba(236, 72, 153, 0.45)',
-      pathActive: '#f472b6',
-      pathLocked: 'rgba(244, 114, 182, 0.22)',
-      bgGradient: 'linear-gradient(135deg, #260b1c 0%, #4a1236 52%, #1b0814 100%)',
-      iconKey: 'world',
-    };
-  }
-
-  const fallbacks: BiomeMeta[] = [
-    {
-      id: 'royal',
-      label: 'Reino do Conhecimento',
-      badge: 'Trilha Real',
-      primary: '#38bdf8',
-      secondary: '#0284c7',
-      glow: 'rgba(56, 189, 248, 0.45)',
-      pathActive: '#38bdf8',
-      pathLocked: 'rgba(56, 189, 248, 0.22)',
-      bgGradient: 'linear-gradient(135deg, #0c192c 0%, #152b4a 52%, #0a1424 100%)',
-      iconKey: 'crown',
-    },
-    {
-      id: 'emerald',
-      label: 'Bosque dos Mestres',
-      badge: 'Domínio Progressivo',
-      primary: '#10b981',
-      secondary: '#059669',
-      glow: 'rgba(16, 185, 129, 0.45)',
-      pathActive: '#34d399',
-      pathLocked: 'rgba(52, 211, 153, 0.22)',
-      bgGradient: 'linear-gradient(135deg, #08201a 0%, #113b30 52%, #071713 100%)',
-      iconKey: 'world',
-    },
-  ];
-  return fallbacks[fallbackSeed % fallbacks.length];
+export function detectBiome(
+  name: string,
+  fallbackSeed = 0,
+  explicitThemeId?: IslandThemeId | null
+): BiomeMeta {
+  const theme = detectIslandTheme(name, fallbackSeed, explicitThemeId);
+  return {
+    id: theme.legacyBiomeId,
+    label: theme.label,
+    badge: theme.badge,
+    primary: theme.palette.primary,
+    secondary: theme.palette.secondary,
+    glow: theme.palette.glow,
+    pathActive: theme.palette.pathActive,
+    pathLocked: theme.palette.pathLocked,
+    bgGradient: theme.palette.bgGradient,
+    iconKey: theme.iconKey,
+    themeId: theme.id,
+    archetype: theme.archetype,
+  };
 }
 
 // =========================================================

@@ -27,6 +27,7 @@ import {
   Navigation,
   Map as MapIcon,
   LogOut,
+  ChevronDown,
 } from 'lucide-react';
 import {
   buildGamifiedMap,
@@ -121,8 +122,35 @@ export default function GamifiedTrackMap({
   const [rewardsModalTab, setRewardsModalTab] = useState<'medals' | 'missions' | null>(null);
   const [activeCelebration, setActiveCelebration] = useState<PendingCelebration | null>(null);
   const [newlyUnlockedMedals, setNewlyUnlockedMedals] = useState<GamificationMedal[]>([]);
+  const [isJourneyMenuOpen, setIsJourneyMenuOpen] = useState(false);
 
   const activeNodeRef = useRef<HTMLButtonElement | null>(null);
+
+  // Fecha o menu de jornadas ao clicar fora ou apertar Esc
+  useEffect(() => {
+    if (!isJourneyMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('[data-journey-menu="true"]')) {
+        setIsJourneyMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsJourneyMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isJourneyMenuOpen]);
+
+  const formatPresetLabel = (preset: string) => {
+    if (preset === 'flexible') return 'Flexível';
+    if (preset === 'balanced') return 'Equilibrada';
+    if (preset === 'challenging') return 'Desafiadora';
+    return 'Personalizada';
+  };
 
   const loadMap = useCallback(async () => {
     setIsLoading(true);
@@ -372,7 +400,7 @@ export default function GamifiedTrackMap({
   const renderWorldStagesView = (world: ComputedWorld) => {
     return (
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
-        {/* MAPA 2D EXPLORÁVEL (PAN 360° + ZOOM + BIFURCAÇÕES) */}
+        {/* MAPA 2D EXPLORÁVEL (PAN 360° + ZOOM + BIFURCAÇÕES + ILHAS VIZINHAS) */}
         <GamifiedMapViewport
           world={world}
           stages={worldAllStages}
@@ -380,6 +408,11 @@ export default function GamifiedTrackMap({
           onSelectStage={(stageKey) => {
             setSelectedStageKey(stageKey);
             setIsMobileDrawerOpen(true);
+          }}
+          allWorlds={mapData.worlds}
+          onSwitchWorld={(disciplineId) => {
+            setIsMobileDrawerOpen(false);
+            setActiveWorldId(disciplineId);
           }}
         />
 
@@ -447,6 +480,7 @@ export default function GamifiedTrackMap({
       <GamifiedArchipelagoMap
         worlds={mapData.worlds}
         trackBiome={mapData.trackBiome}
+        trackName={trackName || mapData.journey.name}
         onSelectWorld={(disciplineId) => setActiveWorldId(disciplineId)}
       />
     );
@@ -499,29 +533,116 @@ export default function GamifiedTrackMap({
               <BiomeIcon iconKey={hudBiome.iconKey} size={17} />
             </div>
 
-            <div className="min-w-0 flex flex-col">
-              <div className="flex items-center gap-2 min-w-0">
-                <h1 className="text-sm md:text-base font-black text-white tracking-tight truncate">
-                  {hudTitle}
-                </h1>
-                {mapData.allJourneys.length > 1 && (
-                  <select
-                    value={mapData.journey.id}
-                    onChange={(e) => handleSwitchJourney(e.target.value)}
-                    className="hidden md:inline-block bg-white/[0.07] hover:bg-white/12 border border-white/15 text-slate-200 text-[11px] font-bold rounded-lg px-2 py-0.5 focus:outline-none cursor-pointer max-w-[180px] truncate"
-                  >
-                    {mapData.allJourneys.map((j) => (
-                      <option key={j.id} value={j.id} className="bg-[#0b1524] text-white">
-                        {j.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-              <span className="text-[10px] text-slate-400 font-semibold truncate hidden sm:block">
+            <div className="min-w-0 flex flex-col justify-center">
+              <h1 className="text-sm md:text-base font-black text-white tracking-tight leading-tight truncate">
+                {hudTitle}
+              </h1>
+              <span className="text-[10.5px] text-slate-400 font-semibold leading-tight truncate hidden sm:block mt-0.5">
                 {hudBiome.label} • {hudCompleted}/{hudTotal} fases ({hudPercent}%)
               </span>
             </div>
+
+            {mapData.allJourneys.length > 1 && (
+              <>
+                <span className="hidden md:block h-7 w-px bg-white/12 shrink-0 mx-0.5" />
+                <div data-journey-menu="true" className="hidden md:block relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsJourneyMenuOpen((prev) => !prev)}
+                    className={`h-9 pl-2.5 pr-3 rounded-xl border text-left flex items-center gap-2 transition-all cursor-pointer ${
+                      isJourneyMenuOpen
+                        ? 'bg-white/[0.13] border-cyan-400/50 shadow-[0_0_0_3px_rgba(34,211,238,0.12)]'
+                        : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/12 hover:border-white/20'
+                    }`}
+                    title="Alternar jornada ativa"
+                  >
+                    <span className="w-6 h-6 rounded-lg bg-amber-400/15 border border-amber-300/25 flex items-center justify-center shrink-0">
+                      <MapIcon size={12} className="text-amber-300" />
+                    </span>
+                    <div className="flex flex-col min-w-0 max-w-[148px]">
+                      <span className="text-[8.5px] font-black uppercase tracking-[0.14em] text-slate-400 leading-none">
+                        Jornada
+                      </span>
+                      <span className="text-[11.5px] font-bold text-slate-100 leading-tight truncate mt-0.5">
+                        {mapData.journey.name}
+                      </span>
+                    </div>
+                    <ChevronDown
+                      size={14}
+                      className={`text-slate-400 shrink-0 transition-transform duration-200 ${
+                        isJourneyMenuOpen ? 'rotate-180 text-cyan-300' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {isJourneyMenuOpen && (
+                    <div className="absolute left-0 top-[calc(100%+8px)] w-68 rounded-2xl bg-[#081325]/96 border border-white/15 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.68)] p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
+                      <div className="px-2.5 py-1.5 flex items-center justify-between">
+                        <span className="text-[9.5px] font-black uppercase tracking-[0.16em] text-slate-400">
+                          Jornadas da trilha
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-500 tabular-nums">
+                          {mapData.allJourneys.length}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-0.5 max-h-60 overflow-y-auto rk-gamified-scroll">
+                        {mapData.allJourneys.map((j) => {
+                          const isSelected = j.id === mapData.journey.id;
+                          return (
+                            <button
+                              key={j.id}
+                              type="button"
+                              onClick={() => {
+                                setIsJourneyMenuOpen(false);
+                                if (!isSelected) handleSwitchJourney(j.id);
+                              }}
+                              className={`w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2.5 text-left transition-all cursor-pointer ${
+                                isSelected
+                                  ? 'bg-cyan-400/12 border border-cyan-400/35 text-white'
+                                  : 'border border-transparent hover:bg-white/[0.07] text-slate-200'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-bold truncate leading-tight">
+                                  {j.name}
+                                </p>
+                                <span className="text-[10px] text-slate-400 font-semibold">
+                                  {j.mode === 'custom' ? 'Personalizada' : 'Original'} •{' '}
+                                  {formatPresetLabel(j.preset)}
+                                </span>
+                              </div>
+                              {isSelected ? (
+                                <span className="w-5 h-5 rounded-full bg-cyan-400/20 border border-cyan-300/50 flex items-center justify-center shrink-0">
+                                  <Check size={11} strokeWidth={3} className="text-cyan-300" />
+                                </span>
+                              ) : (
+                                <span className="w-2 h-2 rounded-full bg-white/15 shrink-0 mr-1.5" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mt-1.5 pt-1.5 border-t border-white/10">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsJourneyMenuOpen(false);
+                            setIsEditingCurrentJourney(false);
+                            setIsBuilderOpen(true);
+                          }}
+                          className="w-full px-2.5 py-2 rounded-xl text-xs font-bold text-amber-300 hover:bg-amber-400/10 flex items-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Plus size={14} strokeWidth={2.5} />
+                          Nova jornada personalizada
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
           {/* Centro (Desktop): Barra de Progresso + Pílulas de Métricas */}
@@ -615,17 +736,67 @@ export default function GamifiedTrackMap({
         <div className="xl:hidden px-3 md:px-6 pb-2.5 pt-0.5 flex items-center justify-between gap-2.5 text-[11px] font-bold">
           <div className="flex items-center gap-2 flex-1 min-w-0">
             {mapData.allJourneys.length > 1 && (
-              <select
-                value={mapData.journey.id}
-                onChange={(e) => handleSwitchJourney(e.target.value)}
-                className="md:hidden bg-white/[0.08] border border-white/15 text-slate-200 text-[10px] font-bold rounded-lg px-2 py-0.5 focus:outline-none max-w-[115px] truncate shrink-0"
-              >
-                {mapData.allJourneys.map((j) => (
-                  <option key={j.id} value={j.id} className="bg-[#0b1524] text-white">
-                    {j.name}
-                  </option>
-                ))}
-              </select>
+              <div data-journey-menu="true" className="md:hidden relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsJourneyMenuOpen((prev) => !prev)}
+                  className={`h-6 px-2 rounded-lg border flex items-center gap-1 text-[10px] font-bold transition-all cursor-pointer max-w-[132px] ${
+                    isJourneyMenuOpen
+                      ? 'bg-white/15 border-cyan-400/50 text-white'
+                      : 'bg-white/[0.07] border-white/15 text-slate-200'
+                  }`}
+                >
+                  <MapIcon size={10} className="text-amber-300 shrink-0" />
+                  <span className="truncate">{mapData.journey.name}</span>
+                  <ChevronDown
+                    size={11}
+                    className={`text-slate-400 shrink-0 transition-transform ${
+                      isJourneyMenuOpen ? 'rotate-180 text-cyan-300' : ''
+                    }`}
+                  />
+                </button>
+
+                {isJourneyMenuOpen && (
+                  <div className="absolute left-0 top-[calc(100%+6px)] w-60 rounded-2xl bg-[#081325]/96 border border-white/15 backdrop-blur-2xl shadow-[0_18px_44px_rgba(0,0,0,0.7)] p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
+                    <div className="px-2 py-1 text-[9px] font-black uppercase tracking-[0.14em] text-slate-400">
+                      Jornadas da trilha
+                    </div>
+                    <div className="flex flex-col gap-0.5 max-h-52 overflow-y-auto rk-gamified-scroll">
+                      {mapData.allJourneys.map((j) => {
+                        const isSelected = j.id === mapData.journey.id;
+                        return (
+                          <button
+                            key={j.id}
+                            type="button"
+                            onClick={() => {
+                              setIsJourneyMenuOpen(false);
+                              if (!isSelected) handleSwitchJourney(j.id);
+                            }}
+                            className={`w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-cyan-400/12 border border-cyan-400/35 text-white'
+                                : 'border border-transparent hover:bg-white/[0.07] text-slate-200'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[11px] font-bold truncate leading-tight">
+                                {j.name}
+                              </p>
+                              <span className="text-[9.5px] text-slate-400 font-semibold">
+                                {j.mode === 'custom' ? 'Personalizada' : 'Original'} •{' '}
+                                {formatPresetLabel(j.preset)}
+                              </span>
+                            </div>
+                            {isSelected && (
+                              <Check size={12} strokeWidth={3} className="text-cyan-300 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
             <div className="flex-1 max-w-[150px] h-1.5 rounded-full bg-white/10 overflow-hidden">
               <div
