@@ -17,6 +17,7 @@ import { playPlayerSound } from '../utils/playerSkins';
 import PlayerJumpBar from './PlayerJumpBar';
 import StudioCreator from './StudioCreator';
 import { parsePlayerContent } from '../utils/parsePlayerContent';
+import { recordGamifiedProgressStep } from '../utils/gamificationEngine';
 
 interface StudyPlayerProps {
   onExit: () => void;
@@ -509,6 +510,13 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
 
   // Dispara a telemetria silenciosa
   trackResponse('geral', 'geral', isAnsCorrect);
+  if (config?.gamifiedRun && currentItem?.id) {
+    recordGamifiedProgressStep(config.gamifiedRun, {
+      itemId: currentItem.id,
+      itemType: 'question',
+      isCorrect: isAnsCorrect,
+    });
+  }
 };
 
   const handleSkip = () => {

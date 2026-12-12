@@ -3166,3 +3166,167 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
     box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55) !important;
   }
 }
+
+/* ========================================================= */
+/* 8.15 ANIMAÇÕES DO MAPA GAMIFICADO 2.5D                    */
+/* ========================================================= */
+
+@keyframes rkMapPathFlow {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rkMapNodePulse {
+  0%, 100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 14px rgba(56, 189, 248, 0);
+  }
+}
+
+@keyframes rkMapFloat {
+  0%, 100% {
+    transform: translate(-50%, 0px);
+  }
+  50% {
+    transform: translate(-50%, -5px);
+  }
+}
+
+.rk-map-path-flow {
+  animation: rkMapPathFlow 1.4s linear infinite;
+}
+
+.rk-map-node-pulse {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.35) 0%, rgba(56, 189, 248, 0) 70%);
+  animation: rkMapNodePulse 2.1s ease-in-out infinite;
+}
+
+.rk-map-float {
+  animation: rkMapFloat 2.4s ease-in-out infinite;
+}
+
+@keyframes rkMapFirefly {
+  0%, 100% {
+    opacity: 0.15;
+    transform: translateY(0px) scale(0.8);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translateY(-10px) scale(1.25);
+  }
+}
+
+.rk-map-firefly {
+  animation: rkMapFirefly 3.6s ease-in-out infinite;
+}
+
+@keyframes rkMapCloud {
+  0%, 100% {
+    transform: translateX(0px);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translateX(36px);
+    opacity: 0.75;
+  }
+}
+
+.rk-map-cloud {
+  animation: rkMapCloud 14s ease-in-out infinite;
+}
+
+/* Scrollbar escura e discreta exclusiva do Modo Aventura (imune ao tema Claro/Quiz Show) */
+.rk-gamified-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.rk-gamified-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.rk-gamified-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+}
+.rk-gamified-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+@media (max-width: 767px) {
+  .rk-gamified-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .rk-gamified-scroll {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+/* ========================================================= */
+/* 8.16 ANIMAÇÕES DE CELEBRAÇÃO E CONFETES (GAMIFICAÇÃO)     */
+/* ========================================================= */
+
+@keyframes rkConfettiFall {
+  0% {
+    transform: translateY(-20px) rotate(0deg);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(105vh) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+@keyframes rkCelebrationPop {
+  0% {
+    transform: scale(0.4) rotate(-12deg);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.12) rotate(4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes rkStarBurst {
+  0% {
+    transform: scale(0) rotate(-35deg);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.25) rotate(8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.rk-confetti-piece {
+  animation-name: rkConfettiFall;
+  animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  animation-fill-mode: forwards;
+}
+
+.rk-celebration-pop {
+  animation: rkCelebrationPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rk-celebration-star {
+  opacity: 0;
+  animation: rkStarBurst 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

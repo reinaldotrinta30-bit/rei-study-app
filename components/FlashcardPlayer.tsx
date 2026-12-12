@@ -15,6 +15,7 @@ import { playPlayerSound } from '../utils/playerSkins';
 import PlayerJumpBar from './PlayerJumpBar';
 import StudioCreator from './StudioCreator';
 import { parsePlayerContent } from '../utils/parsePlayerContent';
+import { recordGamifiedProgressStep } from '../utils/gamificationEngine';
 
 interface FlashcardPlayerProps {
   onExit: () => void;
@@ -398,6 +399,14 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
     // Dispara a telemetria silenciosa
     const isCorrect = status === 'acertou';
     trackResponse('geral', 'geral', isCorrect);
+
+    if (config?.gamifiedRun && currentItem?.id) {
+      recordGamifiedProgressStep(config.gamifiedRun, {
+        itemId: currentItem.id,
+        itemType: 'flashcard',
+        flashcardStatus: status,
+      });
+    }
     
     handleNext();
   };

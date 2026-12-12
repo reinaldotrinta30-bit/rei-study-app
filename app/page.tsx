@@ -84,45 +84,38 @@ export default function App() {
     }
   };
 
- const handleQuickStart = (module: string, folderType: 'discipline' | 'topic' | 'file' | 'track' | string, folderId: string) => {
+ const handleQuickStart = (
+   module: string,
+   folderType: 'discipline' | 'topic' | 'file' | 'track' | string,
+   folderId: string,
+   extraConfig?: any
+ ) => {
     
     if (module === 'simulado_misto') {
-      // MÁGICA 1: O Bypass do Novo "Smart Mix" Diário!
-      // Se for a nossa nova Fila Mestra de Treinamento, manda pro MixPlayer!
       if (folderType === 'smart_mix') {
-        setSessionConfig({ folderType: 'smart_mix', folderId: folderId, limit: 0 });
+        setSessionConfig({ folderType: 'smart_mix', folderId: folderId, limit: 0, ...(extraConfig || {}) });
         setCurrentView('player_mix'); 
         return;
       }
 
-      // MÁGICA 2: O Bypass do Desafio Diário Clássico
-      // Se for o botão normal de Desafio Diário (10/10), manda pro Simulado Cego!
       if (folderType === 'daily_challenge') {
-        setSessionConfig({ folderType: 'daily_challenge', folderId: 'mix', limit: 0 });
+        setSessionConfig({ folderType: 'daily_challenge', folderId: 'mix', limit: 0, ...(extraConfig || {}) });
         setCurrentView('player_simulados');
         return;
       }
       
-      // Se for o botão normal das pastas, abre o modal de configuração de Simulado
       setSimuladoConfigContext(folderId);
       setIsSimuladoModalOpen(true);
       return;
     }
     
-    // Atualiza a config da sessão para os outros módulos
-    setSessionConfig({ folderType, folderId, limit: 0 });
+    setSessionConfig({ folderType, folderId, limit: 0, ...(extraConfig || {}) });
     
     if (module === 'questions') setCurrentView('player_questions');
     if (module === 'flashcards') setCurrentView('player_flashcards');
-    
-    // MUDANÇA CIRÚRGICA: Redireciona para o Caderno de Notas e Editor Direto
     if (module === 'notes' || module === 'notes_viewer') setCurrentView('viewer_notes');
     if (module === 'editor_notes') setCurrentView('editor_notes');
-    
-    // MUDANÇA CIRÚRGICA: Qualquer chamada visual (botões principais ou pastas) vai pro Slideshow!
     if (module === 'mindmap' || module === 'mindmap_viewer') setCurrentView('viewer_mindmap');
-    
-    // MUDANÇA CIRÚRGICA: Rota exclusiva para abrir o Editor Canvas (via 3 pontinhos)
     if (module === 'mindmap_editor') setCurrentView('player_mindmap');
   };
 

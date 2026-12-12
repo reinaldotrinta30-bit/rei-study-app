@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, startTransition } from 'react';
-import { Crown, Play, History, Target, Zap, Timer, Network, Search, User, ChevronRight, Loader2, FolderOpen, ArrowLeft, PlusCircle, UploadCloud, Folder, GripVertical, Settings2, Plus, FolderPlus, X, FileText, MoreVertical, Trash2, Edit2, PencilLine, LayoutGrid, List, ArrowDownAZ, ArrowUpZA, Clock, Copy, ArrowRightLeft, CheckSquare, Square, MapPin, CalendarDays, BarChart2, BookOpen, AlertCircle, Sun, Moon, Filter, BrainCircuit, Pin, Palette, Check } from 'lucide-react';
+import { Crown, Play, History, Target, Zap, Timer, Network, Search, User, ChevronRight, Loader2, FolderOpen, ArrowLeft, PlusCircle, UploadCloud, Folder, GripVertical, Settings2, Plus, FolderPlus, X, FileText, MoreVertical, Trash2, Edit2, PencilLine, LayoutGrid, List, ArrowDownAZ, ArrowUpZA, Clock, Copy, ArrowRightLeft, CheckSquare, Square, MapPin, CalendarDays, BarChart2, BookOpen, AlertCircle, Sun, Moon, Filter, BrainCircuit, Pin, Palette, Check, Gamepad2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb'; // MÁGICA: O motor de busca offline
 import { database } from '../database'; // MÁGICA: O banco local
@@ -14,6 +14,7 @@ import SettingsModal from './SettingsModal';
 import HomePerformanceDashboard from './HomePerformanceDashboard';
 import { initReadingPreferences } from '../utils/readingPreferences';
 import { initPlayerSkinPreferences } from '../utils/playerSkins';
+import GamifiedTrackMap from './GamifiedTrackMap';
 import {
   SYSTEM_THEMES,
   SystemThemeId,
@@ -29,7 +30,7 @@ interface DashboardProps {
   activeTrack: string | null;
   onSelectTrack: (trackId: string | null) => void;
   onOpenModule: (module: string, context?: any) => void;
-  onQuickStart: (module: string, folderType: string, folderId: string) => void;
+  onQuickStart: (module: string, folderType: string, folderId: string, extraConfig?: any) => void;
 }
 
 type FolderNode = { id: string; name: string; type: 'discipline' | 'topic' | 'subtopic' | 'notebook'; discipline_id?: string };
@@ -55,8 +56,8 @@ const handleSelectSystemTheme = (nextId: SystemThemeId) => {
   setTheme(meta.basePolarity);
   setIsThemePickerOpen(false);
 };
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
-    if (typeof window !== 'undefined') return (sessionStorage.getItem('reino_viewMode') as 'grid' | 'list') || 'grid';
+  const [viewMode, setViewMode] = useState<'grid' | 'list' | 'map'>(() => {
+    if (typeof window !== 'undefined') return (sessionStorage.getItem('reino_viewMode') as 'grid' | 'list' | 'map') || 'grid';
     return 'grid';
   });
   const [folderPath, setFolderPath] = useState<FolderNode[]>(() => {
@@ -313,18 +314,18 @@ const bgImages = [
   const [userProfile, setUserProfile] = useState<{ elo: number; questions: number; flashcards: number; patenta: string } | null>(null);
 
   const statesRef = useRef({
-    moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
-    isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
-    isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, isGlobalPerformanceMode, noteViewerConfig, folderPath, selectedCategory, searchQuery
-  });
+ moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
+ isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
+ isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, isGlobalPerformanceMode, noteViewerConfig, folderPath, selectedCategory, searchQuery, viewMode
+ });
 
-  useEffect(() => {
-    statesRef.current = {
-      moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
-      isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
-      isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, isGlobalPerformanceMode, noteViewerConfig, folderPath, selectedCategory, searchQuery
-    };
-  });
+ useEffect(() => {
+ statesRef.current = {
+ moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
+ isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
+ isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, isGlobalPerformanceMode, noteViewerConfig, folderPath, selectedCategory, searchQuery, viewMode
+ };
+ });
 
   useEffect(() => {
     window.history.pushState({ noBackExitsApp: true }, '');
@@ -349,6 +350,8 @@ const bgImages = [
       if (s.mindmapViewerConfig) { setMindmapViewerConfig(null); return true; }
       if (s.noteViewerConfig) { setNoteViewerConfig(null); return true; }
       if (s.isGlobalPerformanceMode) { setIsGlobalPerformanceMode(false); return true; }
+      
+      if (s.viewMode === 'map') { setViewMode('grid'); return true; }
       
       // === PROTEÇÃO DE ROTA NATIVA (Limpa Abas e Pesquisas) ===
       if (s.searchQuery) { setSearchQuery(''); return true; }
@@ -2555,10 +2558,19 @@ const bgImages = [
                   {/* === GRUPO DE BOTÕES PRÓXIMOS (Visualização, Selecionar, Organizar, Criar, Lixeira) === */}
                   <div className="flex items-center gap-2 z-40 overflow-visible shrink-0">
                     
-                    {/* Grade / Lista (Visualização) */}
+                    {/* Grade / Lista / Modo Gamificado (Mapa) */}
                     <div className="rk-view-toggle flex items-center bg-superficie p-0.5 rounded-lg border border-borda shadow-sm transition-colors duration-300 shrink-0 h-[34px] md:h-[38px]">
                       <button onClick={(e) => { e.stopPropagation(); setViewMode('grid'); }} className={`h-full px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'grid' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Grade"><LayoutGrid size={14} className="md:w-4 md:h-4"/></button>
                       <button onClick={(e) => { e.stopPropagation(); setViewMode('list'); }} className={`h-full px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'list' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Lista"><List size={14} className="md:w-4 md:h-4"/></button>
+                      {!isAttentionMode && !isNotebookMode && !!activeTrack && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setViewMode('map'); }}
+                          className={`h-full px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'map' ? (theme === 'light' ? 'bg-amber-500 text-white shadow' : 'bg-amber-500 text-slate-950 shadow') : 'text-opaco hover:text-amber-500'}`}
+                          title="Modo Gamificado (Mapa da Trilha)"
+                        >
+                          <Gamepad2 size={15} className="md:w-4 md:h-4" />
+                        </button>
+                      )}
                     </div>
 
                     {/* Selecionar */}
@@ -3219,6 +3231,18 @@ const bgImages = [
             onEdit={(id: string) => { 
                onQuickStart('editor_notes', 'file', id);
             }} 
+          />
+        </div>
+      )}
+
+      {viewMode === 'map' && !!activeTrack && !isAttentionMode && !isNotebookMode && !isGlobalPerformanceMode && (
+        <div className="fixed inset-0 z-[120]">
+          <GamifiedTrackMap
+            trackId={activeTrack}
+            trackName={activeTrackObj?.name}
+            theme={theme}
+            onExit={() => setViewMode('grid')}
+            onQuickStart={onQuickStart}
           />
         </div>
       )}

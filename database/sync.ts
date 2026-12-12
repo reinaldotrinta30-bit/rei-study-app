@@ -23,6 +23,8 @@ const ORDERED_TABLES = [
   'notebook_items',
   'planner_tasks',
   'study_plans',
+  'gamification_journeys',
+  'gamification_progress',
   'flashcard_reviews',
   'question_attempts',
   'user_behavior_metrics',
@@ -89,6 +91,14 @@ const sanitizeRecord = (record: any, bumpUpdatedAt: boolean = true) => {
     try {
       clean.weekly_plan = JSON.parse(clean.weekly_plan);
     } catch {}
+  }
+
+  for (const jsonField of ['rules_json', 'structure_json', 'checkpoint_json']) {
+    if (typeof clean[jsonField] === 'string') {
+      try {
+        clean[jsonField] = JSON.parse(clean[jsonField]);
+      } catch {}
+    }
   }
 
   return clean;
@@ -290,6 +300,12 @@ async function formatDownloadedRecords(records: any[]) {
 
     if ('weekly_plan' in cleanRecord && typeof cleanRecord.weekly_plan === 'object' && cleanRecord.weekly_plan !== null) {
       cleanRecord.weekly_plan = JSON.stringify(cleanRecord.weekly_plan);
+    }
+
+    for (const jsonField of ['rules_json', 'structure_json', 'checkpoint_json']) {
+      if (jsonField in cleanRecord && typeof cleanRecord[jsonField] === 'object' && cleanRecord[jsonField] !== null) {
+        cleanRecord[jsonField] = JSON.stringify(cleanRecord[jsonField]);
+      }
     }
 
     formatted.push(cleanRecord);
@@ -550,6 +566,29 @@ export async function forcePushAllLocalToCloud() {
       await upsertInChunks('study_plans', validStudyPlans, 20, true);
       totalUploaded += validStudyPlans.length;
       console.log(`[RESGATE] study_plans: ${validStudyPlans.length} registros enviados.`);
+    }
+
+    const validJourneys = (localMap.get('gamification_journeys') || []).filter(
+      (j) => !j.track_id || validTrackIds.has(j.track_id)
+    );
+    if (validJourneys.length > 0) {
+      await upsertInChunks('gamification_journeys', validJourneys, 40, true);
+      totalUploaded += validJourneys.length;
+      console.log(`[RESGATE] gamification_journeys: ${validJourneys.length} registros enviados.`);
+    }
+    const validJourneyIds = await fetchCloudIds('gamification_journeys');
+
+    const validGamProgress = (localMap.get('gamification_progress') || [])
+      .filter((p) => p.journey_id && validJourneyIds.has(p.journey_id))
+      .map((p) => ({
+        ...p,
+        discipline_id: p.discipline_id && validDiscIds.has(p.discipline_id) ? p.discipline_id : null,
+        topic_id: p.topic_id && validTopicIds.has(p.topic_id) ? p.topic_id : null,
+      }));
+    if (validGamProgress.length > 0) {
+      await upsertInChunks('gamification_progress', validGamProgress, 80, true);
+      totalUploaded += validGamProgress.length;
+      console.log(`[RESGATE] gamification_progress: ${validGamProgress.length} registros enviados.`);
     }
 
     // 9. Histórico de estudos e métricas

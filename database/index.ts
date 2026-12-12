@@ -30,10 +30,14 @@ import Topic from './models/Topic';
 import Track from './models/Track';
 import UserStat from './models/UserStat';
 import UserBehaviorMetric from './models/UserBehaviorMetric'; // <--- ADICIONE AQUI
+import { migrations } from './models/migrations';
+import GamificationJourney from './models/GamificationJourney';
+import GamificationProgress from './models/GamificationProgress';
 
 // Configuração do Adaptador Offline-First (Capacitor / Web)
 const adapter = new LokiJSAdapter({
   schema: mySchema,
+  migrations,
   // Ativa a persistência super rápida em blocos na memória do celular
   useIncrementalIndexedDB: true, 
   // Configurações de performance
@@ -63,5 +67,7 @@ export const database = new Database({
     Track,
     UserBehaviorMetric,
     UserStat,
+    GamificationJourney,
+    GamificationProgress,
   ],
 });

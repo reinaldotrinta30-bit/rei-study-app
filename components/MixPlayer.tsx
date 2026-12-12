@@ -17,6 +17,7 @@ import { playPlayerSound } from '../utils/playerSkins';
 import PlayerJumpBar from './PlayerJumpBar';
 import StudioCreator from './StudioCreator';
 import { parsePlayerContent } from '../utils/parsePlayerContent';
+import { recordGamifiedProgressStep } from '../utils/gamificationEngine';
 
 interface MixPlayerProps {
   onExit: () => void;
@@ -266,7 +267,11 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                 const requestedItems = await database.get('questions').query(Q.where('id', Q.oneOf(idArray))).fetch();
                 
                 // Aplica o tradutor e embaralha os itens
-                const parsedMix = requestedItems.sort(() => Math.random() - 0.5).map((q: any) => ({
+                const orderedItems = mission.preserveOrder
+                  ? [...requestedItems].sort((a: any, b: any) => idArray.indexOf(a.id) - idArray.indexOf(b.id))
+                  : requestedItems.sort(() => Math.random() - 0.5);
+
+                const parsedMix = orderedItems.map((q: any) => ({
                     id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, topic_id: q.topicId
                 }));
 
@@ -403,6 +408,14 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     
     // Dispara a telemetria silenciosa
     trackResponse('geral', 'geral', isCorrect);
+
+    if (config?.gamifiedRun && currentItem?.id) {
+      recordGamifiedProgressStep(config.gamifiedRun, {
+        itemId: currentItem.id,
+        itemType: 'question',
+        isCorrect,
+      });
+    }
 
     try {
       await database.write(async () => {
@@ -541,6 +554,14 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     // Dispara a telemetria silenciosa
     const isCorrect = status === 'acertou';
     trackResponse('geral', 'geral', isCorrect);
+
+    if (config?.gamifiedRun && currentItem?.id) {
+      recordGamifiedProgressStep(config.gamifiedRun, {
+        itemId: currentItem.id,
+        itemType: 'flashcard',
+        flashcardStatus: status,
+      });
+    }
     
     handleNext();
   };
