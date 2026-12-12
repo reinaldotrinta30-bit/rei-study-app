@@ -10,6 +10,7 @@ import { database } from '../database';
 import { useTelemetry } from '../hooks/useTelemetry';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { playPlayerSound } from '../utils/playerSkins';
 
 interface FlashcardPlayerProps {
   onExit: () => void;
@@ -324,8 +325,9 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
   };
 
   const handleReview = (status: 'acertou' | 'errou' | 'duvida') => {
-    setStats(prev => ({ ...prev, [status]: prev[status] + 1 }));
-    saveFlashcardReview(currentItem.id, status);
+ setStats(prev => ({ ...prev, [status]: prev[status] + 1 }));
+ playPlayerSound(status === 'acertou' ? 'correct' : status === 'errou' ? 'wrong' : 'select');
+ saveFlashcardReview(currentItem.id, status);
     
     // Dispara a telemetria silenciosa
     const isCorrect = status === 'acertou';
@@ -443,8 +445,9 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
                        clickY > rect.height * 0.2 && clickY < rect.height * 0.8;
                        
       if (isCenter) {
-         setIsFlipped(prev => !prev);
-      }
+      setIsFlipped(prev => !prev);
+      playPlayerSound('flip');
+   }
       return;
     }
 
@@ -518,10 +521,10 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
   if (isFinished) {
     const timeSpent = Date.now() - startTime;
     return (
-      <div className={`h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${theme === 'light' ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
+      <div className={`rk-player-root h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${theme === 'light' ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
         
         {/* CABEÇALHO DA TELA DE RESULTADOS */}
-        <header className={`grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${theme === 'light' ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
+        <header className={`rk-player-header grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${theme === 'light' ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
           <div className="flex justify-start">
             <button onClick={handleSafeClose} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
               <ArrowLeft size={20} /> <span className="hidden md:inline">Voltar ao Painel</span>
@@ -537,7 +540,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
         </header>
 
         <main className="flex-1 overflow-y-auto flex flex-col items-center p-4 md:p-6 custom-scrollbar">
-          <div className={`w-full max-w-[800px] my-auto p-6 md:p-10 rounded-[2rem] border shadow-xl animate-in zoom-in-95 transition-colors ${theme === 'light' ? 'bg-superficie border-borda shadow-[0_20px_60px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] border-white/5 shadow-2xl'}`}>
+          <div className={`rk-card w-full max-w-[800px] my-auto p-6 md:p-10 rounded-[2rem] border shadow-xl animate-in zoom-in-95 transition-colors ${theme === 'light' ? 'bg-superficie border-borda shadow-[0_20px_60px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] border-white/5 shadow-2xl'}`}>
             <div className="text-center mb-8 md:mb-10">
               <h2 className="text-2xl md:text-4xl font-black mb-2 transition-colors text-texto">Revisão Concluída!</h2>
               <p className="text-sm md:text-base text-opaco transition-colors">Você revisou {items.length} flashcards.</p>
@@ -597,7 +600,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
   // PLAYER DE RESOLUÇÃO (MODO CLARO E ESCURO)
   // ==========================================
   return (
-    <div className={`flex flex-col h-screen w-screen font-sans overflow-hidden relative transition-colors ${theme === 'light' ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
+    <div className={`rk-player-root flex flex-col h-screen w-screen font-sans overflow-hidden relative transition-colors ${theme === 'light' ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
       <style dangerouslySetInnerHTML={{__html: `
         .perspective-1000 { perspective: 1000px; }
         .transform-style-3d { transform-style: preserve-3d; }
@@ -634,7 +637,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
       `}} />
 
       {/* CABEÇALHO SÓLIDO E ESTRATÉGICO (Barra de progresso na borda inferior) */}
-      <header className={`relative flex justify-between items-center p-3 md:p-6 pb-4 md:pb-6 z-30 shrink-0 transition-colors ${theme === 'light' ? 'bg-white shadow-sm' : 'bg-[#19222c] shadow-md'}`}>
+      <header className={`rk-player-header relative flex justify-between items-center p-3 md:p-6 pb-4 md:pb-6 z-30 shrink-0 transition-colors ${theme === 'light' ? 'bg-white shadow-sm' : 'bg-[#19222c] shadow-md'}`}>
         
         {/* Barra de Progresso (Borda Inferior Absoluta) */}
         <div className={`absolute bottom-0 left-0 right-0 h-1 md:h-1.5 w-full transition-colors ${theme === 'light' ? 'bg-superficie border-t border-borda' : 'bg-[#0f171e] border-t border-white/5'}`}>
@@ -710,7 +713,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
             <div className="w-full max-w-[600px] md:max-w-[660px] flex flex-col items-center animate-in fade-in zoom-in-95">
               
               {/* NAV BAR: PULAR / ANTERIOR (Inserido diretamente acima do Card, sem quebrar o layout) */}
-              <div className="w-full flex items-center justify-between mb-4 px-2">
+           <div className="rk-flashcard-nav w-full flex items-center justify-between mb-4 px-2">
                 {currentIndex > 0 ? (
                    <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
                       <ArrowLeft size={14}/> <span className="hidden md:inline">Anterior</span>
@@ -757,7 +760,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
                     <div className={`w-full h-full relative transition-transform duration-700 transform-style-3d ${isFlipped ? 'rotate-y-180' : ''}`}>
                       
                       {/* FRENTE DO CARTÃO */}
-                      <div className={`absolute inset-0 rounded-[2rem] border flex flex-col items-center text-center backface-hidden group transition-all shadow-xl ${isFlipped ? 'pointer-events-none' : 'pointer-events-auto'} ${theme === 'light' ? 'bg-white border-borda hover:border-orange-500/50' : 'bg-[#19222c] border-white/5 hover:border-orange-500/30'}`}>
+                   <div className={`rk-flashcard-face absolute inset-0 rounded-[2rem] border flex flex-col items-center text-center backface-hidden group transition-all shadow-xl ${isFlipped ? 'pointer-events-none' : 'pointer-events-auto'} ${theme === 'light' ? 'bg-white border-borda hover:border-orange-500/50' : 'bg-[#19222c] border-white/5 hover:border-orange-500/30'}`}>
                          <span className={`absolute top-6 left-6 transition-colors pointer-events-none ${theme === 'light' ? 'text-orange-200 group-hover:text-orange-600' : 'text-orange-500/30 group-hover:text-orange-500'}`}><Zap size={28}/></span>
                          
                          {/* Anti-hijacking Mágico: Impede o scroll nativo de quebrar o card no Mobile */}
@@ -775,7 +778,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
                       </div>
 
                       {/* VERSO DO CARTÃO (RESPOSTA) */}
-                      <div className={`absolute inset-0 rounded-[2rem] border shadow-2xl flex flex-col items-center text-center backface-hidden rotate-y-180 transition-colors ${!isFlipped ? 'pointer-events-none' : 'pointer-events-auto'} ${theme === 'light' ? 'bg-white border-orange-500/40 shadow-[0_20px_50px_rgba(234,88,12,0.1)]' : 'bg-[#19222c] border-orange-500/20'}`}>
+                   <div className={`rk-flashcard-face absolute inset-0 rounded-[2rem] border shadow-2xl flex flex-col items-center text-center backface-hidden rotate-y-180 transition-colors ${!isFlipped ? 'pointer-events-none' : 'pointer-events-auto'} ${theme === 'light' ? 'bg-white border-orange-500/40 shadow-[0_20px_50px_rgba(234,88,12,0.1)]' : 'bg-[#19222c] border-orange-500/20'}`}>
                          <span className={`absolute top-6 right-6 pointer-events-none ${theme === 'light' ? 'text-emerald-500/50' : 'text-green-500/30'}`}><CheckCircle2 size={28}/></span>
                          
                          {/* Anti-hijacking Mágico: Impede o scroll nativo de quebrar o card no Mobile */}
@@ -814,7 +817,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
             {isNotebookModalOpen && (
               <div className="fixed inset-0 z-[1000] max-md:z-[90] flex items-center justify-center p-4 max-md:p-0 max-md:items-end">
                 <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity" onClick={() => setIsNotebookModalOpen(false)} />
-                <div className={`bg-superficie border-borda p-5 md:p-6 shadow-2xl z-10 w-full max-w-md md:rounded-[2rem] md:border max-md:rounded-t-3xl max-md:rounded-b-none max-md:pb-12 max-md:pt-5 max-md:border-t animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-200 transition-colors ${theme === 'light' ? 'bg-white' : 'bg-[#19222c]'}`}>
+                <div className={`rk-modal-shell bg-superficie border-borda p-5 md:p-6 shadow-2xl z-10 w-full max-w-md md:rounded-[2rem] md:border max-md:rounded-t-3xl max-md:rounded-b-none max-md:pb-12 max-md:pt-5 max-md:border-t animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-200 transition-colors ${theme === 'light' ? 'bg-white' : 'bg-[#19222c]'}`}>
                   <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-5 shrink-0" />
                   <div className="flex justify-between items-center mb-4">
                     <h3 className={`text-lg md:text-xl font-bold flex items-center gap-2 transition-colors ${theme === 'light' ? 'text-purple-600' : 'text-purple-400'}`}>

@@ -6,6 +6,7 @@ import {
   PlayerSkinPreferences,
   loadPlayerSkinPreferences,
   getCompanionMessage,
+  resolveEffectivePlayerSkin,
 } from '../utils/playerSkins';
 
 interface PlayerCompanionBannerProps {
@@ -32,7 +33,8 @@ export default function PlayerCompanionBanner({
     return () => window.removeEventListener('reino_player_skin_updated', onUpdate);
   }, []);
 
-  if (skinPrefs.skin === 'default' || !skinPrefs.showCompanion) return null;
+  const effectiveSkin = resolveEffectivePlayerSkin(skinPrefs.skin);
+if (effectiveSkin === 'default' || !skinPrefs.showCompanion) return null;
 
   const message = getCompanionMessage(status, streak, questionIndex);
 

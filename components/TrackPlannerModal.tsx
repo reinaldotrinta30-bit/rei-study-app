@@ -1153,10 +1153,10 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
       <input type="file" multiple ref={fileInputRef} className="hidden" onChange={handleFileSelect} accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" />
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300" onClick={handleSafeClose} />
       
-      <div className="relative w-full h-[100dvh] md:h-[90vh] md:max-w-[1100px] bg-superficie shadow-[0_20px_60px_rgba(0,0,0,0.4)] md:border border-borda rounded-none md:rounded-3xl flex flex-col animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 overflow-hidden transition-colors">
+      <div className="rk-modal-shell relative w-full h-[100dvh] md:h-[90vh] md:max-w-[1100px] bg-superficie shadow-[0_20px_60px_rgba(0,0,0,0.4)] md:border border-borda rounded-none md:rounded-3xl flex flex-col animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 overflow-hidden transition-colors">
         
         {/* HEADER COM ABAS */}
-        <div className={`shrink-0 transition-colors border-b ${isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent border-sky-200/60' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'}`}>
+        <div className={`rk-modal-header shrink-0 transition-colors border-b ${isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent border-sky-200/60' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'}`}>
           <div className="p-6 md:px-8 pb-4 flex items-center justify-between">
             <div className="flex items-center gap-4">
               <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-colors ${isLight ? 'bg-white text-sky-600 border border-borda shadow-sm' : 'bg-[#00a8e1]/10 text-[#00a8e1] border border-[#00a8e1]/20'}`}>
@@ -1167,22 +1167,22 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
                 <p className="text-opaco text-sm font-medium transition-colors hidden md:block">Planejamento e estruturação da sua trilha</p>
               </div>
             </div>
-            <button onClick={handleSafeClose} className="p-2 bg-hover hover:bg-borda rounded-full text-opaco hover:text-texto transition cursor-pointer"><X size={20} /></button>
+            <button onClick={handleSafeClose} className="rk-modal-close p-2 bg-hover hover:bg-borda rounded-full text-opaco hover:text-texto transition cursor-pointer"><X size={20} /></button>
           </div>
           
           {/* ABAS */}
           <div className="flex px-6 md:px-8 gap-6">
-             <button onClick={() => setActiveTab('config')} className={`pb-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'config' ? (isLight ? 'border-sky-600 text-sky-600' : 'border-[#00a8e1] text-[#00a8e1]') : 'border-transparent text-opaco hover:text-texto'}`}>
+             <button onClick={() => setActiveTab('config')} className={`pb-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 cursor-pointer ${activeTab === 'config' ? `rk-tab-active ${isLight ? 'border-sky-600 text-sky-600' : 'border-[#00a8e1] text-[#00a8e1]'}` : 'border-transparent text-opaco hover:text-texto'}`}>
                 <Settings size={16} /> Parâmetros da Trilha
              </button>
-             <button onClick={() => setActiveTab('grid')} className={`pb-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'grid' ? (isLight ? 'border-purple-600 text-purple-600' : 'border-purple-500 text-purple-400') : 'border-transparent text-opaco hover:text-texto'}`}>
+             <button onClick={() => setActiveTab('grid')} className={`pb-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 cursor-pointer ${activeTab === 'grid' ? `rk-tab-active ${isLight ? 'border-purple-600 text-purple-600' : 'border-purple-500 text-purple-400'}` : 'border-transparent text-opaco hover:text-texto'}`}>
                 <ListTodo size={16} /> Grade de Tarefas (Modo Livre)
              </button>
           </div>
         </div>
 
         {/* BODY */}
-        <div className="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar bg-superficie transition-colors">
+        <div className="rk-modal-body flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar bg-superficie transition-colors">
           {!isLoadingPlan && isPaused && (
             <div className={`mb-6 p-4 md:px-5 rounded-2xl border border-l-[3px] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 animate-in fade-in shadow-sm transition-colors ${isLight ? 'bg-fundo border-borda border-l-sky-600' : 'bg-fundo border-borda border-l-[#00a8e1]'}`}>
               <div className="flex items-start sm:items-center gap-3 min-w-0">
@@ -1498,7 +1498,7 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
 
         {/* FOOTER CONTROLS (SÓ APARECE NA ABA CONFIG) */}
         {activeTab === 'config' && !isLoadingPlan && (
-          <div className="p-4 md:p-6 bg-fundo border-t border-borda flex justify-between items-center shrink-0 transition-colors gap-4">
+          <div className="rk-modal-footer p-4 md:p-6 bg-fundo border-t border-borda flex justify-between items-center shrink-0 transition-colors gap-4">
             <div className="flex gap-1.5 md:gap-2 shrink-0">
               {[1, 2, 3].map(s => (
                 <div key={s} className={`w-6 h-1 md:w-12 md:h-1.5 rounded-full transition-colors ${step >= s ? (isLight ? 'bg-sky-500' : 'bg-[#00a8e1]') : 'bg-borda-forte'}`} />
@@ -1506,9 +1506,9 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
             </div>
             <div className="flex gap-2 md:gap-3 shrink-0">
               {step > 1 && <button onClick={() => setStep(s => s - 1)} disabled={isGenerating} className="px-4 py-2 md:px-6 md:py-3 rounded-xl font-bold text-xs md:text-sm text-opaco hover:text-texto hover:bg-hover transition-all cursor-pointer disabled:opacity-50 border border-transparent hover:border-borda shadow-sm">Voltar</button>}
-              {step === 1 && <button onClick={() => setStep(2)} className={`px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}>Próximo <ChevronRight size={16} /></button>}
-              {step === 2 && <button onClick={handlePrepareStep3} className={`px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md ${isLight ? 'bg-purple-600 hover:bg-purple-700' : 'bg-purple-500 hover:bg-purple-400'}`}>Ajustar Grade <CalendarDays size={14} /></button>}
-              {step === 3 && <button onClick={handleGeneratePlan} disabled={isGenerating} className={`px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md disabled:opacity-50 ${isLight ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-500 hover:bg-emerald-400'}`}>{isGenerating ? <><Loader2 size={14} className="animate-spin"/> {progressMsg}</> : <><Play size={14} className="fill-current"/> <span className="hidden md:inline">Salvar e Atualizar Calendário</span><span className="md:hidden">Salvar Grade</span></>}</button>}
+              {step === 1 && <button onClick={() => setStep(2)} className={`rk-btn-primary px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}>Próximo <ChevronRight size={16} /></button>}
+              {step === 2 && <button onClick={handlePrepareStep3} className={`rk-btn-primary px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md ${isLight ? 'bg-purple-600 hover:bg-purple-700' : 'bg-purple-500 hover:bg-purple-400'}`}>Ajustar Grade <CalendarDays size={14} /></button>}
+              {step === 3 && <button onClick={handleGeneratePlan} disabled={isGenerating} className={`rk-btn-primary px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md disabled:opacity-50 ${isLight ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-500 hover:bg-emerald-400'}`}>{isGenerating ? <><Loader2 size={14} className="animate-spin"/> {progressMsg}</> : <><Play size={14} className="fill-current"/> <span className="hidden md:inline">Salvar e Atualizar Calendário</span><span className="md:hidden">Salvar Grade</span></>}</button>}
             </div>
           </div>
         )}
@@ -1521,11 +1521,11 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
         <div className="absolute inset-0 z-[10000] flex justify-center items-end md:items-center overflow-hidden">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in" onClick={() => setIsPromptBuilderOpen(false)} />
           
-          <div className={`w-full md:max-w-[1100px] h-[95vh] md:h-[90vh] bg-superficie md:rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.5)] relative z-10 flex flex-col animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-300 transition-colors max-md:rounded-t-[2rem] border-t md:border border-borda ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
+          <div className={`rk-modal-shell w-full md:max-w-[1100px] h-[95vh] md:h-[90vh] bg-superficie md:rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.5)] relative z-10 flex flex-col animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-300 transition-colors max-md:rounded-t-[2rem] border-t md:border border-borda ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
             
             <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
             
-            <div className="p-4 md:p-6 border-b border-borda flex justify-between items-center transition-colors max-md:pt-2 max-md:border-none shrink-0">
+            <div className="rk-modal-header p-4 md:p-6 border-b border-borda flex justify-between items-center transition-colors max-md:pt-2 max-md:border-none shrink-0">
               <h3 className="text-base md:text-xl font-black flex items-center gap-2 text-texto"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={24}/> Estruturador de Edital</h3>
               <div className="flex items-center gap-3">
                 <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className={`hidden md:block bg-fundo border border-borda rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none cursor-pointer text-opaco hover:text-texto`}>
@@ -1534,11 +1534,11 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
                    <option value="openai">ChatGPT (OpenAI)</option>
                    <option value="groq">DeepSeek / Llama (Groq)</option>
                 </select>
-                <button onClick={() => setIsPromptBuilderOpen(false)} className="text-opaco hover:text-texto bg-hover rounded-full transition-colors cursor-pointer p-2"><X size={20}/></button>
+                <button onClick={() => setIsPromptBuilderOpen(false)} className="rk-modal-close text-opaco hover:text-texto bg-hover rounded-full transition-colors cursor-pointer p-2"><X size={20}/></button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
+            <div className="rk-modal-body flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
               {/* O GRID MAGNÍFICO DO DESKTOP: Divisão em 2 Colunas */}
               <div className="flex flex-col md:grid md:grid-cols-2 gap-6 md:gap-10 h-full">
                 

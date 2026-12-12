@@ -16,6 +16,9 @@ import NoteEditor from '../components/NoteEditor';
 import NotesViewer from '../components/NotesViewer';
 import MixPlayer from '../components/MixPlayer';
 import PesquisaMestre from '../components/PesquisaMestre'; // <--- ADICIONE AQUI
+import { initSystemTheme } from '../utils/systemThemes';
+import { initReadingPreferences } from '../utils/readingPreferences';
+import { initPlayerSkinPreferences } from '../utils/playerSkins';
 
 // 👇 ADICIONE ESTAS DUAS LINHAS AQUI 👇
 import { DatabaseProvider } from '@nozbe/watermelondb/react';
@@ -38,6 +41,9 @@ export default function App() {
 
   // MÁGICA: COMUNICADOR NATIVO COM O HARDWARE DO ANDROID
   useEffect(() => {
+    initSystemTheme();
+    initReadingPreferences();
+    initPlayerSkinPreferences();
     const configureNativeUI = async () => {
       try {
         const { StatusBar } = await import('@capacitor/status-bar');
@@ -138,7 +144,7 @@ export default function App() {
 
   return (
     <DatabaseProvider database={database}>
-      <div className="bg-[#0f171e] min-h-screen relative overflow-hidden font-sans text-white">
+      <div className="bg-fundo min-h-screen relative overflow-hidden font-sans text-texto transition-colors duration-300">
         
         {currentView === 'dashboard' && (
           <Dashboard 

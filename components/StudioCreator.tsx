@@ -802,10 +802,10 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
       `}} />
 
       {/* CABEÇALHO CONTEXTUAL RESPONSIVO */}
-      <header className={`p-4 md:p-6 md:px-10 border-b flex items-center justify-between shrink-0 transition-colors duration-300 ${brandHeaderBg} ${brandHeaderBorder}`}>
+      <header className={`rk-page-header p-4 md:p-6 md:px-10 border-b flex items-center justify-between shrink-0 transition-colors duration-300 ${brandHeaderBg} ${brandHeaderBorder}`}>
         
         <div className="flex-1 flex justify-start z-20">
-          <button onClick={handleSafeClose} className={`flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full transition-colors cursor-pointer ${isLight ? 'text-opaco hover:text-texto bg-white/50 hover:bg-white border border-borda shadow-sm' : 'text-opaco hover:text-texto bg-hover hover:bg-borda'}`}>
+          <button onClick={handleSafeClose} className={`rk-modal-close flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full transition-colors cursor-pointer ${isLight ? 'text-opaco hover:text-texto bg-white/50 hover:bg-white border border-borda shadow-sm' : 'text-opaco hover:text-texto bg-hover hover:bg-borda'}`}>
             <ArrowLeft size={20} />
           </button>
         </div>
@@ -820,7 +820,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
         </div>
 
         <div className="flex-1 flex justify-end z-20">
-          <button onClick={handleSave} disabled={isLoading} className={`flex items-center gap-1.5 md:gap-2 px-3 py-1.5 md:px-4 md:py-2 text-white font-bold rounded-lg transition-all cursor-pointer text-xs md:text-sm whitespace-nowrap shadow-sm ${isSaved ? 'bg-emerald-500' : `${brandBg} ${brandBgHover}`} disabled:opacity-50 disabled:cursor-not-allowed`}>
+          <button onClick={handleSave} disabled={isLoading} className={`rk-btn-primary flex items-center gap-1.5 md:gap-2 px-3 py-1.5 md:px-4 md:py-2 text-white font-bold rounded-lg transition-all cursor-pointer text-xs md:text-sm whitespace-nowrap shadow-sm ${isSaved ? 'bg-emerald-500' : `${brandBg} ${brandBgHover}`} disabled:opacity-50 disabled:cursor-not-allowed`}>
             {isLoading ? <Loader2 size={16} className="animate-spin" /> : isSaved ? <CheckCircle2 size={16} /> : <Save size={16} />}
             <span className="hidden md:inline">{isSaved ? 'Salvo!' : isEditing ? 'Atualizar' : 'Salvar Arquivo'}</span>
             <span className="md:hidden">{isSaved ? 'Salvo!' : 'Salvar'}</span>
@@ -829,11 +829,11 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
         
       </header>
 
-      <main className="flex-1 overflow-y-auto p-4 md:p-6 hide-scrollbar flex flex-col items-center">
+      <main className="rk-page flex-1 overflow-y-auto p-4 md:p-6 hide-scrollbar flex flex-col items-center">
         <div className="w-full max-w-[800px] flex flex-col gap-2 pb-24 md:pb-20 mx-auto mt-2">
           
           {/* SELETOR DE TIPO (CARROSSEL NO MOBILE) */}
-          <div className={`flex w-full max-w-full overflow-x-auto snap-x snap-mandatory flex-nowrap md:w-fit p-1.5 rounded-xl border mx-auto mb-4 shadow-sm transition-colors duration-300 hide-scrollbar ${isLight ? 'bg-white border-borda' : 'bg-fundo border-borda'}`}>
+          <div className={`rk-card flex w-full max-w-full overflow-x-auto snap-x snap-mandatory flex-nowrap md:w-fit p-1.5 rounded-xl border mx-auto mb-4 shadow-sm transition-colors duration-300 hide-scrollbar ${isLight ? 'bg-white border-borda' : 'bg-fundo border-borda'}`}>
             <button onClick={() => setType('multiple_choice')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'multiple_choice' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Múltipla Escolha</button>
             <button onClick={() => setType('true_false')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'true_false' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Certo / Errado</button>
             <button onClick={() => setType('flashcard')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'flashcard' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Flashcard</button>
@@ -842,7 +842,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
           </div>
 
           {!isEditing && (
-            <div className={`p-5 md:p-6 rounded-2xl border shadow-sm w-full animate-in fade-in slide-in-from-top-4 transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
+            <div className={`rk-card p-5 md:p-6 rounded-2xl border shadow-sm w-full animate-in fade-in slide-in-from-top-4 transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
                 <h3 className={`text-sm font-bold uppercase flex items-center gap-2 transition-colors ${brandText}`}><FolderPlus size={16}/> Onde deseja salvar?</h3>
                 
@@ -894,7 +894,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
           )}
 
           {(type === 'multiple_choice' || type === 'true_false') && (
-            <div className={`mt-2 p-5 md:p-8 rounded-2xl border shadow-sm animate-in fade-in slide-in-from-bottom-4 w-full transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
+            <div className={`rk-card mt-2 p-5 md:p-8 rounded-2xl border shadow-sm animate-in fade-in slide-in-from-bottom-4 w-full transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
               {type === 'multiple_choice' && (
                 <div className="flex flex-col gap-6">
                   <div>
@@ -951,7 +951,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                    <div className={`w-full h-full relative transition-transform duration-700 transform-style-3d ${isFlipped ? 'rotate-y-180' : ''}`}>
                       
                       {/* FRENTE */}
-                      <div className={`absolute inset-0 rounded-[2rem] border shadow-md flex flex-col items-center justify-center text-center backface-hidden focus-within:border-orange-500/50 transition-all duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'} ${isFlipped ? 'opacity-0 z-0 pointer-events-none' : 'opacity-100 z-20 pointer-events-auto'}`}>
+                   <div className={`rk-card absolute inset-0 rounded-[2rem] border shadow-md flex flex-col items-center justify-center text-center backface-hidden focus-within:border-orange-500/50 transition-all duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'} ${isFlipped ? 'opacity-0 z-0 pointer-events-none' : 'opacity-100 z-20 pointer-events-auto'}`}>
                          <span className={`absolute top-6 left-6 transition-colors ${isLight ? 'text-orange-500' : 'text-orange-500/30'}`}><Zap size={24} className="md:w-7 md:h-7"/></span>
                          <span className={`absolute top-6 right-6 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full transition-colors ${isLight ? 'bg-fundo text-opaco border border-borda shadow-sm' : 'bg-fundo text-opaco'}`}>Frente (Enunciado)</span>
                          
@@ -961,7 +961,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                       </div>
 
                       {/* VERSO */}
-                      <div className={`absolute inset-0 rounded-[2rem] border shadow-lg flex flex-col items-center justify-center text-center backface-hidden rotate-y-180 focus-within:border-emerald-500/50 transition-all duration-300 ${isLight ? 'bg-white border-orange-200 shadow-[0_20px_50px_rgba(234,88,12,0.1)]' : 'bg-superficie border-orange-500/20 shadow-[0_20px_50px_rgba(249,115,22,0.1)]'} ${!isFlipped ? 'opacity-0 z-0 pointer-events-none' : 'opacity-100 z-20 pointer-events-auto'}`}>
+                   <div className={`rk-card absolute inset-0 rounded-[2rem] border shadow-lg flex flex-col items-center justify-center text-center backface-hidden rotate-y-180 focus-within:border-emerald-500/50 transition-all duration-300 ${isLight ? 'bg-white border-orange-200 shadow-[0_20px_50px_rgba(234,88,12,0.1)]' : 'bg-superficie border-orange-500/20 shadow-[0_20px_50px_rgba(249,115,22,0.1)]'} ${!isFlipped ? 'opacity-0 z-0 pointer-events-none' : 'opacity-100 z-20 pointer-events-auto'}`}>
                          <span className={`absolute top-6 left-6 transition-colors ${isLight ? 'text-emerald-500' : 'text-emerald-500/30'}`}><CheckCircle2 size={24} className="md:w-7 md:h-7"/></span>
                          <span className={`absolute top-6 right-6 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full transition-colors ${isLight ? 'bg-fundo text-opaco border border-borda shadow-sm' : 'bg-fundo text-opaco'}`}>VERSO (Resposta)</span>
                          
@@ -978,14 +978,14 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                     {isFlipped ? 'Voltar para a Pergunta' : 'Ir para a Resposta'}
                 </button>
 
-                <p className="text-center text-opaco text-[11px] md:text-sm transition-colors">Selecione um texto para usar a barra de formatação mágica.</p>
+                <p className="rk-section-title text-center text-opaco text-[11px] md:text-sm transition-colors">Selecione um texto para usar a barra de formatação mágica.</p>
              </div>
           )}
 
           {/* ESTÚDIO: MAPA MENTAL (Modo Texto Estruturado) */}
           {type === 'mindmap' && (
             <div className="w-full max-w-[800px] mx-auto mt-2 animate-in fade-in zoom-in-95">
-               <div className={`rounded-2xl border shadow-sm p-5 md:p-8 transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
+               <div className={`rk-card rounded-2xl border shadow-sm p-5 md:p-8 transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
                   <h3 className="text-base md:text-lg font-bold text-texto mb-2 flex items-center gap-2 transition-colors">
                     <Network className={isLight ? 'text-amber-500' : 'text-yellow-500'} size={20} /> Estrutura do Mapa Mental
                   </h3>
@@ -1034,7 +1034,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
           {/* ESTÚDIO: NOTAS DE ESTUDO (Apenas a Casca e Título) */}
           {type === 'note' && (
             <div className="w-full max-w-[800px] mx-auto mt-2 animate-in fade-in zoom-in-95">
-               <div className={`rounded-2xl border p-5 md:p-8 transition-colors duration-300 ${isLight ? 'bg-white border-emerald-200 shadow-[0_10px_30px_rgba(16,185,129,0.05)]' : 'bg-superficie border-emerald-500/30 shadow-[0_10px_40px_rgba(16,185,129,0.1)]'}`}>
+               <div className={`rk-card rounded-2xl border p-5 md:p-8 transition-colors duration-300 ${isLight ? 'bg-white border-emerald-200 shadow-[0_10px_30px_rgba(16,185,129,0.05)]' : 'bg-superficie border-emerald-500/30 shadow-[0_10px_40px_rgba(16,185,129,0.1)]'}`}>
                   
                   <div className="flex items-center gap-3 mb-6">
                     <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${isLight ? 'bg-emerald-100 text-emerald-600' : 'bg-emerald-500/10 text-emerald-500'}`}><BookOpen size={24} className="w-5 h-5 md:w-6 md:h-6" /></div>

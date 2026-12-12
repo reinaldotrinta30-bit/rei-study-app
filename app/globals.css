@@ -595,6 +595,8 @@ body {
 /* SKIN 3: PALCO QUIZ SHOW (Sunburst Dourado + Roxo Real)    */
 /* --------------------------------------------------------- */
 [data-player-skin="gameshow"] .rk-player-root {
+  /* background: linear-gradient(180deg, #facc15 0%, #eab308 100%) !important;
+  /* [REVERSÍVEL] Para voltar os raios no player, comente a linha acima e descomente abaixo: */
   background:
     repeating-conic-gradient(
       from 0deg at 50% 35%,
@@ -602,6 +604,7 @@ body {
       rgba(234, 179, 8, 0) 12deg 24deg
     ),
     radial-gradient(circle at 50% 35%, #facc15 0%, #eab308 55%, #ca8a04 100%) !important;
+  
   color: #111827 !important;
 }
 
@@ -1023,4 +1026,960 @@ body {
 [data-player-skin="gameshow"] .rk-flashcard-face .question-content,
 [data-player-skin="editorial"] .rk-flashcard-face .question-content {
   color: #0f172a !important;
+}
+
+/* ========================================================= */
+/* 8. MOTOR UNIVERSAL DE TEMAS GLOBAIS (FONTE ÚNICA)         */
+/* ========================================================= */
+
+/* --------------------------------------------------------- */
+/* 8.1 PALETAS E TOKENS POR TEMA (EDITE APENAS AQUI!)        */
+/* --------------------------------------------------------- */
+
+/* TEMA: PALCO QUIZ SHOW (Dourado + Roxo Real + 3D) */
+[data-system-theme="gameshow"] {
+  --color-fundo: #fefce8;
+  --color-superficie: #ffffff;
+  --color-texto: #111827;
+  --color-opaco: #4b5563;
+  --color-borda: rgba(17, 24, 39, 0.22);
+  --color-borda-forte: rgba(17, 24, 39, 0.5);
+  --color-hover: rgba(109, 40, 217, 0.08);
+
+  /* Palco (Fundo das telas principais) */
+  /* Palco (Fundo das telas principais) — VERSÃO LISA */
+  /* --rk-stage-bg: linear-gradient(180deg, #facc15 0%, #eab308 100%);
+
+  /* [REVERSÍVEL] Para voltar as listras (raios), comente a linha acima e descomente o bloco abaixo: */
+  --rk-stage-bg:
+    repeating-conic-gradient(
+      from 0deg at 50% 30%,
+      rgba(254, 240, 138, 0.28) 0deg 12deg,
+      rgba(234, 179, 8, 0) 12deg 24deg
+    ),
+    radial-gradient(circle at 50% 25%, #facc15 0%, #eab308 58%, #ca8a04 100%);
+  
+  --rk-stage-bg-size: auto;
+  --rk-stage-title: #111827;
+  --rk-stage-subtitle: #422006;
+  --rk-stage-divider: rgba(17, 24, 39, 0.35);
+
+  /* Sidebar Desktop */
+  --rk-sidebar-bg: linear-gradient(180deg, #4c1d95 0%, #3b0764 100%);
+  --rk-sidebar-border: 3px solid #111827;
+  --rk-sidebar-shadow: 4px 0 24px rgba(17, 24, 39, 0.28);
+  --rk-sidebar-text: #ffffff;
+  --rk-sidebar-muted: #ddd6fe;
+  --rk-sidebar-divider: rgba(255, 255, 255, 0.14);
+  --rk-sidebar-hover: rgba(255, 255, 255, 0.12);
+  --rk-sidebar-active-bg: #facc15;
+  --rk-sidebar-active-text: #111827;
+  --rk-sidebar-active-border: #111827;
+
+  /* Bottom Bar Mobile */
+  --rk-bottom-bg: rgba(76, 29, 149, 0.96);
+  --rk-bottom-border: 3px solid #111827;
+  --rk-bottom-shadow: 0 -6px 24px rgba(17, 24, 39, 0.32);
+  --rk-bottom-text: #ffffff;
+  --rk-bottom-muted: #ddd6fe;
+  --rk-bottom-active: #fde047;
+  --rk-fab-bg: #facc15;
+  --rk-fab-text: #111827;
+  --rk-fab-border: 2.5px solid #111827;
+  --rk-fab-shadow: 0 4px 0 #111827;
+
+  /* Banner QG Real */
+  --rk-hero-bg: linear-gradient(135deg, #4c1d95 0%, #6d28d9 58%, #3b0764 100%);
+  --rk-hero-base: #4c1d95;
+  --rk-hero-border: 3px solid #111827;
+  --rk-hero-shadow: 0 8px 0 rgba(17, 24, 39, 0.25);
+  --rk-hero-text: #ffffff;
+  --rk-hero-subtext: #fef08a;
+  --rk-hero-photo-opacity: 0.14;
+  --rk-hero-stat-bg: #ffffff;
+  --rk-hero-stat-border: 2px solid #111827;
+  --rk-hero-stat-text: #111827;
+  --rk-hero-stat-muted: #4b5563;
+  --rk-hero-stat-shadow: 0 3px 0 #111827;
+
+  /* Pílulas do Topo */
+  --rk-pill-bg: #4c1d95;
+  --rk-pill-hover-bg: #6d28d9;
+  --rk-pill-border: 2px solid #111827;
+  --rk-pill-text: #fde047;
+  --rk-pill-shadow: 0 3px 0 #111827;
+
+  /* Cards Universais */
+  --rk-card-bg: #ffffff;
+  --rk-card-border: 2.5px solid #111827;
+  --rk-card-shadow: 0 5px 0 rgba(17, 24, 39, 0.88);
+  --rk-card-hover-border: #111827;
+  --rk-card-hover-shadow: 0 7px 0 rgba(17, 24, 39, 0.92);
+  --rk-card-active-shadow: 0 2px 0 rgba(17, 24, 39, 0.88);
+
+  /* Modais & Cabeçalhos de Telas Internas */
+  --rk-modal-bg: #fefce8;
+  --rk-modal-body-bg: #fefce8;
+  --rk-modal-sidebar-bg: #fef9c3;
+  --rk-modal-border: 3px solid #111827;
+  --rk-modal-shadow: 0 12px 0 rgba(17, 24, 39, 0.88), 0 25px 60px rgba(0, 0, 0, 0.45);
+  --rk-header-bg: linear-gradient(90deg, #4c1d95 0%, #6d28d9 55%, #4c1d95 100%);
+  --rk-header-border: 3px solid #111827;
+  --rk-header-text: #ffffff;
+  --rk-header-subtext: #fef08a;
+
+  /* Botão Primário Temático */
+  --rk-btn-bg: #6d28d9;
+  --rk-btn-hover-bg: #5b21b6;
+  --rk-btn-text: #ffffff;
+  --rk-btn-border: 2px solid #111827;
+  --rk-btn-shadow: 0 4px 0 #111827;
+}
+
+/* TEMA: DESAFIO ARCADE (Petróleo + Esmeralda 3D) */
+[data-system-theme="duel"] {
+  --color-fundo: #071b22;
+  --color-superficie: #10323d;
+  --color-texto: #e6f4f7;
+  --color-opaco: #8fb8c4;
+  --color-borda: rgba(45, 212, 117, 0.22);
+  --color-borda-forte: rgba(45, 212, 117, 0.48);
+  --color-hover: rgba(45, 212, 117, 0.1);
+
+  --rk-stage-bg: radial-gradient(circle at top center, #0f3642 0%, #071b22 72%);
+  --rk-stage-bg-size: auto;
+  --rk-stage-title: #e6f4f7;
+  --rk-stage-subtitle: #8fb8c4;
+  --rk-stage-divider: rgba(45, 212, 117, 0.22);
+
+  --rk-sidebar-bg: #082028;
+  --rk-sidebar-border: 2px solid #1e4b58;
+  --rk-sidebar-shadow: 4px 0 20px rgba(0, 0, 0, 0.35);
+  --rk-sidebar-text: #e6f4f7;
+  --rk-sidebar-muted: #8fb8c4;
+  --rk-sidebar-divider: rgba(255, 255, 255, 0.08);
+  --rk-sidebar-hover: rgba(45, 212, 117, 0.1);
+  --rk-sidebar-active-bg: rgba(45, 212, 117, 0.16);
+  --rk-sidebar-active-text: #ffffff;
+  --rk-sidebar-active-border: #2dd475;
+
+  --rk-bottom-bg: rgba(8, 32, 40, 0.96);
+  --rk-bottom-border: 2px solid #2dd475;
+  --rk-bottom-shadow: 0 -6px 24px rgba(0, 0, 0, 0.45);
+  --rk-bottom-text: #e6f4f7;
+  --rk-bottom-muted: #8fb8c4;
+  --rk-bottom-active: #2dd475;
+  --rk-fab-bg: #2dd475;
+  --rk-fab-text: #052e16;
+  --rk-fab-border: 2px solid #15803d;
+  --rk-fab-shadow: 0 4px 0 #15803d;
+
+  --rk-hero-bg: linear-gradient(135deg, #0b2c36 0%, #071b22 100%);
+  --rk-hero-base: #071b22;
+  --rk-hero-border: 2px solid #1e4b58;
+  --rk-hero-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+  --rk-hero-text: #ffffff;
+  --rk-hero-subtext: #9ec5d1;
+  --rk-hero-photo-opacity: 0.25;
+  --rk-hero-stat-bg: #10323d;
+  --rk-hero-stat-border: 1.5px solid #1e4b58;
+  --rk-hero-stat-text: #ffffff;
+  --rk-hero-stat-muted: #8fb8c4;
+  --rk-hero-stat-shadow: 0 3px 0 #041014;
+
+  --rk-pill-bg: #10323d;
+  --rk-pill-hover-bg: #143f4d;
+  --rk-pill-border: 1.5px solid #1e4b58;
+  --rk-pill-text: #2dd475;
+  --rk-pill-shadow: 0 3px 0 #041014;
+
+  --rk-card-bg: #10323d;
+  --rk-card-border: 2px solid #1e4b58;
+  --rk-card-shadow: 0 4px 0 #041014;
+  --rk-card-hover-border: #2dd475;
+  --rk-card-hover-shadow: 0 6px 0 #041014;
+  --rk-card-active-shadow: 0 1px 0 #041014;
+
+  --rk-modal-bg: #082028;
+  --rk-modal-body-bg: #082028;
+  --rk-modal-sidebar-bg: #06181e;
+  --rk-modal-border: 2px solid #1e4b58;
+  --rk-modal-shadow: 0 10px 0 #041014, 0 25px 60px rgba(0, 0, 0, 0.55);
+  --rk-header-bg: #0b2a34;
+  --rk-header-border: 2px solid #1e4b58;
+  --rk-header-text: #ffffff;
+  --rk-header-subtext: #8fb8c4;
+
+  --rk-btn-bg: #2dd475;
+  --rk-btn-hover-bg: #22c55e;
+  --rk-btn-text: #052e16;
+  --rk-btn-border: 2px solid #15803d;
+  --rk-btn-shadow: 0 4px 0 #15803d;
+}
+
+/* TEMA: NEO-POP HQ (Grafite + Turquesa + Contorno 3D) */
+[data-system-theme="neopop"] {
+  --color-fundo: #f1f5f9;
+  --color-superficie: #ffffff;
+  --color-texto: #0f172a;
+  --color-opaco: #475569;
+  --color-borda: rgba(15, 23, 42, 0.24);
+  --color-borda-forte: rgba(15, 23, 42, 0.6);
+  --color-hover: rgba(20, 184, 166, 0.1);
+
+  --rk-stage-bg:
+    radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px),
+    #5b6068;
+  --rk-stage-bg-size: 18px 18px;
+  --rk-stage-title: #ffffff;
+  --rk-stage-subtitle: #e2e8f0;
+  --rk-stage-divider: rgba(255, 255, 255, 0.25);
+
+  --rk-sidebar-bg: linear-gradient(180deg, #0d9488 0%, #0f766e 100%);
+  --rk-sidebar-border: 3px solid #0f172a;
+  --rk-sidebar-shadow: 4px 0 20px rgba(15, 23, 42, 0.25);
+  --rk-sidebar-text: #ffffff;
+  --rk-sidebar-muted: #ccfbf1;
+  --rk-sidebar-divider: rgba(15, 23, 42, 0.22);
+  --rk-sidebar-hover: rgba(15, 23, 42, 0.14);
+  --rk-sidebar-active-bg: #ffffff;
+  --rk-sidebar-active-text: #0f172a;
+  --rk-sidebar-active-border: #6d28d9;
+
+  --rk-bottom-bg: rgba(13, 148, 136, 0.96);
+  --rk-bottom-border: 3px solid #0f172a;
+  --rk-bottom-shadow: 0 -6px 20px rgba(15, 23, 42, 0.3);
+  --rk-bottom-text: #ffffff;
+  --rk-bottom-muted: #ccfbf1;
+  --rk-bottom-active: #ffffff;
+  --rk-fab-bg: #6d28d9;
+  --rk-fab-text: #ffffff;
+  --rk-fab-border: 2.5px solid #0f172a;
+  --rk-fab-shadow: 0 4px 0 #0f172a;
+
+  --rk-hero-bg: linear-gradient(135deg, #0d9488 0%, #14b8a6 100%);
+  --rk-hero-base: #0d9488;
+  --rk-hero-border: 3px solid #0f172a;
+  --rk-hero-shadow: 0 6px 0 #0f172a;
+  --rk-hero-text: #ffffff;
+  --rk-hero-subtext: #ccfbf1;
+  --rk-hero-photo-opacity: 0.12;
+  --rk-hero-stat-bg: #ffffff;
+  --rk-hero-stat-border: 2px solid #0f172a;
+  --rk-hero-stat-text: #0f172a;
+  --rk-hero-stat-muted: #475569;
+  --rk-hero-stat-shadow: 0 3px 0 #14b8a6, 0 5px 0 #0f172a;
+
+  --rk-pill-bg: #ffffff;
+  --rk-pill-hover-bg: #f0fdfa;
+  --rk-pill-border: 2px solid #0f172a;
+  --rk-pill-text: #6d28d9;
+  --rk-pill-shadow: 0 3px 0 #14b8a6, 0 5px 0 #0f172a;
+
+  --rk-card-bg: #ffffff;
+  --rk-card-border: 2.5px solid #0f172a;
+  --rk-card-shadow: 0 5px 0 #14b8a6, 0 7px 0 #0f172a;
+  --rk-card-hover-border: #0f172a;
+  --rk-card-hover-shadow: 0 7px 0 #6d28d9, 0 9px 0 #0f172a;
+  --rk-card-active-shadow: 0 2px 0 #14b8a6, 0 3px 0 #0f172a;
+
+  --rk-modal-bg: #ffffff;
+  --rk-modal-body-bg: #f8fafc;
+  --rk-modal-sidebar-bg: #f0fdfa;
+  --rk-modal-border: 3px solid #0f172a;
+  --rk-modal-shadow: 0 8px 0 #14b8a6, 0 11px 0 #0f172a, 0 25px 60px rgba(0, 0, 0, 0.45);
+  --rk-header-bg: #14b8a6;
+  --rk-header-border: 3px solid #0f172a;
+  --rk-header-text: #ffffff;
+  --rk-header-subtext: #f0fdfa;
+
+  --rk-btn-bg: #6d28d9;
+  --rk-btn-hover-bg: #5b21b6;
+  --rk-btn-text: #ffffff;
+  --rk-btn-border: 2px solid #0f172a;
+  --rk-btn-shadow: 0 4px 0 #0f172a;
+}
+
+/* TEMA: CYBER FOCUS HUD (Obsidiana + Ciano Neon) */
+[data-system-theme="cyber"] {
+  --color-fundo: #050814;
+  --color-superficie: #0c1226;
+  --color-texto: #e2e8f0;
+  --color-opaco: #7dd3fc;
+  --color-borda: rgba(34, 211, 238, 0.24);
+  --color-borda-forte: rgba(34, 211, 238, 0.58);
+  --color-hover: rgba(34, 211, 238, 0.1);
+
+  --rk-stage-bg:
+    linear-gradient(rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+    radial-gradient(circle at 20% 0%, #101b3d 0%, #050814 65%);
+  --rk-stage-bg-size: 28px 28px, 28px 28px, 100% 100%;
+  --rk-stage-title: #e2e8f0;
+  --rk-stage-subtitle: #7dd3fc;
+  --rk-stage-divider: rgba(34, 211, 238, 0.25);
+
+  --rk-sidebar-bg: #070b1a;
+  --rk-sidebar-border: 1px solid rgba(34, 211, 238, 0.3);
+  --rk-sidebar-shadow: 4px 0 24px rgba(0, 0, 0, 0.5);
+  --rk-sidebar-text: #e2e8f0;
+  --rk-sidebar-muted: #7dd3fc;
+  --rk-sidebar-divider: rgba(34, 211, 238, 0.16);
+  --rk-sidebar-hover: rgba(34, 211, 238, 0.1);
+  --rk-sidebar-active-bg: rgba(34, 211, 238, 0.14);
+  --rk-sidebar-active-text: #22d3ee;
+  --rk-sidebar-active-border: #22d3ee;
+
+  --rk-bottom-bg: rgba(5, 8, 20, 0.95);
+  --rk-bottom-border: 1px solid rgba(34, 211, 238, 0.45);
+  --rk-bottom-shadow: 0 -6px 24px rgba(0, 0, 0, 0.55);
+  --rk-bottom-text: #e2e8f0;
+  --rk-bottom-muted: #7dd3fc;
+  --rk-bottom-active: #22d3ee;
+  --rk-fab-bg: #0891b2;
+  --rk-fab-text: #ffffff;
+  --rk-fab-border: 1.5px solid #22d3ee;
+  --rk-fab-shadow: 0 0 20px rgba(34, 211, 238, 0.45);
+
+  --rk-hero-bg: linear-gradient(135deg, #0d1633 0%, #050814 100%);
+  --rk-hero-base: #050814;
+  --rk-hero-border: 1px solid rgba(34, 211, 238, 0.28);
+  --rk-hero-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  --rk-hero-text: #ffffff;
+  --rk-hero-subtext: #7dd3fc;
+  --rk-hero-photo-opacity: 0.2;
+  --rk-hero-stat-bg: rgba(12, 18, 38, 0.92);
+  --rk-hero-stat-border: 1px solid rgba(34, 211, 238, 0.35);
+  --rk-hero-stat-text: #e2e8f0;
+  --rk-hero-stat-muted: #7dd3fc;
+  --rk-hero-stat-shadow: 0 0 14px rgba(34, 211, 238, 0.12);
+
+  --rk-pill-bg: rgba(12, 18, 38, 0.92);
+  --rk-pill-hover-bg: rgba(20, 30, 62, 0.96);
+  --rk-pill-border: 1px solid rgba(34, 211, 238, 0.38);
+  --rk-pill-text: #22d3ee;
+  --rk-pill-shadow: 0 0 14px rgba(34, 211, 238, 0.16);
+
+  --rk-card-bg: rgba(12, 18, 38, 0.92);
+  --rk-card-border: 1px solid rgba(34, 211, 238, 0.28);
+  --rk-card-shadow: 0 0 22px rgba(34, 211, 238, 0.08);
+  --rk-card-hover-border: rgba(34, 211, 238, 0.72);
+  --rk-card-hover-shadow: 0 0 26px rgba(34, 211, 238, 0.2);
+  --rk-card-active-shadow: 0 0 10px rgba(34, 211, 238, 0.15);
+
+  --rk-modal-bg: #070b1a;
+  --rk-modal-body-bg: #070b1a;
+  --rk-modal-sidebar-bg: #050814;
+  --rk-modal-border: 1px solid rgba(34, 211, 238, 0.38);
+  --rk-modal-shadow: 0 0 40px rgba(34, 211, 238, 0.18), 0 25px 60px rgba(0, 0, 0, 0.65);
+  --rk-header-bg: rgba(12, 18, 38, 0.96);
+  --rk-header-border: 1px solid rgba(34, 211, 238, 0.32);
+  --rk-header-text: #ffffff;
+  --rk-header-subtext: #7dd3fc;
+
+  --rk-btn-bg: #0891b2;
+  --rk-btn-hover-bg: #06b6d4;
+  --rk-btn-text: #ffffff;
+  --rk-btn-border: 1px solid #22d3ee;
+  --rk-btn-shadow: 0 0 18px rgba(34, 211, 238, 0.35);
+}
+
+/* --------------------------------------------------------- */
+/* 8.2 REGRAS UNIVERSAIS (APLICADAS A TODOS OS TEMAS EXTRAS) */
+/* (Nunca tocam nos temas padrão "dark" e "light")           */
+/* --------------------------------------------------------- */
+
+/* Palco Principal (Dashboard + Qualquer Tela Cheia com .rk-page) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-main-area,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page {
+  background: var(--rk-stage-bg) !important;
+  background-size: var(--rk-stage-bg-size) !important;
+  background-attachment: fixed !important;
+}
+
+/* Sidebar Desktop */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-sidebar {
+  --color-texto: var(--rk-sidebar-text);
+  --color-opaco: var(--rk-sidebar-muted);
+  --color-borda: var(--rk-sidebar-divider);
+  --color-hover: var(--rk-sidebar-hover);
+  background: var(--rk-sidebar-bg) !important;
+  border-right: var(--rk-sidebar-border) !important;
+  box-shadow: var(--rk-sidebar-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-sidebar button.border-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-sidebar button.border-purple-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-sidebar button.border-red-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-sidebar button.border-\[\#00a8e1\] {
+  background: var(--rk-sidebar-active-bg) !important;
+  color: var(--rk-sidebar-active-text) !important;
+  border-left-color: var(--rk-sidebar-active-border) !important;
+  font-weight: 900 !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-sidebar button.border-sky-600 svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-sidebar button.border-purple-600 svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-sidebar button.border-red-600 svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-sidebar button.border-\[\#00a8e1\] svg {
+  color: var(--rk-sidebar-active-text) !important;
+}
+
+/* Bottom Bar Mobile + Botão Play Central */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-bottom-nav {
+  --color-texto: var(--rk-bottom-text);
+  --color-opaco: var(--rk-bottom-muted);
+  background: var(--rk-bottom-bg) !important;
+  border-top: var(--rk-bottom-border) !important;
+  box-shadow: var(--rk-bottom-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-bottom-nav button.text-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-bottom-nav button.text-purple-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-bottom-nav button.text-red-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-bottom-nav button.text-\[\#00a8e1\] {
+  color: var(--rk-bottom-active) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-play-fab {
+  background: var(--rk-fab-bg) !important;
+  color: var(--rk-fab-text) !important;
+  border: var(--rk-fab-border) !important;
+  box-shadow: var(--rk-fab-shadow) !important;
+}
+
+/* Banner QG Real + Pílulas de XP */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-hero-banner {
+  --color-fundo: var(--rk-hero-base);
+  --color-texto: var(--rk-hero-text);
+  --color-opaco: var(--rk-hero-subtext);
+  background: var(--rk-hero-bg) !important;
+  border-bottom: var(--rk-hero-border) !important;
+  box-shadow: var(--rk-hero-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-hero-banner .rk-hero-bg-photo {
+  opacity: var(--rk-hero-photo-opacity) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-hero-banner .rk-hero-fade {
+  display: none !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-hero-banner .backdrop-blur-xl {
+  --color-texto: var(--rk-hero-stat-text);
+  --color-opaco: var(--rk-hero-stat-muted);
+  background: var(--rk-hero-stat-bg) !important;
+  border: var(--rk-hero-stat-border) !important;
+  color: var(--rk-hero-stat-text) !important;
+  box-shadow: var(--rk-hero-stat-shadow) !important;
+}
+
+/* Pílulas Flutuantes do Topo */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-header-pill {
+  background: var(--rk-pill-bg) !important;
+  border: var(--rk-pill-border) !important;
+  color: var(--rk-pill-text) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-header-pill:hover {
+  background: var(--rk-pill-hover-bg) !important;
+}
+
+/* Cards Universais (QG Real, Pastas, Arquivos, Desempenho, Agenda, Modais) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-shortcut-card,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-mission-card,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-folder-card,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-file-card,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-track-pill-card {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-card-border) !important;
+  box-shadow: var(--rk-card-shadow) !important;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card-interactive:hover,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-shortcut-card:hover,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-mission-card:hover,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-folder-card:hover,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-file-card:hover {
+  border-color: var(--rk-card-hover-border) !important;
+  box-shadow: var(--rk-card-hover-shadow) !important;
+  transform: translateY(-2px);
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card-interactive:active,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-shortcut-card:active,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-folder-card:active {
+  transform: translateY(2px);
+  box-shadow: var(--rk-card-active-shadow) !important;
+}
+
+/* Cabeçalhos & Títulos sobre o Palco (Diretórios, Seções e Desempenho) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-section-title {
+  color: var(--rk-stage-title) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header {
+  border-bottom: 2px solid var(--rk-stage-divider) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header h2,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header > div > button {
+  color: var(--rk-stage-title) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header p {
+  color: var(--rk-stage-subtitle) !important;
+}
+
+[data-system-theme="neopop"] .rk-directory-header,
+[data-system-theme="neopop"] .rk-directory-header > div:first-child button,
+[data-system-theme="neopop"] .rk-directory-header > div:first-child span {
+  color: #ffffff !important;
+}
+
+/* Modais Universais (Configurações, Filtros, Simulado, Planner Modal, Estatísticas, etc.) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-shell {
+  background: var(--rk-modal-bg) !important;
+  border: var(--rk-modal-border) !important;
+  box-shadow: var(--rk-modal-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-header,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header {
+  --color-texto: var(--rk-header-text);
+  --color-opaco: var(--rk-header-subtext);
+  --color-hover: rgba(255, 255, 255, 0.14);
+  background: var(--rk-header-bg) !important;
+  border-bottom: var(--rk-header-border) !important;
+  color: var(--rk-header-text) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-sidebar {
+  background: var(--rk-modal-sidebar-bg) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-body {
+  background: var(--rk-modal-body-bg) !important;
+}
+
+/* Botão Primário Universal */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-btn-primary {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-btn-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-btn-primary:hover:not(:disabled) {
+  background: var(--rk-btn-hover-bg) !important;
+}
+
+/* Rodapé, Abas, Botão Fechar e Selects dentro de Modais Temáticos */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-footer {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-top-color: var(--color-borda) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-header .rk-tab-active {
+  color: var(--rk-header-text) !important;
+  border-bottom-color: var(--rk-header-subtext) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-header .rk-modal-close {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  color: var(--rk-header-text) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-header select {
+  background: rgba(0, 0, 0, 0.25) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  color: var(--rk-header-text) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-header select option {
+  background: #111827;
+  color: #ffffff;
+}
+
+/* Cabeçalho de Telas Cheias (Agenda/Planner, Studio, Importador, NOB) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header header {
+  background: transparent !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header .rk-modal-close {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  color: var(--rk-header-text) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header .rk-day-btn {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: var(--rk-header-text) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header .rk-day-btn:hover {
+  background: rgba(255, 255, 255, 0.22) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header .rk-day-btn-active {
+  background: var(--rk-fab-bg) !important;
+  border-color: var(--rk-header-text) !important;
+  color: var(--rk-fab-text) !important;
+  box-shadow: var(--rk-fab-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header .rk-day-btn-active span {
+  color: var(--rk-fab-text) !important;
+}
+
+/* Ajustes universais para NOB (Pesquisa Mestre) e Barra de Flashcards */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-nob-input-wrap {
+  background: transparent !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-nob-user-bubble {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-btn-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-nob-disclaimer {
+  color: var(--rk-stage-subtitle) !important;
+  opacity: 0.85;
+}
+
+[data-player-skin="gameshow"] .rk-flashcard-nav button { color: #111827 !important; }
+[data-player-skin="neopop"] .rk-flashcard-nav button { color: #ffffff !important; }
+[data-player-skin="duel"] .rk-flashcard-nav button { color: #e6f4f7 !important; }
+[data-player-skin="cyber"] .rk-flashcard-nav button { color: #e2e8f0 !important; }
+[data-player-skin="editorial"] .rk-flashcard-nav button { color: #334155 !important; }
+
+/* ========================================================= */
+/* 8.3 TOKENS DE ACENTO, BOTTOM SHEETS, CONTROLES & PLAYERS  */
+/* ========================================================= */
+
+/* Cor de acento (checkbox, radio, foco, seleção e links) por tema */
+[data-system-theme="gameshow"] {
+  --rk-accent: #6d28d9;
+  --rk-accent-soft: #f3e8ff;
+  --rk-accent-text: #4c1d95;
+}
+
+[data-system-theme="duel"] {
+  --rk-accent: #2dd475;
+  --rk-accent-soft: rgba(45, 212, 117, 0.16);
+  --rk-accent-text: #2dd475;
+}
+
+[data-system-theme="neopop"] {
+  --rk-accent: #6d28d9;
+  --rk-accent-soft: #f5f3ff;
+  --rk-accent-text: #6d28d9;
+}
+
+[data-system-theme="cyber"] {
+  --rk-accent: #22d3ee;
+  --rk-accent-soft: rgba(34, 211, 238, 0.15);
+  --rk-accent-text: #22d3ee;
+}
+
+/* Checkboxes, Radios e Foco de Inputs em todo o sistema */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) input[type="checkbox"],
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) input[type="radio"] {
+  accent-color: var(--rk-accent) !important;
+  box-shadow: none !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) input:not([type="checkbox"]):not([type="radio"]):focus,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) textarea:focus,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) select:focus {
+  border-color: var(--rk-accent) !important;
+  outline: none !important;
+}
+
+/* Controles de Barra e Pílulas Temáticas (.rk-control) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-control {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-control .bg-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-control .bg-\[\#00a8e1\] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+}
+
+/* Barra de Ferramentas de Trilhas/Cadernos (exclui checkboxes e bottom sheets) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header input[type="text"],
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rounded-lg.bg-superficie,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header button.rounded-lg.bg-white,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header button.rounded-lg.bg-red-50 {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header button.bg-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header button.bg-\[\#00a8e1\] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+}
+
+/* Nome da Trilha no Breadcrumb (ex.: INSS) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]):not([data-system-theme="neopop"]) .rk-directory-header > div:first-child span.text-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]):not([data-system-theme="neopop"]) .rk-directory-header > div:first-child span.text-\[\#00a8e1\] {
+  color: var(--rk-accent-text) !important;
+  font-weight: 900 !important;
+}
+
+/* Botões Primários e Chips de Filtro dentro de Cards */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-\[\#00a8e1\] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.75) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-filter-chip {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-pill-border) !important;
+  color: var(--color-texto) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.8) !important;
+}
+
+/* --------------------------------------------------------- */
+/* MODAIS QUE SOBEM (BOTTOM SHEETS) & MENUS FLUTUANTES       */
+/* --------------------------------------------------------- */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"]:not(.rk-bottom-nav) {
+  background: var(--rk-modal-bg) !important;
+  border: var(--rk-modal-border) !important;
+  box-shadow: 0 -10px 35px rgba(0, 0, 0, 0.32) !important;
+}
+
+@media (max-width: 767px) {
+  [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"]:not(.rk-bottom-nav) {
+    border-bottom: none !important;
+  }
+}
+
+/* Alça superior de arraste dos Bottom Sheets */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] .bg-borda.rounded-full {
+  background: var(--rk-accent) !important;
+  opacity: 0.45;
+}
+
+/* Botões Confirmar / Primários dentro dos Bottom Sheets e Modais */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] button.bg-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] button.bg-\[\#00a8e1\] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-btn-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] button.bg-sky-600:active,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] button.bg-\[\#00a8e1\]:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(17, 24, 39, 0.85) !important;
+}
+
+/* Botão Cancelar dentro dos Bottom Sheets */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] button.bg-white {
+  background: var(--rk-card-bg) !important;
+  border: 2px solid var(--color-borda-forte) !important;
+  color: var(--color-texto) !important;
+}
+
+/* Ícones e Opções Selecionadas dentro dos Bottom Sheets (ex.: Organizar A-Z) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] svg.text-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] svg.text-\[\#00a8e1\],
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] button.text-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] button.text-\[\#00a8e1\] {
+  color: var(--rk-accent-text) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] button.bg-sky-100,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] button.bg-sky-50,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) div[class*="max-md:rounded-t-3xl"] button.bg-\[\#00a8e1\]\/10 {
+  background: var(--rk-accent-soft) !important;
+  color: var(--rk-accent-text) !important;
+  border: 2px solid var(--rk-accent) !important;
+}
+
+/* --------------------------------------------------------- */
+/* POLIMENTO DOS PLAYERS: TOPO, SELEÇÃO E BOTÃO CONFIRMAR    */
+/* --------------------------------------------------------- */
+
+/* Corrige contraste dos botões ativos (Atenção / Caderno) no cabeçalho do Player */
+[data-player-skin="gameshow"] .rk-player-header button[class*="bg-red-"],
+[data-player-skin="neopop"] .rk-player-header button[class*="bg-red-"] {
+  background: #ef4444 !important;
+  border: 2px solid #111827 !important;
+  color: #ffffff !important;
+}
+
+[data-player-skin="gameshow"] .rk-player-header button[class*="bg-purple-"],
+[data-player-skin="neopop"] .rk-player-header button[class*="bg-purple-"] {
+  background: #facc15 !important;
+  border: 2px solid #111827 !important;
+}
+
+[data-player-skin="gameshow"] .rk-player-header button[class*="bg-purple-"] *,
+[data-player-skin="neopop"] .rk-player-header button[class*="bg-purple-"] * {
+  color: #111827 !important;
+}
+
+/* Tag de tipo da questão ("CERTO / ERRADO", "MÚLTIPLA ESCOLHA") por skin */
+[data-player-skin="gameshow"] .rk-card-meta > span {
+  background: #f3e8ff !important;
+  color: #4c1d95 !important;
+  border: 1.5px solid #c4b5fd !important;
+}
+
+[data-player-skin="neopop"] .rk-card-meta > span {
+  background: #ccfbf1 !important;
+  color: #0f172a !important;
+  border: 1.5px solid #0f172a !important;
+}
+
+[data-player-skin="duel"] .rk-card-meta > span {
+  background: #0e242c !important;
+  color: #2dd475 !important;
+  border-color: transparent !important;
+}
+
+/* Marcação reforçada ao selecionar uma alternativa (antes de confirmar) */
+[data-player-skin="gameshow"] .rk-option-btn.rk-option-selected {
+  background: #ede9fe !important;
+  border: 3px solid #4c1d95 !important;
+  box-shadow: 0 5px 0 #4c1d95 !important;
+  transform: translateY(-2px);
+}
+
+[data-player-skin="gameshow"] .rk-option-btn.rk-option-selected .rk-option-badge {
+  background: #facc15 !important;
+  color: #111827 !important;
+  border-color: #111827 !important;
+}
+
+[data-player-skin="neopop"] .rk-option-btn.rk-option-selected {
+  background: #f5f3ff !important;
+  border-color: #0f172a !important;
+  box-shadow: 0 6px 0 #6d28d9, 0 8px 0 #0f172a !important;
+  transform: translateY(-2px);
+}
+
+[data-player-skin="duel"] .rk-option-btn.rk-option-selected {
+  background: #144554 !important;
+  border-color: #2dd475 !important;
+  box-shadow: 0 4px 0 #051419, 0 0 0 2px rgba(45, 212, 117, 0.25) !important;
+  transform: translateY(-1px);
+}
+
+/* Botão Confirmar Resposta / Próxima Questão (Mobile + Desktop) por skin */
+[data-player-skin="gameshow"] .rk-mobile-footer button,
+[data-player-skin="gameshow"] .rk-options-wrapper > div.hidden > button {
+  background: #facc15 !important;
+  color: #111827 !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 4px 0 #111827 !important;
+}
+
+[data-player-skin="gameshow"] .rk-mobile-footer button:disabled,
+[data-player-skin="gameshow"] .rk-options-wrapper > div.hidden > button:disabled {
+  opacity: 0.45 !important;
+  box-shadow: none !important;
+}
+
+[data-player-skin="duel"] .rk-mobile-footer button,
+[data-player-skin="duel"] .rk-options-wrapper > div.hidden > button {
+  background: #2dd475 !important;
+  color: #052e16 !important;
+  border: 2px solid #15803d !important;
+  box-shadow: 0 4px 0 #15803d !important;
+}
+
+[data-player-skin="neopop"] .rk-mobile-footer button,
+[data-player-skin="neopop"] .rk-options-wrapper > div.hidden > button {
+  background: #6d28d9 !important;
+  color: #ffffff !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 0 4px 0 #14b8a6, 0 6px 0 #0f172a !important;
+}
+
+[data-player-skin="cyber"] .rk-mobile-footer button,
+[data-player-skin="cyber"] .rk-options-wrapper > div.hidden > button {
+  background: #0891b2 !important;
+  color: #ffffff !important;
+  border: 1.5px solid #22d3ee !important;
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.35) !important;
+}
+
+/* ========================================================= */
+/* 8.4 POLIMENTO FINAL: GAVETAS MOBILE, NOB E BOTÕES INTERNOS*/
+/* ========================================================= */
+
+/* Remove o degrau claro acima do cabeçalho colorido nas gavetas mobile */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-shell {
+  overflow: hidden;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-shell > div.rounded-full.mx-auto:has(+ .rk-modal-header) {
+  display: none !important;
+}
+
+/* Contraste dos ícones dentro de títulos de cabeçalhos temáticos (ex.: Ferramentas Mágicas) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-header h3 svg {
+  color: var(--rk-header-subtext) !important;
+}
+
+/* Borda direita mais definida na sidebar do Nob (Desktop) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) aside.rk-modal-sidebar {
+  border-right: var(--rk-sidebar-border) !important;
+}
+
+/* Avatar do Nob no chat acompanhando a cor do tema */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page .w-8.h-8.rounded-full.bg-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page .w-8.h-8.rounded-full.bg-\[\#00a8e1\] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.75) !important;
+}
+
+/* Botões selecionados e botões primários dentro de modais e gavetas (ex.: Modo Livre / Confirmar Alvo) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-body button.bg-sky-50,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-body button.bg-\[\#00a8e1\]\/10 {
+  background: var(--rk-accent-soft) !important;
+  border-color: var(--rk-accent) !important;
+  color: var(--rk-accent-text) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-body button.bg-sky-50 svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-body button.bg-\[\#00a8e1\]\/10 svg {
+  color: var(--rk-accent-text) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-body button.bg-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-body button.bg-\[\#00a8e1\] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-body button.rounded-xl.bg-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-body button.rounded-xl.bg-\[\#00a8e1\] {
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-btn-shadow) !important;
 }

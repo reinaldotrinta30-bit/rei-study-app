@@ -38,6 +38,15 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
+      
+    <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var s=localStorage.getItem('reino_system_theme_v1');var l=localStorage.getItem('reino_theme');var t=s||(l==='light'?'light':'dark');var lightSet={light:1,gameshow:1,neopop:1};document.documentElement.setAttribute('data-system-theme',t);document.documentElement.setAttribute('data-theme',lightSet[t]?'light':'dark');}catch(e){}})();`,
+          }}
+        />
+      </head>
+
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

@@ -275,10 +275,10 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
       <div className="absolute inset-0 bg-black/70 backdrop-blur-md animate-in fade-in duration-300" onClick={handleSafeClose} />
       
       {/* NATIVO MOBILE: Modal em Tela Cheia (h-[100dvh]). No PC: Flutuante centralizado */}
-      <div className={`relative w-full h-[100dvh] md:h-auto md:max-h-[90vh] md:max-w-[600px] shadow-[0_20px_60px_rgba(0,0,0,0.4)] flex flex-col overflow-hidden transition-colors rounded-none md:rounded-3xl animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 ${isLight ? 'bg-fundo border border-borda' : 'bg-superficie border border-white/5'}`}>
+      <div className={`rk-modal-shell relative w-full h-[100dvh] md:h-auto md:max-h-[90vh] md:max-w-[600px] shadow-[0_20px_60px_rgba(0,0,0,0.4)] flex flex-col overflow-hidden transition-colors rounded-none md:rounded-3xl animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 ${isLight ? 'bg-fundo border border-borda' : 'bg-superficie border border-white/5'}`}>
 
         {/* HEADER COM GRADIENTE PREMIUM */}
-        <div className={`p-4 md:p-6 md:px-8 border-b flex items-center justify-between shrink-0 transition-colors ${isLight ? 'bg-gradient-to-r from-purple-100/80 to-transparent border-purple-200/60' : 'bg-gradient-to-r from-purple-500/10 to-transparent border-white/5'}`}>
+        <div className={`rk-modal-header p-4 md:p-6 md:px-8 border-b flex items-center justify-between shrink-0 transition-colors ${isLight ? 'bg-gradient-to-r from-purple-100/80 to-transparent border-purple-200/60' : 'bg-gradient-to-r from-purple-500/10 to-transparent border-white/5'}`}>
           <div className="flex items-center gap-3 md:gap-4">
             <div className={`w-10 h-10 md:w-12 md:h-12 rounded-[0.85rem] md:rounded-2xl flex items-center justify-center transition-colors ${isLight ? 'bg-white text-purple-600 border border-borda shadow-sm' : 'bg-purple-500/10 text-purple-400 border border-purple-500/20'}`}>
               <Timer size={24} className="md:w-6 md:h-6" />
@@ -288,11 +288,11 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
               <p className="text-opaco text-xs md:text-sm font-medium transition-colors hidden md:block">Personalize a extração de conteúdo</p>
             </div>
           </div>
-          <button onClick={handleSafeClose} className={`transition-colors cursor-pointer p-2 rounded-full ${isLight ? 'bg-white/50 hover:bg-white text-opaco hover:text-texto border border-borda shadow-sm' : 'text-opaco hover:text-texto bg-white/5 hover:bg-white/10'}`}><X size={20} /></button>
+          <button onClick={handleSafeClose} className={`rk-modal-close transition-colors cursor-pointer p-2 rounded-full ${isLight ? 'bg-white/50 hover:bg-white text-opaco hover:text-texto border border-borda shadow-sm' : 'text-opaco hover:text-texto bg-white/5 hover:bg-white/10'}`}><X size={20} /></button>
         </div>
 
         {/* ÁREA ROLÁVEL */}
-        <div className={`flex-1 overflow-y-auto p-5 md:p-8 custom-scrollbar flex flex-col gap-6 md:gap-8 transition-colors ${isLight ? 'bg-fundo' : 'bg-superficie'}`}>
+        <div className={`rk-modal-body flex-1 overflow-y-auto p-5 md:p-8 custom-scrollbar flex flex-col gap-6 md:gap-8 transition-colors ${isLight ? 'bg-fundo' : 'bg-superficie'}`}>
           
           {/* TIPOS DE ITENS */}
           <div>
@@ -498,14 +498,14 @@ export default function SimuladoConfigModal({ isOpen, onClose, activeTrack, init
         </div>
 
         {/* STICKY FOOTER PREMIUM */}
-        <div className={`p-4 md:p-6 border-t flex flex-col md:flex-row justify-end gap-3 shrink-0 pb-8 md:pb-6 transition-colors backdrop-blur-md ${isLight ? 'bg-white/90 border-borda shadow-[0_-10px_30px_rgba(0,0,0,0.05)]' : 'bg-[#19222c]/90 border-white/5'}`}>
+        <div className={`rk-modal-footer p-4 md:p-6 border-t flex flex-col md:flex-row justify-end gap-3 shrink-0 pb-8 md:pb-6 transition-colors backdrop-blur-md ${isLight ? 'bg-white/90 border-borda shadow-[0_-10px_30px_rgba(0,0,0,0.05)]' : 'bg-[#19222c]/90 border-white/5'}`}>
           <button onClick={handleSafeClose} className={`w-full md:w-auto px-5 py-4 md:py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer active:scale-95 shadow-sm ${isLight ? 'bg-fundo border border-borda text-opaco hover:text-texto hover:bg-hover' : 'bg-transparent border border-white/10 text-opaco hover:text-texto hover:border-white/20 hover:bg-white/5'}`}>
             Cancelar
           </button>
           <button 
             onClick={handleGenerate} 
             disabled={generating || loading || selectedTypes.length === 0 || (!isAttention && selectedDisciplines.length === 0 && selectedTopics.length === 0 && selectedNotebooks.length === 0 && selectedSubNotebooks.length === 0)}
-            className={`w-full md:w-auto px-6 py-4 md:py-2.5 rounded-xl font-bold text-base md:text-sm flex justify-center items-center gap-2 transition-all cursor-pointer active:scale-95 text-white disabled:opacity-50 disabled:shadow-none shadow-md ${isLight ? 'bg-purple-600 hover:bg-purple-700 shadow-purple-600/30' : 'bg-purple-500 hover:bg-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.4)]'}`}
+            className={`rk-btn-primary w-full md:w-auto px-6 py-4 md:py-2.5 rounded-xl font-bold text-base md:text-sm flex justify-center items-center gap-2 transition-all cursor-pointer active:scale-95 text-white disabled:opacity-50 disabled:shadow-none shadow-md ${isLight ? 'bg-purple-600 hover:bg-purple-700 shadow-purple-600/30' : 'bg-purple-500 hover:bg-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.4)]'}`}
           >
             {generating ? <Loader2 size={18} className="animate-spin" /> : <><Play size={16} className="fill-current" /> <span className="hidden md:inline">Extrair e</span> Começar Simulado</>}
           </button>

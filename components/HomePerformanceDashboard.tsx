@@ -916,7 +916,7 @@ export default function HomePerformanceDashboard({
       {/* ========================================================= */}
       {/* CABEÇALHO + BOTÃO VOLTAR + SELETOR RÁPIDO DE ESCOPO       */}
       {/* ========================================================= */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6 pb-4 border-b border-borda">
+      <div className="rk-perf-header flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6 pb-4 border-b border-borda">
         <div className="flex flex-col gap-2">
           {onBack && (
             <button
@@ -939,7 +939,7 @@ export default function HomePerformanceDashboard({
 
         {/* Chave Rápida: Trilha Principal vs Todas as Trilhas (estilo Desktop QConcursos) */}
         {orderedTracks.length > 0 && (
-          <div className="flex items-center p-1 rounded-xl border border-borda bg-superficie shadow-sm w-full sm:w-fit">
+          <div className="rk-control flex items-center p-1 rounded-xl border border-borda bg-superficie shadow-sm w-full sm:w-fit">
             <button
               onClick={handleSelectPrimaryTrackScope}
               className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer max-w-[220px] ${
@@ -975,7 +975,7 @@ export default function HomePerformanceDashboard({
       {/* ========================================================= */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
         {/* Períodos (Hoje | 7 dias | 30 dias | Sempre) */}
-        <div className="grid grid-cols-4 md:inline-flex p-1 rounded-2xl border border-borda bg-superficie shadow-sm">
+        <div className="rk-control grid grid-cols-4 md:inline-flex p-1 rounded-2xl border border-borda bg-superficie shadow-sm">
           {(['today', '7d', '30d', 'all'] as PeriodKey[]).map((pKey) => {
             const active = period === pKey;
             return (
@@ -1000,7 +1000,7 @@ export default function HomePerformanceDashboard({
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsFilterOpen((v) => !v)}
-            className={`flex-1 md:flex-none flex items-center justify-between md:justify-center gap-2.5 px-4 py-2.5 rounded-2xl border text-xs font-bold transition-all cursor-pointer shadow-sm ${
+            className={`rk-control flex-1 md:flex-none flex items-center justify-between md:justify-center gap-2.5 px-4 py-2.5 rounded-2xl border text-xs font-bold transition-all cursor-pointer shadow-sm ${
               isFilterOpen
                 ? isLight
                   ? 'bg-sky-50 border-sky-400 text-sky-700'
@@ -1050,7 +1050,7 @@ export default function HomePerformanceDashboard({
           {selectedTrackIds.map((id) => (
             <span
               key={`tr-${id}`}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+              className={`rk-filter-chip inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                 isLight
                   ? 'bg-sky-50 border-sky-200 text-sky-700'
                   : 'bg-[#00a8e1]/10 border-[#00a8e1]/30 text-[#00a8e1]'
@@ -1071,7 +1071,7 @@ export default function HomePerformanceDashboard({
           {selectedDisciplineIds.map((id) => (
             <span
               key={`ds-${id}`}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+              className={`rk-filter-chip inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                 isLight
                   ? 'bg-purple-50 border-purple-200 text-purple-700'
                   : 'bg-purple-500/15 border-purple-500/30 text-purple-300'
@@ -1091,7 +1091,7 @@ export default function HomePerformanceDashboard({
           {selectedTopicIds.map((id) => (
             <span
               key={`tp-${id}`}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+              className={`rk-filter-chip inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                 isLight
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                   : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
@@ -1109,7 +1109,7 @@ export default function HomePerformanceDashboard({
           ))}
 
           {questionTypeFilter !== 'all' && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-superficie border-borda text-texto">
+            <span className="rk-filter-chip inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-superficie border-borda text-texto">
               <Filter size={10} />
               {questionTypeFilter === 'multiple_choice' ? 'Múltipla Escolha' : 'Certo / Errado'}
               <button onClick={() => setQuestionTypeFilter('all')} className="hover:opacity-70 cursor-pointer">
@@ -1124,7 +1124,7 @@ export default function HomePerformanceDashboard({
       {/* CAIXA DE FILTROS AVANÇADOS (EXPANSÍVEL)                   */}
       {/* ========================================================= */}
       {isFilterOpen && (
-        <div className="mb-6 rounded-2xl border border-borda bg-superficie shadow-lg overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+        <div className="rk-card mb-6 rounded-2xl border border-borda bg-superficie shadow-lg overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
           {/* Topo do Filtro: Tipo de Questão + Ações */}
           <div className="px-4 py-3 md:px-5 border-b border-borda bg-fundo/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
@@ -1466,7 +1466,7 @@ export default function HomePerformanceDashboard({
         <div className="flex flex-col gap-5">
           {/* 4 CARDS DE KPI NO TOPO (2x2 no Mobile | 4 em linha no Desktop) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-            <div className="bg-superficie border border-borda rounded-2xl p-4 md:p-5 shadow-sm flex items-center gap-3.5">
+            <div className="rk-card bg-superficie border border-borda rounded-2xl p-4 md:p-5 shadow-sm flex items-center gap-3.5">
               <div
                 className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                   isLight ? 'bg-sky-100 text-sky-600' : 'bg-[#00a8e1]/15 text-[#00a8e1]'
@@ -1480,7 +1480,7 @@ export default function HomePerformanceDashboard({
               </div>
             </div>
 
-            <div className="bg-superficie border border-borda rounded-2xl p-4 md:p-5 shadow-sm flex items-center gap-3.5">
+            <div className="rk-card bg-superficie border border-borda rounded-2xl p-4 md:p-5 shadow-sm flex items-center gap-3.5">
               <div
                 className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                   isLight ? 'bg-purple-100 text-purple-600' : 'bg-purple-500/15 text-purple-400'
@@ -1496,7 +1496,7 @@ export default function HomePerformanceDashboard({
               </div>
             </div>
 
-            <div className="bg-superficie border border-borda rounded-2xl p-4 md:p-5 shadow-sm flex items-center gap-3.5">
+            <div className="rk-card bg-superficie border border-borda rounded-2xl p-4 md:p-5 shadow-sm flex items-center gap-3.5">
               <div
                 className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                   isLight ? 'bg-emerald-100 text-emerald-600' : 'bg-emerald-500/15 text-emerald-400'
@@ -1512,7 +1512,7 @@ export default function HomePerformanceDashboard({
               </div>
             </div>
 
-            <div className="bg-superficie border border-borda rounded-2xl p-4 md:p-5 shadow-sm flex items-center gap-3.5">
+            <div className="rk-card bg-superficie border border-borda rounded-2xl p-4 md:p-5 shadow-sm flex items-center gap-3.5">
               <div
                 className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                   isLight ? 'bg-rose-100 text-rose-600' : 'bg-rose-500/15 text-rose-400'
@@ -1532,7 +1532,7 @@ export default function HomePerformanceDashboard({
           {/* GRID CENTRAL: EVOLUÇÃO (8 cols) + DONUT DE DISTRIBUIÇÃO (4 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5">
             {/* CARD DIREITO NO DESKTOP / PRIMEIRO NO MOBILE? Mantemos Evolução + Distribuição equilibrados */}
-            <div className="lg:col-span-8 bg-superficie border border-borda rounded-2xl p-5 md:p-6 shadow-sm flex flex-col justify-between">
+            <div className="rk-card lg:col-span-8 bg-superficie border border-borda rounded-2xl p-5 md:p-6 shadow-sm flex flex-col justify-between">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
                 <div>
                   <h3 className="text-base font-black text-texto">{periodLabels[period].chartTitle}</h3>
@@ -1796,7 +1796,7 @@ export default function HomePerformanceDashboard({
             </div>
 
             {/* CARD DIREITO: DISTRIBUIÇÃO (DONUT INTERATIVO) */}
-            <div className="lg:col-span-4 bg-superficie border border-borda rounded-2xl p-5 md:p-6 shadow-sm flex flex-col justify-between">
+            <div className="rk-card lg:col-span-4 bg-superficie border border-borda rounded-2xl p-5 md:p-6 shadow-sm flex flex-col justify-between">
               <div>
                 <h3 className="text-base font-black text-texto">Distribuição</h3>
                 <p className="text-xs text-opaco mt-0.5">Acertos e erros no período selecionado</p>
@@ -1890,7 +1890,7 @@ export default function HomePerformanceDashboard({
                   </p>
                   <button
                     onClick={() => onOpenModule('questions')}
-                    className={`w-full py-2.5 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm ${
+                    className={`rk-btn-primary w-full py-2.5 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm ${
                       isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'
                     }`}
                   >
@@ -1915,7 +1915,7 @@ export default function HomePerformanceDashboard({
           {/* ========================================================= */}
           {/* TABELA EXPANSÍVEL: DESEMPENHO POR DISCIPLINA E TÓPICOS    */}
           {/* ========================================================= */}
-          <div className="bg-superficie border border-borda rounded-2xl shadow-sm overflow-hidden">
+          <div className="rk-card bg-superficie border border-borda rounded-2xl shadow-sm overflow-hidden">
             <div className="p-5 md:px-6 border-b border-borda flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-black text-texto">Desempenho por disciplina</h3>

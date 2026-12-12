@@ -434,10 +434,10 @@ export default function FilterPanel({ isOpen, onClose, module, activeTrack, onSt
     <div className="fixed inset-0 z-[99999] flex justify-start">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in" onClick={onClose} />
       
-      <div className="w-full max-w-md bg-superficie h-full shadow-[10px_0_50px_rgba(0,0,0,0.5)] flex flex-col relative z-10 animate-in slide-in-from-left duration-300 transition-colors">
+      <div className="rk-modal-shell w-full max-w-md bg-superficie h-full shadow-[10px_0_50px_rgba(0,0,0,0.5)] flex flex-col relative z-10 animate-in slide-in-from-left duration-300 transition-colors">
         
         {/* CABEÇALHO COM DEGRADÊ CONTEXTUAL */}
-        <div className={`p-6 border-b flex justify-between items-center transition-colors ${brandHeaderBg} ${brandHeaderBorder}`}>
+        <div className={`rk-modal-header p-6 border-b flex justify-between items-center transition-colors ${brandHeaderBg} ${brandHeaderBorder}`}>
           <div className="flex items-center gap-3">
              <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${brandIconContainer}`}>
                 {module === 'flashcards' ? <Zap size={20} /> : module === 'mindmap' ? <Network size={20} /> : module === 'notes' ? <BookOpen size={20} /> : <Target size={20} />}
@@ -447,11 +447,11 @@ export default function FilterPanel({ isOpen, onClose, module, activeTrack, onSt
                <span className="text-xs text-opaco font-medium uppercase tracking-wider transition-colors">{module === 'flashcards' ? 'Flashcards' : module === 'mindmap' ? 'Mapas Mentais' : module === 'notes' ? 'Notas de Estudo' : 'Questões'}</span>
              </div>
           </div>
-          <button onClick={onClose} className="p-2 text-opaco hover:text-texto bg-hover hover:bg-borda rounded-full transition-colors cursor-pointer"><X size={20}/></button>
+          <button onClick={onClose} className="rk-modal-close p-2 text-opaco hover:text-texto bg-hover hover:bg-borda rounded-full transition-colors cursor-pointer"><X size={20}/></button>
         </div>
 
         {/* CORPO DO FILTRO */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-6">
+        <div className="rk-modal-body flex-1 overflow-y-auto custom-scrollbar p-6">
            {isLoading ? (
              <div className={`flex flex-col items-center justify-center h-40 gap-3 transition-colors ${brandText}`}><Loader2 className="animate-spin" size={32} /> Escaneando arquivos...</div>
            ) : tree.length === 0 && notebookTree.length === 0 ? ( // <--- MÁGICA: Agora checa ambas as árvores!
@@ -648,8 +648,8 @@ export default function FilterPanel({ isOpen, onClose, module, activeTrack, onSt
         </div>
 
         {/* RODAPÉ E BOTÃO DE START */}
-        <div className="p-6 border-t border-borda bg-fundo shrink-0 transition-colors">
-           <button onClick={handleStart} disabled={isLoading} className={`w-full py-4 rounded-xl text-sm font-black flex justify-center items-center gap-2 transition-all shadow-md text-white disabled:opacity-50 cursor-pointer ${brandBg} ${brandBgHover}`}>
+        <div className="rk-modal-footer p-6 border-t border-borda bg-fundo shrink-0 transition-colors">
+           <button onClick={handleStart} disabled={isLoading} className={`rk-btn-primary w-full py-4 rounded-xl text-sm font-black flex justify-center items-center gap-2 transition-all shadow-md text-white disabled:opacity-50 cursor-pointer ${brandBg} ${brandBgHover}`}>
               <Play size={18} className="fill-current"/> 
               {module === 'notes' || module === 'mindmap' ? 'ABRIR SELEÇÃO' : 'INICIAR RESOLUÇÃO'} <span className="bg-white/20 px-2 py-0.5 rounded text-xs ml-1">{finalCount} selecionados</span>
            </button>

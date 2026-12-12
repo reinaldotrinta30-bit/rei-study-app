@@ -1,10 +1,13 @@
 export type PlayerSkinId =
+  | 'auto'
   | 'default'
   | 'duel'
   | 'neopop'
   | 'gameshow'
   | 'editorial'
   | 'cyber';
+
+export type ResolvedPlayerSkinId = Exclude<PlayerSkinId, 'auto'>;
 
 export interface PlayerSkinPreferences {
   skin: PlayerSkinId;
@@ -25,19 +28,31 @@ export interface PlayerSkinMeta {
 }
 
 export const PLAYER_SKIN_STORAGE_KEY = 'reino_player_skin_v1';
+const SYSTEM_THEME_KEY_REF = 'reino_system_theme_v1';
 
 export const DEFAULT_PLAYER_SKIN_PREFS: PlayerSkinPreferences = {
-  skin: 'default',
+  skin: 'auto',
   showCompanion: true,
   soundEffects: false,
 };
 
 export const PLAYER_SKINS: PlayerSkinMeta[] = [
   {
+    id: 'auto',
+    name: 'Seguir Tema do Sistema',
+    tagline: 'Adapta o player automaticamente ao tema global ativo.',
+    badge: 'Automático',
+    previewBg: 'linear-gradient(135deg, #4c1d95 0%, #0f171e 50%, #14b8a6 100%)',
+    previewCard: '#ffffff',
+    previewAccent: '#facc15',
+    previewText: '#0f172a',
+    recommendedCompanion: true,
+  },
+  {
     id: 'default',
     name: 'StudyKing Clássico',
     tagline: 'Visual original do sistema, limpo e direto.',
-    badge: 'Padrão',
+    badge: 'Clássico',
     previewBg: '#0f171e',
     previewCard: '#19222c',
     previewAccent: '#00a8e1',
@@ -81,7 +96,7 @@ export const PLAYER_SKINS: PlayerSkinMeta[] = [
     id: 'editorial',
     name: 'Banca Editorial',
     tagline: 'Cartão azul-gelo refinado com grade 2 colunas no PC.',
-    badge: 'Clássico',
+    badge: 'Prova',
     previewBg: '#eff6ff',
     previewCard: '#ffffff',
     previewAccent: '#1d4ed8',
@@ -101,6 +116,30 @@ export const PLAYER_SKINS: PlayerSkinMeta[] = [
   },
 ];
 
+export function mapSystemThemeToPlayerSkin(systemThemeId?: string | null): ResolvedPlayerSkinId {
+  if (systemThemeId === 'gameshow') return 'gameshow';
+  if (systemThemeId === 'duel') return 'duel';
+  if (systemThemeId === 'neopop') return 'neopop';
+  if (systemThemeId === 'cyber') return 'cyber';
+  return 'default';
+}
+
+export function resolveEffectivePlayerSkin(
+  skin: PlayerSkinId,
+  systemThemeOverride?: string | null
+): ResolvedPlayerSkinId {
+  if (skin && skin !== 'auto') return skin;
+
+  let currentSystemTheme = systemThemeOverride;
+  if (!currentSystemTheme && typeof window !== 'undefined') {
+    currentSystemTheme =
+      document.documentElement.getAttribute('data-system-theme') ||
+      localStorage.getItem(SYSTEM_THEME_KEY_REF) ||
+      'dark';
+  }
+  return mapSystemThemeToPlayerSkin(currentSystemTheme);
+}
+
 export function loadPlayerSkinPreferences(): PlayerSkinPreferences {
   if (typeof window === 'undefined') return { ...DEFAULT_PLAYER_SKIN_PREFS };
   try {
@@ -112,11 +151,23 @@ export function loadPlayerSkinPreferences(): PlayerSkinPreferences {
   }
 }
 
-export function applyPlayerSkinPreferences(prefs: PlayerSkinPreferences) {
+export function applyPlayerSkinPreferences(
+  prefs: PlayerSkinPreferences,
+  systemThemeOverride?: string | null
+) {
   if (typeof document === 'undefined') return;
+  const resolved = resolveEffectivePlayerSkin(prefs.skin || 'auto', systemThemeOverride);
   const root = document.documentElement;
-  root.setAttribute('data-player-skin', prefs.skin || 'default');
+  root.setAttribute('data-player-skin', resolved);
   root.setAttribute('data-player-companion', prefs.showCompanion ? 'on' : 'off');
+}
+
+export function syncPlayerSkinWithSystemTheme(systemThemeId: string) {
+  const prefs = loadPlayerSkinPreferences();
+  applyPlayerSkinPreferences(prefs, systemThemeId);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('reino_player_skin_updated', { detail: prefs }));
+  }
 }
 
 export function saveAndApplyPlayerSkinPreferences(prefs: PlayerSkinPreferences) {
@@ -176,7 +227,7 @@ export function getCompanionMessage(
   return pick(IDLE_MESSAGES);
 }
 
-// === SINTETIZADOR DE SONS TÁTEIS (WEB AUDIO API — 100% OFFLINE, ZERO MP3) ===
+// === SINTETIZADOR DE SONS TÁTEIS (WEB AUDIO API — 100% OFFLINE) ===
 let sharedAudioCtx: AudioContext | null = null;
 
 function getAudioContext(): AudioContext | null {
@@ -224,9 +275,9 @@ export function playPlayerSound(kind: 'select' | 'correct' | 'wrong' | 'flip', f
       tone(420, 0, 0.07, 'triangle', 0.05);
       tone(620, 0.04, 0.07, 'triangle', 0.04);
     } else if (kind === 'correct') {
-      tone(523.25, 0, 0.14, 'sine', 0.09);     // C5
-      tone(659.25, 0.07, 0.16, 'sine', 0.09);  // E5
-      tone(783.99, 0.14, 0.24, 'sine', 0.1);   // G5
+      tone(523.25, 0, 0.14, 'sine', 0.09);
+      tone(659.25, 0.07, 0.16, 'sine', 0.09);
+      tone(783.99, 0.14, 0.24, 'sine', 0.1);
     } else if (kind === 'wrong') {
       tone(280, 0, 0.14, 'triangle', 0.08);
       tone(210, 0.1, 0.22, 'triangle', 0.08);

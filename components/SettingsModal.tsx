@@ -25,7 +25,14 @@ import {
   loadPlayerSkinPreferences,
   saveAndApplyPlayerSkinPreferences,
   playPlayerSound,
+  resolveEffectivePlayerSkin,
 } from '../utils/playerSkins';
+import {
+  SYSTEM_THEMES,
+  SystemThemeId,
+  loadSystemTheme,
+  saveAndApplySystemTheme,
+} from '../utils/systemThemes';
 
 import { database } from '../database';
 import {
@@ -43,14 +50,24 @@ interface SettingsModalProps {
   onClose: () => void;
   theme: 'dark' | 'light';
   onSetTheme: (theme: 'dark' | 'light') => void;
+  systemTheme?: SystemThemeId;
+  onSetSystemTheme?: (theme: SystemThemeId) => void;
 }
 
 type SettingsTab = 'typography' | 'appearance' | 'sync' | 'danger';
 
-export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: SettingsModalProps) {
+export default function SettingsModal({
+  isOpen,
+  onClose,
+  theme,
+  onSetTheme,
+  systemTheme,
+  onSetSystemTheme,
+}: SettingsModalProps) {
   const isLight = theme === 'light';
   const [activeTab, setActiveTab] = useState<SettingsTab>('typography');
   const [prefs, setPrefs] = useState<ReadingPreferences>(DEFAULT_READING_PREFS);
+  const [localSystemTheme, setLocalSystemTheme] = useState<SystemThemeId>(() => systemTheme || loadSystemTheme());
   const [skinPrefs, setSkinPrefs] = useState<PlayerSkinPreferences>(() => loadPlayerSkinPreferences());
   const [previewPick, setPreviewPick] = useState<'A' | 'B' | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -59,16 +76,34 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
   const [snapshotMeta, setSnapshotMeta] = useState<{ filename: string; totalRecords: number; savedAt: number } | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement>(null);
 
+  const activeSystemTheme = systemTheme || localSystemTheme;
+
+  const handlePickSystemTheme = (id: SystemThemeId) => {
+    setLocalSystemTheme(id);
+    if (onSetSystemTheme) {
+      onSetSystemTheme(id);
+    } else {
+      const meta = saveAndApplySystemTheme(id);
+      onSetTheme(meta.basePolarity);
+    }
+    setPreviewPick(null);
+  };
+
+  const effectivePlayerSkin = resolveEffectivePlayerSkin(skinPrefs.skin, activeSystemTheme);
+  const effectivePlayerSkinMeta =
+    PLAYER_SKINS.find((s) => s.id === effectivePlayerSkin) || PLAYER_SKINS[1];
+
   useEffect(() => {
     if (isOpen) {
       setPrefs(loadReadingPreferences());
+      setLocalSystemTheme(systemTheme || loadSystemTheme());
       setBackupCfg(loadAutoBackupConfig());
       setFeedback(null);
       getInternalSnapshotMeta().then(setSnapshotMeta).catch(() => {});
       setSkinPrefs(loadPlayerSkinPreferences());
       setPreviewPick(null);
     }
-  }, [isOpen]);
+  }, [isOpen, systemTheme]);
 
   const handleSafeClose = useCallback(() => {
     document.body.classList.remove('global-modal-open');
@@ -372,11 +407,11 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
         onClick={handleSafeClose}
       />
 
-      <div className="relative w-full h-[100dvh] md:h-[88vh] md:max-w-[1040px] bg-superficie shadow-[0_25px_70px_rgba(0,0,0,0.45)] md:border border-borda rounded-none md:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom md:zoom-in-95 duration-250 transition-colors">
+      <div className="rk-modal-shell relative w-full h-[100dvh] md:h-[88vh] md:max-w-[1040px] bg-superficie shadow-[0_25px_70px_rgba(0,0,0,0.45)] md:border border-borda rounded-none md:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom md:zoom-in-95 duration-250 transition-colors">
 
         {/* HEADER */}
         <header
-          className={`shrink-0 px-5 py-4 md:px-8 md:py-5 border-b flex items-center justify-between transition-colors ${
+          className={`rk-modal-header shrink-0 px-5 py-4 md:px-8 md:py-5 border-b flex items-center justify-between transition-colors ${
             isLight
               ? 'bg-gradient-to-r from-sky-100/70 to-transparent border-borda'
               : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'
@@ -440,7 +475,7 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
         {/* CORPO PRINCIPAL: SIDEBAR DESKTOP + CONTEÚDO */}
         <div className="flex-1 flex overflow-hidden">
           {/* Sidebar Desktop */}
-          <aside className="hidden md:flex w-[240px] shrink-0 flex-col gap-1.5 p-4 border-r border-borda bg-fundo/60">
+          <aside className="rk-modal-sidebar hidden md:flex w-[240px] shrink-0 flex-col gap-1.5 p-4 border-r border-borda bg-fundo/60">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -468,7 +503,7 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
           </aside>
 
           {/* Área de Conteúdo Rolável */}
-          <div className="flex-1 overflow-y-auto p-5 md:p-8 custom-scrollbar bg-superficie">
+          <div className="rk-modal-body flex-1 overflow-y-auto p-5 md:p-8 custom-scrollbar bg-superficie">
             {/* ======================================================= */}
             {/* ABA 1: LEITURA & TIPOGRAFIA                             */}
             {/* ======================================================= */}
@@ -873,62 +908,85 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
             {/* ======================================================= */}
             {activeTab === 'appearance' && (
               <div className="flex flex-col gap-6 max-w-3xl mx-auto pb-8 animate-in fade-in">
-                {/* TEMA DO SISTEMA (CLARO / ESCURO) */}
+                {/* GALERIA DE TEMAS GLOBAIS DO SISTEMA */}
                 <div>
-                  <h3 className="text-base md:text-lg font-black text-texto">Tema do Sistema</h3>
+                  <h3 className="text-base md:text-lg font-black text-texto flex items-center gap-2">
+                    <Palette size={20} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                    Tema Global do Sistema
+                  </h3>
                   <p className="text-xs text-opaco mt-0.5">
-                    Escolha o tema base da interface do StudyKing.
+                    Transforma toda a interface do StudyKing (QG Real, menu lateral, pastas, desempenho e modais).
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <button
-                    onClick={() => onSetTheme('dark')}
-                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3.5 ${
-                      !isLight
-                        ? 'bg-[#00a8e1]/10 border-[#00a8e1] shadow-md'
-                        : 'bg-fundo border-borda hover:border-borda-forte'
-                    }`}
-                  >
-                    <div className="w-10 h-10 rounded-xl bg-[#0f171e] text-[#00a8e1] border border-white/10 flex items-center justify-center shrink-0">
-                      <Moon size={19} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <h4 className="font-bold text-sm text-texto">Modo Escuro</h4>
-                        {!isLight && (
-                          <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#00a8e1] text-white">
-                            Ativo
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-opaco mt-0.5 truncate">Contraste suave para sessões noturnas.</p>
-                    </div>
-                  </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {SYSTEM_THEMES.map((t) => {
+                    const active = activeSystemTheme === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        onClick={() => handlePickSystemTheme(t.id)}
+                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-2.5 ${
+                          active
+                            ? isLight
+                              ? 'bg-sky-50 border-sky-500 shadow-md'
+                              : 'bg-[#00a8e1]/15 border-[#00a8e1] shadow-md'
+                            : 'bg-fundo border-borda hover:border-borda-forte'
+                        }`}
+                      >
+                        {/* Miniatura Sidebar + Palco + Cards */}
+                        <div
+                          className="w-full h-14 rounded-xl border border-black/20 overflow-hidden flex"
+                          style={{ background: t.previewBg }}
+                        >
+                          <div
+                            className="w-6 h-full flex flex-col gap-1 p-1.5 shrink-0 border-r border-black/20"
+                            style={{ background: t.previewSidebar }}
+                          >
+                            <span className="h-1.5 w-full rounded-full" style={{ background: t.previewAccent }} />
+                            <span className="h-1 w-full rounded-full bg-white/40" />
+                            <span className="h-1 w-3/4 rounded-full bg-white/30" />
+                          </div>
+                          <div className="flex-1 p-2 flex flex-col justify-between">
+                            <span
+                              className="h-2.5 w-3/5 rounded-full"
+                              style={{ background: t.previewAccent }}
+                            />
+                            <div className="flex gap-1.5">
+                              <span
+                                className="h-5 flex-1 rounded-md border border-black/15"
+                                style={{ background: t.previewCard }}
+                              />
+                              <span
+                                className="h-5 flex-1 rounded-md border border-black/15"
+                                style={{ background: t.previewCard }}
+                              />
+                            </div>
+                          </div>
+                        </div>
 
-                  <button
-                    onClick={() => onSetTheme('light')}
-                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3.5 ${
-                      isLight
-                        ? 'bg-sky-50 border-sky-500 shadow-md'
-                        : 'bg-fundo border-borda hover:border-borda-forte'
-                    }`}
-                  >
-                    <div className="w-10 h-10 rounded-xl bg-white text-sky-600 border border-slate-200 flex items-center justify-center shadow-sm shrink-0">
-                      <Sun size={19} />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <h4 className="font-bold text-sm text-texto">Modo Claro</h4>
-                        {isLight && (
-                          <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-600 text-white">
-                            Ativo
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-opaco mt-0.5 truncate">Visual limpo para ambientes iluminados.</p>
-                    </div>
-                  </button>
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-xs font-black text-texto truncate">{t.name}</span>
+                            {active ? (
+                              <span
+                                className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 ${
+                                  isLight ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white'
+                                }`}
+                              >
+                                Ativo
+                              </span>
+                            ) : (
+                              <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-superficie border border-borda text-opaco shrink-0">
+                                {t.badge}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-opaco leading-snug">{t.tagline}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <div className="h-px bg-borda my-1" />
@@ -940,7 +998,7 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
                     Estilo dos Players (Questões & Simulados)
                   </h3>
                   <p className="text-xs text-opaco mt-0.5">
-                    Altere o visual e a experiência interativa na hora de resolver questões sem perder nenhuma função.
+                    Independente do tema global. Em <strong>Seguir Tema</strong>, os players acompanham automaticamente o visual ativo ({effectivePlayerSkinMeta.name}).
                   </p>
                 </div>
 
@@ -1026,7 +1084,7 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
                   </div>
 
                   <div className="rk-player-root p-4 md:p-5 transition-all duration-300">
-                    {skinPrefs.skin !== 'default' && skinPrefs.showCompanion && (
+                    {effectivePlayerSkin !== 'default' && skinPrefs.showCompanion && (
                       <div
                         className={`rk-companion-row ${
                           previewPick === 'A'
@@ -1095,9 +1153,9 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     onClick={handleToggleCompanion}
-                    disabled={skinPrefs.skin === 'default'}
+                    disabled={effectivePlayerSkin === 'default'}
                     className={`p-4 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                      skinPrefs.showCompanion && skinPrefs.skin !== 'default'
+                      skinPrefs.showCompanion && effectivePlayerSkin !== 'default'
                         ? isLight
                           ? 'bg-sky-50 border-sky-400'
                           : 'bg-[#00a8e1]/10 border-[#00a8e1]/50'
@@ -1112,14 +1170,14 @@ export default function SettingsModal({ isOpen, onClose, theme, onSetTheme }: Se
                     </div>
                     <span
                       className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase shrink-0 ${
-                        skinPrefs.showCompanion && skinPrefs.skin !== 'default'
+                        skinPrefs.showCompanion && effectivePlayerSkin !== 'default'
                           ? isLight
                             ? 'bg-sky-600 text-white'
                             : 'bg-[#00a8e1] text-white'
                           : 'bg-superficie border border-borda text-opaco'
                       }`}
                     >
-                      {skinPrefs.showCompanion && skinPrefs.skin !== 'default' ? 'Ativo' : 'Off'}
+                      {skinPrefs.showCompanion && effectivePlayerSkin !== 'default' ? 'Ativo' : 'Off'}
                     </span>
                   </button>
 

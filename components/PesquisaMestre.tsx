@@ -2836,10 +2836,10 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
     <div className={`flex fixed inset-0 min-h-[100dvh] w-screen overflow-hidden font-sans transition-colors duration-300 ${isLight ? 'bg-fundo text-texto' : 'bg-fundo text-texto'}`}>
       
       {/* SIDEBAR - DESKTOP ONLY */}
-      <aside className={`hidden md:flex flex-col w-[320px] border-r transition-colors z-20 ${isLight ? 'bg-superficie border-borda' : 'bg-superficie border-borda'}`}>
-        <div className="p-6 border-b border-borda flex items-center justify-between">
+      <aside className={`rk-modal-sidebar hidden md:flex flex-col w-[320px] border-r transition-colors z-20 ${isLight ? 'bg-superficie border-borda' : 'bg-superficie border-borda'}`}>
+        <div className="rk-page-header p-6 border-b border-borda flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <button onClick={handleSafeClose} className="p-2 rounded-xl bg-hover text-opaco hover:text-texto transition-colors cursor-pointer">
+            <button onClick={handleSafeClose} className="rk-modal-close p-2 rounded-xl bg-hover text-opaco hover:text-texto transition-colors cursor-pointer">
               <ArrowLeft size={20} />
             </button>
             <div>
@@ -2850,7 +2850,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           
           <button 
             onClick={handleNewConversation} 
-            className={`p-2 rounded-xl transition-colors cursor-pointer shadow-sm border ${isLight ? 'bg-white border-borda text-opaco hover:text-sky-600 hover:border-sky-300' : 'bg-[#0f171e] border-white/10 text-[#8197a4] hover:text-[#00a8e1] hover:bg-white/5'}`} 
+            className={`rk-modal-close p-2 rounded-xl transition-colors cursor-pointer shadow-sm border ${isLight ? 'bg-white border-borda text-opaco hover:text-sky-600 hover:border-sky-300' : 'bg-[#0f171e] border-white/10 text-[#8197a4] hover:text-[#00a8e1] hover:bg-white/5'}`} 
             title="Nova Conversa"
           >
             <RefreshCw size={18} />
@@ -2899,16 +2899,16 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
       </aside>
 
       {/* MAIN ÁREA - CHAT */}
-      <main className="flex-1 flex flex-col h-[100dvh] relative bg-fundo">
+      <main className="rk-page flex-1 flex flex-col h-[100dvh] relative bg-fundo">
         
         {/* HEADER MOBILE */}
-        <header className="md:hidden flex items-center justify-between p-4 border-b border-borda bg-superficie/90 backdrop-blur-xl absolute top-0 left-0 right-0 z-10 shrink-0">
-          <button onClick={handleSafeClose} className="p-2 -ml-2 rounded-full text-opaco hover:text-texto bg-hover transition-colors cursor-pointer">
+        <header className="rk-page-header md:hidden flex items-center justify-between p-4 border-b border-borda bg-superficie/90 backdrop-blur-xl absolute top-0 left-0 right-0 z-10 shrink-0">
+          <button onClick={handleSafeClose} className="rk-modal-close p-2 -ml-2 rounded-full text-opaco hover:text-texto bg-hover transition-colors cursor-pointer">
             <ArrowLeft size={20} />
           </button>
           <button 
             onClick={() => setIsMobileContextOpen(true)}
-            className={`flex items-center gap-2 px-4 py-1.5 rounded-full border shadow-sm text-xs font-bold transition-colors cursor-pointer max-w-[200px] ${isLight ? 'bg-white border-borda text-texto' : 'bg-fundo border-borda text-texto'}`}
+            className={`rk-header-pill flex items-center gap-2 px-4 py-1.5 rounded-full border shadow-sm text-xs font-bold transition-colors cursor-pointer max-w-[200px] ${isLight ? 'bg-white border-borda text-texto' : 'bg-fundo border-borda text-texto'}`}
           >
             {activeContext.type === 'livre' ? <BrainCircuit size={14} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'}/> : <FolderOpen size={14} className="text-purple-500"/>}
             <span className="truncate">{activeContext.name}</span>
@@ -2919,14 +2919,14 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
           <div className="flex items-center gap-1 -mr-2">
             <button 
               onClick={() => fileInputRef.current?.click()}
-              className="p-2 rounded-full text-opaco hover:text-texto bg-hover transition-colors cursor-pointer"
+              className="rk-modal-close p-2 rounded-full text-opaco hover:text-texto bg-hover transition-colors cursor-pointer"
               title="Anexar Material de Estudo"
             >
               <Paperclip size={20} />
             </button>
             <button 
               onClick={handleNewConversation}
-              className={`p-2 rounded-full transition-colors cursor-pointer ${isLight ? 'text-opaco hover:text-sky-600 bg-hover' : 'text-[#8197a4] hover:text-[#00a8e1] bg-hover'}`}
+              className={`rk-modal-close p-2 rounded-full transition-colors cursor-pointer ${isLight ? 'text-opaco hover:text-sky-600 bg-hover' : 'text-[#8197a4] hover:text-[#00a8e1] bg-hover'}`}
               title="Nova Conversa"
             >
               <RefreshCw size={20} />
@@ -2947,8 +2947,8 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 
                 <div className={`px-5 py-3.5 rounded-2xl max-w-[85%] md:max-w-[75%] text-sm md:text-base leading-relaxed shadow-sm ${
                   msg.role === 'user' 
-                    ? (isLight ? 'bg-texto text-white rounded-br-sm' : 'bg-texto text-fundo rounded-br-sm font-medium') 
-                    : (isLight ? 'bg-white border border-borda text-texto rounded-bl-sm' : 'bg-superficie border border-borda text-texto rounded-bl-sm')
+                    ? `rk-nob-user-bubble ${isLight ? 'bg-texto text-white rounded-br-sm' : 'bg-texto text-fundo rounded-br-sm font-medium'}` 
+                    : `rk-card ${isLight ? 'bg-white border border-borda text-texto rounded-bl-sm' : 'bg-superficie border border-borda text-texto rounded-bl-sm'}`
                 }`}>
                   {msg.role === 'nob' ? (
                     <span dangerouslySetInnerHTML={{ 
@@ -3011,7 +3011,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mr-3 mt-1 shadow-md ${isLight ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white shadow-[0_0_10px_rgba(0,168,225,0.3)]'}`}>
                   <Loader2 size={16} className="animate-spin" />
                 </div>
-                <div className={`px-5 py-3.5 rounded-2xl max-w-[85%] text-sm font-medium shadow-sm flex items-center gap-2 ${isLight ? 'bg-white border border-borda text-opaco rounded-bl-sm' : 'bg-superficie border border-borda text-opaco rounded-bl-sm'}`}>
+                <div className={`rk-card px-5 py-3.5 rounded-2xl max-w-[85%] text-sm font-medium shadow-sm flex items-center gap-2 ${isLight ? 'bg-white border border-borda text-opaco rounded-bl-sm' : 'bg-superficie border border-borda text-opaco rounded-bl-sm'}`}>
                   Processando dados...
                 </div>
               </div>
@@ -3022,7 +3022,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         </div>
 
         {/* INPUT AREA */}
-        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-fundo via-fundo to-transparent pt-10 pb-4 px-4 md:px-10 z-10">
+        <div className="rk-nob-input-wrap absolute bottom-0 left-0 right-0 bg-gradient-to-t from-fundo via-fundo to-transparent pt-10 pb-4 px-4 md:px-10 z-10">
           <div className="w-full max-w-[800px] mx-auto relative">
             
             {isActionMenuOpen && (
@@ -3044,7 +3044,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
               </div>
             )}
 
-            <div className={`flex items-end gap-2 p-2 rounded-3xl border shadow-lg transition-colors duration-300 ${isLight ? 'bg-white border-borda focus-within:border-sky-500' : 'bg-superficie border-borda focus-within:border-[#00a8e1]'}`}>
+            <div className={`rk-card flex items-end gap-2 p-2 rounded-3xl border shadow-lg transition-colors duration-300 ${isLight ? 'bg-white border-borda focus-within:border-sky-500' : 'bg-superficie border-borda focus-within:border-[#00a8e1]'}`}>
               
               {/* BOTÃO FERRAMENTAS MÁGICAS (APENAS MOBILE) */}
               <button 
@@ -3088,7 +3088,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
               </button>
             </div>
             
-            <p className="text-center text-[10px] md:text-xs text-opaco mt-3 pb-safe">
+            <p className="rk-nob-disclaimer text-center text-[10px] md:text-xs text-opaco mt-3 pb-safe">
               O Nob pode cometer erros. Verifique informações importantes no seu banco de dados.
             </p>
           </div>
@@ -3098,13 +3098,13 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         {isMobileContextOpen && (
           <div className="md:hidden fixed inset-0 z-[99999] flex justify-end flex-col max-md:items-end">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in" onClick={() => setIsMobileContextOpen(false)} />
-            <div className="w-full bg-superficie border-t border-borda shadow-2xl relative z-10 flex flex-col animate-in slide-in-from-bottom duration-300 transition-colors rounded-t-[2rem] h-[80vh]">
-              <div className="w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
-              <div className="p-4 border-b border-borda flex justify-between items-center shrink-0">
-                <h3 className="text-base font-black flex items-center gap-2 text-texto">Foco e Contexto Alvo</h3>
-                <button onClick={() => setIsMobileContextOpen(false)} className="text-opaco bg-hover rounded-full p-2"><X size={18}/></button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-4 custom-scrollbar pb-10 flex flex-col">
+            <div className="rk-modal-shell w-full bg-superficie border-t border-borda shadow-2xl relative z-10 flex flex-col animate-in slide-in-from-bottom duration-300 transition-colors rounded-t-[2rem] h-[80vh]">
+           <div className="w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
+           <div className="rk-modal-header p-4 border-b border-borda flex justify-between items-center shrink-0">
+             <h3 className="text-base font-black flex items-center gap-2 text-texto">Foco e Contexto Alvo</h3>
+             <button onClick={() => setIsMobileContextOpen(false)} className="rk-modal-close text-opaco bg-hover rounded-full p-2"><X size={18}/></button>
+           </div>
+           <div className="rk-modal-body flex-1 overflow-y-auto p-4 custom-scrollbar pb-10 flex flex-col">
                 <button onClick={() => { setActiveContext({id: 'livre', name: 'Modo Livre', type: 'livre'}); setIsMobileContextOpen(false); setDestPath([]); }} className={`mb-4 w-full p-4 rounded-xl border flex items-center gap-3 font-bold text-sm transition-colors ${activeContext.type === 'livre' ? (isLight ? 'bg-sky-50 border-sky-600 text-sky-700' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-texto') : 'bg-fundo border-borda text-opaco'}`}>
                   <BrainCircuit size={18} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'}/> Modo Livre (Geral)
                 </button>
@@ -3119,10 +3119,10 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
         {isActionMenuOpen && (
           <div className="md:hidden fixed inset-0 z-[99999] flex justify-end flex-col max-md:items-end">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in" onClick={() => { setIsActionMenuOpen(false); setIsPromptBuilderOpen(false); setIsTrackBuilderOpen(false); }} />
-            <div className="w-full bg-superficie border-t border-borda shadow-2xl relative z-10 flex flex-col animate-in slide-in-from-bottom duration-300 transition-colors rounded-t-[2rem] max-h-[85vh]">
-              <div className="w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
-              <div className="p-4 border-b border-borda flex justify-between items-center shrink-0">
-                <h3 className="text-base font-black flex items-center gap-2 text-texto">
+            <div className="rk-modal-shell w-full bg-superficie border-t border-borda shadow-2xl relative z-10 flex flex-col animate-in slide-in-from-bottom duration-300 transition-colors rounded-t-[2rem] max-h-[85vh]">
+           <div className="w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
+           <div className="rk-modal-header p-4 border-b border-borda flex justify-between items-center shrink-0">
+             <h3 className="text-base font-black flex items-center gap-2 text-texto">
                   {isPromptBuilderOpen ? (
                      <><button onClick={() => setIsPromptBuilderOpen(false)} className="mr-2 text-opaco"><ArrowLeft size={18}/></button> <Wand2 className={isLight ? 'text-purple-600' : 'text-purple-500'} size={20}/> Conteúdo IA</>
                   ) : isTrackBuilderOpen ? (
@@ -3133,7 +3133,7 @@ Responda de forma natural, seja elegante e inclua TODAS as tags NOB_ACTION aplic
                 </h3>
                 <button onClick={() => { setIsActionMenuOpen(false); setIsPromptBuilderOpen(false); setIsTrackBuilderOpen(false); }} className="text-opaco bg-hover rounded-full p-2"><X size={18}/></button>
               </div>
-              <div className="overflow-y-auto p-4 custom-scrollbar pb-10">
+              <div className="rk-modal-body overflow-y-auto p-4 custom-scrollbar pb-10">
                 {isPromptBuilderOpen ? renderPromptBuilderContent() : isTrackBuilderOpen ? renderTrackBuilderContent() : <ActionButtons/>}
               </div>
             </div>

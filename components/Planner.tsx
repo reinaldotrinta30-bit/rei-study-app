@@ -385,7 +385,7 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
       `}} />
       
       {/* HEADER & CALENDÁRIO UNIFICADOS (COMPACTO E PREMIUM) */}
-      <div className={`relative shrink-0 flex flex-col md:flex-row md:items-center justify-between border-b transition-colors z-20 ${isLight ? 'bg-white shadow-sm border-borda' : 'bg-[#19222c] border-white/5 shadow-md'}`}>
+      <div className={`rk-page-header relative shrink-0 flex flex-col md:flex-row md:items-center justify-between border-b transition-colors z-20 ${isLight ? 'bg-white shadow-sm border-borda' : 'bg-[#19222c] border-white/5 shadow-md'}`}>
 
         {/* BARRA DE PROGRESSO SLIM NA BORDA INFERIOR (Estilo Apple/YouTube) */}
         {tasks.length > 0 && isToday && (
@@ -397,7 +397,7 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
         {/* LADO ESQUERDO: NAVEGAÇÃO E TÍTULO */}
         <header className={`flex items-center justify-between w-full md:w-[30%] p-3 md:p-4 md:px-6 transition-colors ${isLight ? 'bg-gradient-to-r from-sky-100/60 to-transparent' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent'}`}>
           <div className="flex items-center gap-3">
-            <button onClick={handleSafeClose} className={`p-2 rounded-full transition-colors cursor-pointer ${isLight ? 'text-opaco hover:text-texto bg-white/50 hover:bg-white border border-borda shadow-sm' : 'text-opaco hover:text-white bg-white/5 hover:bg-white/10'}`}>
+            <button onClick={handleSafeClose} className={`rk-modal-close p-2 rounded-full transition-colors cursor-pointer ${isLight ? 'text-opaco hover:text-texto bg-white/50 hover:bg-white border border-borda shadow-sm' : 'text-opaco hover:text-white bg-white/5 hover:bg-white/10'}`}>
               <ArrowLeft size={18} />
             </button>
             <div className={`w-10 h-10 md:w-11 md:h-11 rounded-xl flex items-center justify-center transition-colors ${isLight ? 'bg-white text-sky-600 border border-borda shadow-sm' : 'bg-[#0f171e] text-[#00a8e1] border border-white/5'}`}>
@@ -411,7 +411,7 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
 
           {/* BOTÃO NOVA TAREFA (VISÍVEL APENAS NO MOBILE NO CANTO SUPERIOR DIREITO) */}
           <div className="md:hidden">
-            <button onClick={() => { setNewTaskDate(selectedDateStr); setIsNewTaskModalOpen(true); }} className={`flex items-center justify-center p-2 rounded-lg text-white font-bold transition-colors cursor-pointer shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/20' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_4px_15px_rgba(0,168,225,0.3)]'}`}>
+            <button onClick={() => { setNewTaskDate(selectedDateStr); setIsNewTaskModalOpen(true); }} className={`rk-btn-primary flex items-center justify-center p-2 rounded-lg text-white font-bold transition-colors cursor-pointer shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/20' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_4px_15px_rgba(0,168,225,0.3)]'}`}>
               <Plus size={18} />
             </button>
           </div>
@@ -447,7 +447,7 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
                 <button 
                   key={i} 
                   onClick={() => setSelectedDate(date)}
-                  className={`flex flex-col items-center justify-center w-10 h-12 md:w-11 md:h-12 shrink-0 rounded-lg transition-all cursor-pointer border ${isSelected ? (isLight ? 'bg-sky-600 border-sky-600 text-white shadow-md scale-105' : 'bg-[#00a8e1] border-[#00a8e1] text-white shadow-lg scale-105') : isTodayCircle ? (isLight ? 'bg-sky-50 border-sky-300 text-sky-700' : 'bg-[#00a8e1]/10 border-[#00a8e1]/30 text-[#00a8e1]') : (isLight ? 'bg-fundo border-borda shadow-sm text-opaco hover:border-borda-forte' : 'bg-[#0f171e] border-white/5 text-opaco hover:border-white/20')}`}
+                  className={`${isSelected ? 'rk-day-btn-active' : 'rk-day-btn'} flex flex-col items-center justify-center w-10 h-12 md:w-11 md:h-12 shrink-0 rounded-lg transition-all cursor-pointer border ${isSelected ? (isLight ? 'bg-sky-600 border-sky-600 text-white shadow-md scale-105' : 'bg-[#00a8e1] border-[#00a8e1] text-white shadow-lg scale-105') : isTodayCircle ? (isLight ? 'bg-sky-50 border-sky-300 text-sky-700' : 'bg-[#00a8e1]/10 border-[#00a8e1]/30 text-[#00a8e1]') : (isLight ? 'bg-fundo border-borda shadow-sm text-opaco hover:border-borda-forte' : 'bg-[#0f171e] border-white/5 text-opaco hover:border-white/20')}`}
                 >
                   <span className={`text-[8px] font-bold uppercase tracking-widest leading-none ${isSelected ? 'text-white/90' : ''}`}>{dayName}</span>
                   <span className={`text-sm md:text-base font-black leading-tight ${isSelected ? 'text-white' : ''}`}>{date.getDate()}</span>
@@ -459,7 +459,7 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
 
         {/* NOVA TAREFA DESKTOP - MOVIDA PARA A DIREITA PARA EQUILIBRAR */}
         <div className="hidden md:flex md:w-[30%] justify-end pr-6">
-          <button onClick={() => { setNewTaskDate(selectedDateStr); setIsNewTaskModalOpen(true); }} className={`flex items-center gap-2 px-4 py-2 text-white font-bold rounded-lg transition-colors cursor-pointer text-xs shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/20' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_4px_15px_rgba(0,168,225,0.3)]'}`}>
+          <button onClick={() => { setNewTaskDate(selectedDateStr); setIsNewTaskModalOpen(true); }} className={`rk-btn-primary flex items-center gap-2 px-4 py-2 text-white font-bold rounded-lg transition-colors cursor-pointer text-xs shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/20' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_4px_15px_rgba(0,168,225,0.3)]'}`}>
             <Plus size={16} /> Nova Tarefa
           </button>
         </div>
@@ -467,7 +467,7 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
       </div>
 
       {/* ÁREA PRINCIPAL */}
-      <main className="flex-1 overflow-y-auto pb-32 md:pb-10 p-4 md:p-6 lg:p-10 hide-scrollbar flex justify-center bg-fundo transition-colors duration-300">
+      <main className="rk-page flex-1 overflow-y-auto pb-32 md:pb-10 p-4 md:p-6 lg:p-10 hide-scrollbar flex justify-center bg-fundo transition-colors duration-300">
         <div className="w-full max-w-4xl flex flex-col gap-6 md:gap-8 animate-in fade-in zoom-in-[0.98] duration-300">
           
           {isLoading ? (
@@ -515,12 +515,12 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
 
               {/* FOCO PRINCIPAL (PENDENTES DO DIA) */}
               <div className="flex flex-col gap-3">
-                <h2 className={`text-xs md:text-sm font-bold uppercase tracking-widest flex items-center gap-2 pl-1 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
-                  <BookOpen size={16} /> Foco Principal
-                </h2>
-                
-                {pendingTasks.length === 0 ? (
-                  <div className={`border rounded-2xl md:rounded-3xl p-8 md:p-10 text-center flex flex-col items-center gap-3 md:gap-4 shadow-sm transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
+                <h2 className={`rk-section-title text-xs md:text-sm font-bold uppercase tracking-widest flex items-center gap-2 pl-1 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+               <BookOpen size={16} /> Foco Principal
+             </h2>
+
+             {pendingTasks.length === 0 ? (
+               <div className={`rk-card border rounded-2xl md:rounded-3xl p-8 md:p-10 text-center flex flex-col items-center gap-3 md:gap-4 shadow-sm transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
                     <div className={`w-16 h-16 md:w-20 md:h-20 rounded-full flex items-center justify-center mb-1 md:mb-2 border transition-colors ${isLight ? 'bg-emerald-100 text-emerald-600 border-emerald-200' : 'bg-green-500/10 text-green-500 border-green-500/20'}`}>
                       <CheckCircle2 size={32} className="md:w-10 md:h-10" />
                     </div>
@@ -556,7 +556,7 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
                       };
 
                       return (
-                        <div key={task.id} className={`group flex flex-col md:flex-row md:items-center justify-between p-3.5 md:p-5 border rounded-2xl transition-all gap-3 md:gap-4 shadow-sm hover:shadow-md ${isLight ? 'bg-white border-borda hover:border-sky-400' : 'bg-superficie border-borda hover:border-[#00a8e1]/50 hover:shadow-[0_0_20px_rgba(0,168,225,0.1)]'}`}>
+                        <div key={task.id} className={`rk-card group flex flex-col md:flex-row md:items-center justify-between p-3.5 md:p-5 border rounded-2xl transition-all gap-3 md:gap-4 shadow-sm hover:shadow-md ${isLight ? 'bg-white border-borda hover:border-sky-400' : 'bg-superficie border-borda hover:border-[#00a8e1]/50 hover:shadow-[0_0_20px_rgba(0,168,225,0.1)]'}`}>
                           <div className="flex items-start gap-3 md:gap-4 flex-1 min-w-0">
                             <button onClick={() => toggleTaskCompletion(task.id, task.is_completed)} className={`mt-0.5 md:mt-1 text-opaco transition-colors shrink-0 cursor-pointer ${isLight ? 'hover:text-sky-600' : 'hover:text-[#00a8e1]'}`}>
                               <Circle size={24} className="md:w-[26px] md:h-[26px]" strokeWidth={2} />
@@ -639,14 +639,14 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
 
       {/* BOTTOM TAB BAR (ATUALIZADA: SLIM & ELEGANTE MODO iOS) */}
       <nav 
-        className="md:hidden fixed bottom-0 left-0 right-0 rounded-t-3xl bg-superficie/80 backdrop-blur-2xl border-t z-[100] transition-colors duration-300 pb-2 pt-1" 
+        className="rk-bottom-nav md:hidden fixed bottom-0 left-0 right-0 rounded-t-3xl bg-superficie/80 backdrop-blur-2xl border-t z-[100] transition-colors duration-300 pb-2 pt-1" 
         style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))', borderColor: isLight ? 'rgba(2, 132, 199, 0.3)' : 'rgba(0, 168, 225, 0.3)' }}
       >
          
          <div className="absolute left-1/2 -translate-x-1/2 -top-5 z-20 pointer-events-auto p-1 bg-fundo/80 backdrop-blur-xl rounded-full shadow-sm">
             <button 
               onClick={() => handleNavigate('play')} 
-              className={`w-12 h-12 rounded-full flex items-center justify-center shadow-md transition-transform hover:scale-105 cursor-pointer ${isLight ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white'}`}
+              className={`rk-play-fab w-12 h-12 rounded-full flex items-center justify-center shadow-md transition-transform hover:scale-105 cursor-pointer ${isLight ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white'}`}
               title="Iniciar Mix Diário"
             >
                <Play size={24} className="fill-current ml-1" />
@@ -695,7 +695,7 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
       {isNewTaskModalOpen && (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => {setIsNewTaskModalOpen(false); setIsPickingFolder(false); setLinkedFolders([]);}} />
-          <div className={`border rounded-3xl shadow-2xl z-10 w-full max-w-md animate-in fade-in zoom-in-95 transition-colors duration-300 overflow-hidden flex flex-col max-h-[90vh] ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
+          <div className={`rk-modal-shell border rounded-3xl shadow-2xl z-10 w-full max-w-md animate-in fade-in zoom-in-95 transition-colors duration-300 overflow-hidden flex flex-col max-h-[90vh] ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
             
             {isPickingFolder ? (
               // =====================================
@@ -843,9 +843,9 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
                   </div>
                 </div>
 
-                <div className={`flex justify-end gap-3 p-4 md:p-6 border-t shrink-0 transition-colors ${isLight ? 'bg-fundo/40 border-borda' : 'bg-fundo border-borda'}`}>
-                  <button onClick={() => {setIsNewTaskModalOpen(false); setLinkedFolders([]);}} className={`px-4 py-2.5 md:px-5 md:py-3 rounded-xl text-xs md:text-sm font-bold transition cursor-pointer border ${isLight ? 'bg-white border-borda text-opaco hover:bg-hover hover:text-texto' : 'bg-superficie border-white/5 text-opaco hover:text-texto hover:bg-hover'}`}>Cancelar</button>
-                  <button onClick={handleCreateManualTask} disabled={isSavingTask || !newTaskTitle.trim()} className={`px-5 py-2.5 md:px-6 md:py-3 rounded-xl text-xs md:text-sm font-bold text-white transition cursor-pointer disabled:opacity-50 flex items-center gap-2 shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_4px_15px_rgba(0,168,225,0.3)]'}`}>
+                <div className={`rk-modal-footer flex justify-end gap-3 p-4 md:p-6 border-t shrink-0 transition-colors ${isLight ? 'bg-fundo/40 border-borda' : 'bg-fundo border-borda'}`}>
+               <button onClick={() => {setIsNewTaskModalOpen(false); setLinkedFolders([]);}} className={`px-4 py-2.5 md:px-5 md:py-3 rounded-xl text-xs md:text-sm font-bold transition cursor-pointer border ${isLight ? 'bg-white border-borda text-opaco hover:bg-hover hover:text-texto' : 'bg-superficie border-white/5 text-opaco hover:text-texto hover:bg-hover'}`}>Cancelar</button>
+               <button onClick={handleCreateManualTask} disabled={isSavingTask || !newTaskTitle.trim()} className={`rk-btn-primary px-5 py-2.5 md:px-6 md:py-3 rounded-xl text-xs md:text-sm font-bold text-white transition cursor-pointer disabled:opacity-50 flex items-center gap-2 shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_4px_15px_rgba(0,168,225,0.3)]'}`}>
                     {isSavingTask ? <Loader2 size={16} className="animate-spin" /> : 'Agendar Tarefa'}
                   </button>
                 </div>
@@ -860,7 +860,7 @@ export default function Planner({ onExit, onStartTask }: PlannerProps) {
       {postponeConfig.isOpen && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setPostponeConfig({isOpen: false, taskId: null})} />
-          <div className={`border p-6 md:p-8 rounded-3xl shadow-2xl z-10 w-full max-w-sm animate-in fade-in zoom-in-95 transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
+          <div className={`rk-modal-shell border p-6 md:p-8 rounded-3xl shadow-2xl z-10 w-full max-w-sm animate-in fade-in zoom-in-95 transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
             <h3 className="text-lg font-bold text-texto mb-4 flex items-center gap-2">
               <FastForward className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'}/> Adiar Tarefa
             </h3>

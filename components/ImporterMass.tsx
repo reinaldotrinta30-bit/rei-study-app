@@ -684,11 +684,11 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
       <input type="file" multiple ref={fileInputRef} className="hidden" onChange={handleFileSelect} accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" />
       
       {/* HEADER ELEVADO COM DEGRADÊ */}
-      <header className={`flex justify-between items-center p-4 md:p-6 border-b z-10 shadow-sm shrink-0 relative transition-colors duration-300 ${isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent border-sky-200/60' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'}`}>
+      <header className={`rk-page-header flex justify-between items-center p-4 md:p-6 border-b z-10 shadow-sm shrink-0 relative transition-colors duration-300 ${isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent border-sky-200/60' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'}`}>
         <div className="flex-1 flex justify-start z-20">
           <button 
             onClick={() => isPromptBuilderOpen ? setIsPromptBuilderOpen(false) : handleSafeClose()} 
-            className="flex items-center justify-center w-9 h-9 md:w-10 md:h-10 text-opaco hover:text-texto bg-hover hover:bg-borda rounded-full transition-colors cursor-pointer"
+            className="rk-modal-close flex items-center justify-center w-9 h-9 md:w-10 md:h-10 text-opaco hover:text-texto bg-hover hover:bg-borda rounded-full transition-colors cursor-pointer"
           >
             <ArrowLeft size={20} />
           </button>
@@ -703,7 +703,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
         <div className="flex-1 flex justify-end">
           <button 
             onClick={() => setIsPromptBuilderOpen(!isPromptBuilderOpen)}
-            className={`flex items-center justify-center md:gap-2 w-9 h-9 md:w-auto md:h-auto md:px-4 md:py-2 rounded-lg transition-all font-bold text-xs md:text-sm cursor-pointer shadow-sm ${
+            className={`rk-btn-primary flex items-center justify-center md:gap-2 w-9 h-9 md:w-auto md:h-auto md:px-4 md:py-2 rounded-lg transition-all font-bold text-xs md:text-sm cursor-pointer shadow-sm ${
               isPromptBuilderOpen 
                 ? (isLight ? 'bg-fundo text-opaco hover:text-texto border border-borda' : 'bg-white/5 text-[#8197a4] hover:text-white border border-white/10')
                 : (isLight ? 'bg-sky-600 text-white hover:bg-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1] border border-[#00a8e1]/30 hover:bg-[#00a8e1] hover:text-white shadow-[0_0_15px_rgba(0,168,225,0.2)]')
@@ -719,11 +719,11 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto p-4 md:p-10 custom-scrollbar flex justify-center relative bg-fundo transition-colors">
+      <main className="rk-page flex-1 overflow-y-auto p-4 md:p-10 custom-scrollbar flex justify-center relative bg-fundo transition-colors">
         <div className="w-full max-w-[900px] flex flex-col gap-6 md:gap-8 pb-20">
           
           {/* BLOCO DE IMPORTAÇÃO (Oculto no Desktop se o Prompt estiver aberto) */}
-          <div className={`bg-superficie p-5 md:p-8 rounded-2xl md:rounded-3xl border border-borda shadow-md flex-col transition-colors ${isPromptBuilderOpen ? 'flex md:hidden' : 'flex'}`}>
+          <div className={`rk-card bg-superficie p-5 md:p-8 rounded-2xl md:rounded-3xl border border-borda shadow-md flex-col transition-colors ${isPromptBuilderOpen ? 'flex md:hidden' : 'flex'}`}>
             <h2 className="text-xl md:text-2xl font-black mb-4 md:mb-6 flex items-center gap-3 text-texto">
               <Database className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} /> Base de Destino
             </h2>
@@ -913,7 +913,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
               <button 
                 onClick={handleImport} 
                 disabled={loading}
-                className={`w-full md:w-auto justify-center px-6 md:px-8 py-3.5 text-white font-bold rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
+                className={`rk-btn-primary w-full md:w-auto justify-center px-6 md:px-8 py-3.5 text-white font-bold rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
               >
                 {loading ? <><Loader2 className="animate-spin" size={18} /> Processando Banco...</> : "Concluir e Importar"}
               </button>
@@ -925,7 +925,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
           {/* PROMPT BUILDER DESKTOP (Aparece exatamente no lugar da base)   */}
           {/* ============================================================== */}
           {isPromptBuilderOpen && (
-            <div className="hidden md:flex bg-superficie p-8 rounded-3xl border border-borda shadow-md flex-col transition-colors animate-in fade-in slide-in-from-bottom-4">
+         <div className="rk-card hidden md:flex bg-superficie p-8 rounded-3xl border border-borda shadow-md flex-col transition-colors animate-in fade-in slide-in-from-bottom-4">
               <h2 className="text-2xl font-black mb-6 flex items-center justify-between text-texto border-b border-borda pb-5">
                 <span className="flex items-center gap-3"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} /> Estúdio de Prompts</span>
                 <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className={`bg-fundo border border-borda rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none cursor-pointer text-opaco hover:text-texto`}>
@@ -1078,10 +1078,10 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                 </button>
 
                 <button 
-                  onClick={handleGenerateWithNOB}
-                  disabled={isGeneratingNOB}
-                  className={`px-8 py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
-                >
+               onClick={handleGenerateWithNOB}
+               disabled={isGeneratingNOB}
+               className={`rk-btn-primary px-8 py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
+             >
                   {isGeneratingNOB ? <><Loader2 className="animate-spin" size={18}/> Processando...</> : <><BrainCircuit size={18}/> Gerar Direto com NOB</>}
                 </button>
               </div>
@@ -1098,16 +1098,16 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
         <div className="md:hidden absolute inset-0 z-[100000] flex justify-end overflow-hidden max-md:items-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in" onClick={handleSafeClose} />
           
-          <div className="w-full md:w-[480px] h-[90vh] md:h-full mt-auto bg-superficie md:border-l border-borda shadow-[0_-10px_50px_rgba(0,0,0,0.5)] relative z-10 flex flex-col animate-in max-md:slide-in-from-bottom md:slide-in-from-right duration-300 transition-colors max-md:rounded-t-[2rem]">
-            
-            <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
-            
-            <div className="p-4 md:p-6 border-b border-borda flex justify-between items-center transition-colors max-md:pt-2 max-md:border-none shrink-0">
-              <h3 className="text-base md:text-lg font-black flex items-center gap-2 text-texto"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={20}/> Gerador de Prompts</h3>
-              <button onClick={() => setIsPromptBuilderOpen(false)} className="text-opaco hover:text-texto bg-hover rounded-full transition-colors cursor-pointer p-2"><X size={20}/></button>
-            </div>
+          <div className="rk-modal-shell w-full md:w-[480px] h-[90vh] md:h-full mt-auto bg-superficie md:border-l border-borda shadow-[0_-10px_50px_rgba(0,0,0,0.5)] relative z-10 flex flex-col animate-in max-md:slide-in-from-bottom md:slide-in-from-right duration-300 transition-colors max-md:rounded-t-[2rem]">
 
-            <div className="flex-1 overflow-y-auto p-4 md:p-6 hide-scrollbar md:custom-scrollbar flex flex-col gap-6">
+         <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
+
+         <div className="rk-modal-header p-4 md:p-6 border-b border-borda flex justify-between items-center transition-colors max-md:pt-2 max-md:border-none shrink-0">
+           <h3 className="text-base md:text-lg font-black flex items-center gap-2 text-texto"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={20}/> Gerador de Prompts</h3>
+           <button onClick={() => setIsPromptBuilderOpen(false)} className="rk-modal-close text-opaco hover:text-texto bg-hover rounded-full transition-colors cursor-pointer p-2"><X size={20}/></button>
+         </div>
+
+         <div className="rk-modal-body flex-1 overflow-y-auto p-4 md:p-6 hide-scrollbar md:custom-scrollbar flex flex-col gap-6">
               
               {/* BLOCO 1: O MODO DE AÇÃO (Com Provider e Anexos) */}
               <div className="bg-fundo p-4 md:p-5 rounded-2xl border border-borda flex flex-col gap-3 transition-colors shadow-sm">
@@ -1241,19 +1241,19 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
 
             </div>
 
-            <div className="p-4 md:p-6 border-t border-borda bg-superficie md:bg-fundo transition-colors pb-safe shrink-0 flex flex-col gap-3">
-              <button 
-                onClick={handleCopyPrompt}
-                className={`w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-green-500/20 text-green-400 border-green-500/30') : (isLight ? 'bg-white text-opaco hover:text-sky-600 border border-borda shadow-sm' : 'bg-transparent text-opaco border border-borda hover:text-[#00a8e1] hover:border-[#00a8e1]/50')} border`}
-              >
-                {isCopied ? <><CheckCircle2 size={18}/> Copiado!</> : <><Copy size={18}/> Copiar Prompt</>}
-              </button>
+            <div className="rk-modal-footer p-4 md:p-6 border-t border-borda bg-superficie md:bg-fundo transition-colors pb-safe shrink-0 flex flex-col gap-3">
+           <button 
+             onClick={handleCopyPrompt}
+             className={`w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-green-500/20 text-green-400 border-green-500/30') : (isLight ? 'bg-white text-opaco hover:text-sky-600 border border-borda shadow-sm' : 'bg-transparent text-opaco border border-borda hover:text-[#00a8e1] hover:border-[#00a8e1]/50')} border`}
+           >
+             {isCopied ? <><CheckCircle2 size={18}/> Copiado!</> : <><Copy size={18}/> Copiar Prompt</>}
+           </button>
 
-              <button 
-                onClick={handleGenerateWithNOB}
-                disabled={isGeneratingNOB}
-                className={`w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
-              >
+           <button 
+             onClick={handleGenerateWithNOB}
+             disabled={isGeneratingNOB}
+             className={`rk-btn-primary w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
+           >
                 {isGeneratingNOB ? <><Loader2 className="animate-spin" size={18}/> Processando...</> : <><BrainCircuit size={18}/> Gerar Direto com NOB</>}
               </button>
             </div>

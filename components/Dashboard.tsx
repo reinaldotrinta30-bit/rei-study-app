@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, startTransition } from 'react';
-import { Crown, Play, History, Target, Zap, Timer, Network, Search, User, ChevronRight, Loader2, FolderOpen, ArrowLeft, PlusCircle, UploadCloud, Folder, GripVertical, Settings2, Plus, FolderPlus, X, FileText, MoreVertical, Trash2, Edit2, PencilLine, LayoutGrid, List, ArrowDownAZ, ArrowUpZA, Clock, Copy, ArrowRightLeft, CheckSquare, Square, MapPin, CalendarDays, BarChart2, BookOpen, AlertCircle, Sun, Moon, Filter, BrainCircuit, Pin } from 'lucide-react';
+import { Crown, Play, History, Target, Zap, Timer, Network, Search, User, ChevronRight, Loader2, FolderOpen, ArrowLeft, PlusCircle, UploadCloud, Folder, GripVertical, Settings2, Plus, FolderPlus, X, FileText, MoreVertical, Trash2, Edit2, PencilLine, LayoutGrid, List, ArrowDownAZ, ArrowUpZA, Clock, Copy, ArrowRightLeft, CheckSquare, Square, MapPin, CalendarDays, BarChart2, BookOpen, AlertCircle, Sun, Moon, Filter, BrainCircuit, Pin, Palette, Check } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb'; // MÁGICA: O motor de busca offline
 import { database } from '../database'; // MÁGICA: O banco local
@@ -14,6 +14,13 @@ import SettingsModal from './SettingsModal';
 import HomePerformanceDashboard from './HomePerformanceDashboard';
 import { initReadingPreferences } from '../utils/readingPreferences';
 import { initPlayerSkinPreferences } from '../utils/playerSkins';
+import {
+  SYSTEM_THEMES,
+  SystemThemeId,
+  loadSystemTheme,
+  saveAndApplySystemTheme,
+  initSystemTheme,
+} from '../utils/systemThemes';
 import { SystemEngines } from '../utils/systemEngines'; 
 import { getDueFlashcardsQueue, getErrorNotebookQueue } from '../utils/studyQueueEngine'; 
 import { AlertTriangle, RefreshCw } from 'lucide-react'; 
@@ -39,6 +46,15 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   
   const [isMounted, setIsMounted] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [systemTheme, setSystemTheme] = useState<SystemThemeId>('dark');
+const [isThemePickerOpen, setIsThemePickerOpen] = useState(false);
+
+const handleSelectSystemTheme = (nextId: SystemThemeId) => {
+  const meta = saveAndApplySystemTheme(nextId);
+  setSystemTheme(meta.id);
+  setTheme(meta.basePolarity);
+  setIsThemePickerOpen(false);
+};
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
     if (typeof window !== 'undefined') return (sessionStorage.getItem('reino_viewMode') as 'grid' | 'list') || 'grid';
     return 'grid';
@@ -113,8 +129,9 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
 
   useEffect(() => {
     setIsMounted(true);
-    const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
-    if (savedTheme) setTheme(savedTheme);
+    const activeMeta = initSystemTheme();
+    setSystemTheme(activeMeta.id);
+    setTheme(activeMeta.basePolarity);
     const savedPinned = localStorage.getItem('reino_pinned_track_id');
     if (savedPinned) setPinnedTrackId(savedPinned);
     initReadingPreferences();
@@ -143,9 +160,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
   // INJEÇÃO METATAGS PWA (TELA CHEIA & STATUS BAR) E NATIVO
   useEffect(() => {
     if (!isMounted) return; 
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('reino_theme', theme);
-
+        
     const addMeta = (name: string, content: string) => {
       let meta = document.querySelector(`meta[name="${name}"]`);
       if (!meta) {
@@ -159,8 +174,7 @@ export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, on
     addMeta('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0, viewport-fit=cover');
     addMeta('apple-mobile-web-app-capable', 'yes');
     addMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
-    addMeta('theme-color', theme === 'dark' ? '#0f171e' : '#f8fafc'); 
-
+    // O motor systemThemes.ts já cuida de data-theme, data-system-theme e theme-color
     // === COMANDO NATIVO PARA TELA CHEIA (EDGE-TO-EDGE) ===
     const configureNativeStatusBar = async () => {
       try {
@@ -1892,7 +1906,7 @@ const bgImages = [
       )}
 
       {/* SIDEBAR PC (Oculto no Mobile) */}
-      <aside className="w-[270px] bg-superficie hidden md:flex flex-col shadow-[2px_0_15px_rgba(0,0,0,0.1)] z-[100] border-r border-borda relative transition-colors duration-400">
+      <aside className="w-[270px] rk-sidebar bg-superficie hidden md:flex flex-col shadow-[2px_0_15px_rgba(0,0,0,0.1)] z-[100] border-r border-borda relative transition-colors duration-400">
         
         <div className="pt-8 pb-6 px-6 border-b border-borda mb-4 flex justify-center items-center relative transition-colors">
           <img src={`${assetPrefix}/logo.png`} alt="Logo" className="h-40 w-auto max-w-[200px] object-contain drop-shadow-xl" />
@@ -1967,7 +1981,7 @@ const bgImages = [
 
       {/* BOTTOM TAB BAR (MOBILE) - ELEGANTE & SLIM (Efeito Vidro com Linha Azul) */}
       <nav 
-        className="md:hidden fixed bottom-0 left-0 right-0 rounded-t-3xl bg-superficie/80 backdrop-blur-2xl border-t z-[100] transition-colors duration-300 pb-2 pt-1" 
+        className="md:hidden fixed bottom-0 rk-bottom-nav left-0 right-0 rounded-t-3xl bg-superficie/80 backdrop-blur-2xl border-t z-[100] transition-colors duration-300 pb-2 pt-1" 
         style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))', borderColor: theme === 'light' ? 'rgba(2, 132, 199, 0.3)' : 'rgba(0, 168, 225, 0.3)' }}
       >
          
@@ -1975,7 +1989,7 @@ const bgImages = [
          <div className="absolute left-1/2 -translate-x-1/2 -top-5 z-20 pointer-events-auto p-1 bg-fundo/80 backdrop-blur-xl rounded-full shadow-sm">
             <button 
               onClick={handleSmartPlay} 
-              className={`w-12 h-12 rounded-full flex items-center justify-center shadow-md transition-transform hover:scale-105 cursor-pointer ${theme === 'light' ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white'}`}
+              className={`rk-play-fab w-12 h-12 rounded-full flex items-center justify-center shadow-md transition-transform hover:scale-105 cursor-pointer ${theme === 'light' ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white'}`}
               title="Iniciar Mix Diário"
             >
                <Play size={24} className="fill-current ml-1" />
@@ -2025,7 +2039,7 @@ const bgImages = [
       </nav>
 
       {/* ÁREA PRINCIPAL */}
-      <main className="flex-1 flex flex-col min-h-screen w-full max-w-[100vw] overflow-y-auto overflow-x-hidden relative bg-fundo hide-scrollbar md:custom-scrollbar transition-colors duration-300 pb-32 md:pb-0">
+      <main className="rk-main-area flex-1 flex flex-col min-h-screen w-full max-w-[100vw] overflow-y-auto overflow-x-hidden relative bg-fundo hide-scrollbar md:custom-scrollbar transition-colors duration-300 pb-32 md:pb-0">
         
         {/* HEADER FLUTUANTE (Apenas Ferramentas de Sistema) */}
         <div className="absolute top-4 right-2 md:top-6 md:right-8 flex justify-end items-center z-[90] pointer-events-none transition-colors duration-300 w-full px-2 md:px-0">
@@ -2033,14 +2047,14 @@ const bgImages = [
           <div className="flex items-center justify-end gap-1.5 md:gap-3 pointer-events-auto w-full md:w-auto">
             
             {/* RELÓGIO */}
-            <div className={`backdrop-blur-xl border px-3 py-1.5 md:px-4 md:py-2 rounded-full flex items-center shadow-lg transition-colors shrink-0 ${theme === 'light' ? 'bg-white/80 border-white/40 text-texto' : 'bg-[#0f171e]/80 border-white/10 text-white'}`}>
+            <div className={`rk-header-pill backdrop-blur-xl border px-3 py-1.5 md:px-4 md:py-2 rounded-full flex items-center shadow-lg transition-colors shrink-0 ${theme === 'light' ? 'bg-white/80 border-white/40 text-texto' : 'bg-[#0f171e]/80 border-white/10 text-white'}`}>
               <span className="text-[10px] md:text-sm font-bold tracking-widest">{clock}</span>
             </div>
 
             {/* DESEMPENHO */}
             <button
               onClick={(e) => { e.stopPropagation(); setIsGlobalPerformanceMode(prev => !prev); }}
-              className={`backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer shrink-0 ${
+              className={`rk-header-pill backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer shrink-0 ${
                 isGlobalPerformanceMode
                   ? (theme === 'light' ? 'bg-sky-600 border-sky-600 text-white' : 'bg-[#00a8e1] border-[#00a8e1] text-white')
                   : (theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-white' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]')
@@ -2049,16 +2063,68 @@ const bgImages = [
             >
               <BarChart2 size={14} className="md:w-5 md:h-5" />
             </button>
-
-            {/* TEMA (DARK/LIGHT) */}
             
-            {/* TEMA (DARK/LIGHT) */}
-            <button 
-              onClick={(e) => { e.stopPropagation(); setTheme(theme === 'dark' ? 'light' : 'dark'); }} 
-              className={`backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-white' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
-            >
-              {theme === 'dark' ? <Sun size={14} className="md:w-5 md:h-5" /> : <Moon size={14} className="md:w-5 md:h-5" />}
-            </button>
+            {/* SELETOR RÁPIDO DE TEMA GLOBAL */}
+            <div className="relative shrink-0">
+              <button
+                onClick={(e) => { e.stopPropagation(); setIsThemePickerOpen(prev => !prev); }}
+                className={`rk-header-pill backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-white' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
+                title="Alterar Tema do Sistema"
+              >
+                {systemTheme === 'dark' ? (
+                  <Sun size={14} className="md:w-5 md:h-5" />
+                ) : systemTheme === 'light' ? (
+                  <Moon size={14} className="md:w-5 md:h-5" />
+                ) : (
+                  <Palette size={14} className="md:w-5 md:h-5" />
+                )}
+              </button>
+
+              {isThemePickerOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-[9998]"
+                    onClick={(e) => { e.stopPropagation(); setIsThemePickerOpen(false); }}
+                  />
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute right-0 top-full mt-2.5 w-60 rounded-2xl bg-superficie border border-borda shadow-2xl p-2 z-[9999] flex flex-col gap-1 animate-in fade-in zoom-in-95 duration-150"
+                  >
+                    <span className="text-[10px] font-black uppercase tracking-widest text-opaco px-2.5 py-1">
+                      Tema do Sistema
+                    </span>
+                    {SYSTEM_THEMES.map((t) => {
+                      const active = systemTheme === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          onClick={() => handleSelectSystemTheme(t.id)}
+                          className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs font-bold transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-hover text-texto'
+                              : 'text-opaco hover:bg-hover hover:text-texto'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className="w-5 h-5 rounded-full border border-black/25 shrink-0 flex items-center justify-center overflow-hidden"
+                              style={{ background: t.previewBg }}
+                            >
+                              <span
+                                className="w-2.5 h-2.5 rounded-full"
+                                style={{ background: t.previewAccent }}
+                              />
+                            </span>
+                            <span className="truncate">{t.name}</span>
+                          </span>
+                          {active && <Check size={14} className="shrink-0 text-emerald-500" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
 
             {/* BOTÃO DE SINCRONIZAÇÃO NUVEM <-> LOCAL */}
             <button 
@@ -2076,7 +2142,7 @@ const bgImages = [
                   btn.classList.remove('animate-spin');
                 }
               }} 
-              className={`backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-sky-50' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
+              className={`rk-header-pill backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-sky-50' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
               title="Sincronizar com a Nuvem"
             >
               <RefreshCw size={14} className="md:w-5 md:h-5" />
@@ -2088,7 +2154,7 @@ const bgImages = [
           <div className="relative shrink-0 pointer-events-auto ml-1.5 md:ml-3">
             <button
               onClick={(e) => { e.stopPropagation(); setIsUserMenuOpen(true); }}
-              className={`backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-white' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
+              className={`rk-header-pill backdrop-blur-xl border w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center shadow-lg transition-colors cursor-pointer ${theme === 'light' ? 'bg-white/80 border-white/40 text-sky-600 hover:bg-white' : 'bg-[#0f171e]/80 border-white/10 text-[#00a8e1] hover:bg-[#19222c]'}`}
               title="Configurações"
             >
               <User size={14} className="md:w-5 md:h-5" />
@@ -2109,16 +2175,16 @@ const bgImages = [
         ) : !activeTrack && !isAttentionMode && !isNotebookMode ? (
           <div className="flex flex-col pb-20">
             {/* PAINEL DE PERFIL GAMIFICADO (BANNER) */}
-            <div className="relative w-full min-h-[300px] md:h-[45vh] md:min-h-[350px] flex items-center px-6 pt-8 pb-4 md:px-16 transition-all duration-300 border-b border-borda">
+            <div className="rk-hero-banner relative w-full min-h-[300px] md:h-[45vh] md:min-h-[350px] flex items-center px-6 pt-8 pb-4 md:px-16 transition-all duration-300 border-b border-borda">
               
               {bgImages.map((img, index) => (
                 <div 
                   key={img}
-                  className={`absolute inset-0 z-0 transition-opacity duration-1000 ease-in-out ${index === bgIndex ? 'opacity-100' : 'opacity-0'}`} 
+                  className={`rk-hero-bg-photo absolute inset-0 z-0 transition-opacity duration-1000 ease-in-out ${index === bgIndex ? 'opacity-100' : 'opacity-0'}`} 
                   style={{ background: `linear-gradient(to right, var(--color-fundo) 30%, transparent 100%), url('${img}') center 20% / cover no-repeat` }}
                 />
               ))}
-              <div className="absolute bottom-0 left-0 right-0 h-[100px] md:h-[150px] bg-gradient-to-t from-fundo to-transparent z-10 pointer-events-none transition-colors duration-300" />
+              <div className="rk-hero-fade absolute bottom-0 left-0 right-0 h-[100px] md:h-[150px] bg-gradient-to-t from-fundo to-transparent z-10 pointer-events-none transition-colors duration-300" />
               
               <div className="w-full flex flex-col md:flex-row items-start md:items-center justify-between z-20 gap-8">
                 
@@ -2152,7 +2218,7 @@ const bgImages = [
                     {/* BOTÃO SMART MIX (Exclusivo Desktop - Aparece após as estatísticas) */}
                     <button 
                       onClick={handleSmartPlay}
-                      className={`hidden md:flex items-center gap-2 px-5 py-2 rounded-full font-black text-xs uppercase tracking-widest shadow-lg transition-all cursor-pointer hover:scale-105 hover:-translate-y-0.5 md:ml-2 ${theme === 'light' ? 'bg-gradient-to-r from-sky-600 to-sky-500 text-white shadow-sky-600/30' : 'bg-gradient-to-r from-[#00a8e1] to-sky-400 text-white shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
+                      className={`rk-play-fab hidden md:flex items-center gap-2 px-5 py-2 rounded-full font-black text-xs uppercase tracking-widest shadow-lg transition-all cursor-pointer hover:scale-105 hover:-translate-y-0.5 md:ml-2 ${theme === 'light' ? 'bg-gradient-to-r from-sky-600 to-sky-500 text-white shadow-sky-600/30' : 'bg-gradient-to-r from-[#00a8e1] to-sky-400 text-white shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
                       title="Iniciar Mix Diário"
                     >
                       <Play size={16} className="fill-current" /> Play Hard
@@ -2181,7 +2247,7 @@ const bgImages = [
                     <div 
                       key={track.id}
                       onClick={() => { setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }}
-                      className={`shrink-0 snap-center w-full p-3 rounded-2xl border transition-all cursor-pointer flex flex-row items-center justify-between shadow-sm relative group ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'bg-sky-50 border-sky-500 text-sky-700' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-texto') : (theme === 'light' ? 'bg-white border-borda text-opaco hover:border-sky-300' : 'bg-superficie border-borda text-white hover:border-[#00a8e1]/50')}`}
+                      className={`rk-track-pill-card shrink-0 snap-center w-full p-3 rounded-2xl border transition-all cursor-pointer flex flex-row items-center justify-between shadow-sm relative group ${activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'bg-sky-50 border-sky-500 text-sky-700' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-texto') : (theme === 'light' ? 'bg-white border-borda text-opaco hover:border-sky-300' : 'bg-superficie border-borda text-white hover:border-[#00a8e1]/50')}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${activeTrack === track.id ? (theme === 'light' ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-[0_0_10px_rgba(0,168,225,0.3)]') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-fundo text-white border border-borda')}`}>
@@ -2222,32 +2288,32 @@ const bgImages = [
             <div className="px-6 md:px-16 mt-4 md:-mt-8 z-20 relative w-full overflow-visible">
               <div className="grid grid-cols-3 md:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4">
                 
-                <div onClick={() => onOpenModule('questions')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-sky-300 shadow-md' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-xl'}`}>
+                <div onClick={() => onOpenModule('questions')} className={`rk-shortcut-card bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-sky-300 shadow-md' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-xl'}`}>
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-sky-100 text-sky-600 group-hover:bg-sky-600 group-hover:text-white' : 'bg-[#00a8e1]/10 text-[#00a8e1] group-hover:bg-[#00a8e1] group-hover:text-white'}`}><Target size={20} /></div>
                   <h3 className="text-texto font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight">Banco de Questões</h3>
                 </div>
                 
-                <div onClick={() => onOpenModule('flashcards')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-orange-300 shadow-md' : 'border-borda hover:border-orange-500/50 hover:shadow-xl'}`}>
+                <div onClick={() => onOpenModule('flashcards')} className={`rk-shortcut-card bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-orange-300 shadow-md' : 'border-borda hover:border-orange-500/50 hover:shadow-xl'}`}>
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-orange-100 text-orange-600 group-hover:bg-orange-600 group-hover:text-white' : 'bg-orange-500/10 text-orange-500 group-hover:bg-orange-500 group-hover:text-white'}`}><Zap size={20} /></div>
                   <h3 className="text-texto font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight">Flashcards</h3>
                 </div>
 
-                <div onClick={() => onOpenModule('mindmap')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-amber-300 shadow-md' : 'border-borda hover:border-yellow-500/50 hover:shadow-xl'}`}>
+                <div onClick={() => onOpenModule('mindmap')} className={`rk-shortcut-card bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-amber-300 shadow-md' : 'border-borda hover:border-yellow-500/50 hover:shadow-xl'}`}>
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-amber-100 text-amber-600 group-hover:bg-amber-500 group-hover:text-white' : 'bg-yellow-500/10 text-yellow-500 group-hover:bg-yellow-500 group-hover:text-white'}`}><Network size={20} /></div>
                   <h3 className="text-texto font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight">Mapas Mentais</h3>
                 </div>
 
-                <div onClick={() => onOpenModule('notes')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-emerald-300 shadow-md' : 'border-borda hover:border-emerald-500/50 hover:shadow-xl'}`}>
+                <div onClick={() => onOpenModule('notes')} className={`rk-shortcut-card bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-emerald-300 shadow-md' : 'border-borda hover:border-emerald-500/50 hover:shadow-xl'}`}>
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-emerald-100 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white' : 'bg-emerald-500/10 text-emerald-500 group-hover:bg-emerald-500 group-hover:text-white'}`}><BookOpen size={20} /></div>
                   <h3 className="text-texto font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight">Notas de Estudo</h3>
                 </div>
                 
-                <div onClick={() => onOpenModule('simulados')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-purple-300 shadow-md' : 'border-borda hover:border-purple-500/50 hover:shadow-xl'}`}>
+                <div onClick={() => onOpenModule('simulados')} className={`rk-shortcut-card bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-purple-300 shadow-md' : 'border-borda hover:border-purple-500/50 hover:shadow-xl'}`}>
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-purple-100 text-purple-600 group-hover:bg-purple-600 group-hover:text-white' : 'bg-purple-500/10 text-purple-500 group-hover:bg-purple-500 group-hover:text-white'}`}><Timer size={20} /></div>
                   <h3 className="text-texto font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight">Simulados</h3>
                 </div>
                 
-                <div onClick={() => onOpenModule('pesquisa_mestre')} className={`bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-sky-300 shadow-md' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-xl'}`}>
+                <div onClick={() => onOpenModule('pesquisa_mestre')} className={`rk-shortcut-card bg-superficie border rounded-2xl p-4 md:p-5 shadow-sm hover:-translate-y-1.5 transition-all cursor-pointer group flex flex-col items-center text-center ${theme === 'light' ? 'border-sky-300 shadow-md' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-xl'}`}>
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-2 md:mb-3 transition-all duration-300 ${theme === 'light' ? 'bg-sky-600 text-white shadow-md shadow-sky-600/20 group-hover:bg-sky-700' : 'bg-[#00a8e1] text-white shadow-[0_0_15px_rgba(0,168,225,0.4)] group-hover:bg-sky-400'}`}><BrainCircuit size={20} /></div>
                   <h3 className={`font-bold text-[11px] md:text-sm transition-colors duration-300 leading-tight ${theme === 'light' ? 'text-sky-700' : 'text-[#00a8e1]'}`}>Assistente NOB</h3>
                 </div>
@@ -2258,19 +2324,16 @@ const bgImages = [
             {/* CENTRAL DE MISSÕES DIÁRIAS */}
             <div className="mt-12 z-20 relative animate-in fade-in slide-in-from-bottom-8 w-full overflow-visible md:px-16">
               <div className="flex items-center justify-between mb-2 md:mb-6 px-6 md:px-16 w-full">
-                <h2 className="text-xl md:text-2xl font-black text-texto flex items-center gap-2 md:gap-3 drop-shadow-sm transition-colors duration-300">
+                <h2 className="rk-section-title text-xl md:text-2xl font-black text-texto flex items-center gap-2 md:gap-3 drop-shadow-sm transition-colors duration-300">
                   <Target className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'} size={24} /> Suas Missões
                 </h2>
-                <span className="hidden md:inline-block text-xs font-bold text-opaco uppercase tracking-widest bg-superficie px-4 py-2 rounded-full border border-borda shadow-sm transition-colors duration-300">
-                  Atualização Inteligente
-                </span>
               </div>
 
               {/* SNAP CAROUSEL MOBILE / GRID DESKTOP */}
               <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 md:grid md:grid-cols-2 xl:grid-cols-5 md:gap-5 pt-4 pb-8 md:py-4 hide-scrollbar px-6 md:px-0 w-full">
                 
                 {/* MISSÃO 1: FLASHCARDS */}
-                <div className={`w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-orange-400' : 'border-borda hover:border-orange-500/50 hover:shadow-xl'}`}>
+                <div className={`rk-mission-card w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-orange-400' : 'border-borda hover:border-orange-500/50 hover:shadow-xl'}`}>
                   <div className={`absolute -right-4 -top-4 w-24 h-24 rounded-full blur-2xl transition-all pointer-events-none ${theme === 'light' ? 'bg-orange-100 group-hover:bg-orange-200' : 'bg-orange-500/5 group-hover:bg-orange-500/10'}`}></div>
                   <div className="flex items-center gap-3 mb-4 relative z-10">
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${theme === 'light' ? 'bg-orange-100 text-orange-600' : 'bg-orange-500/10 text-orange-500'}`}><Zap size={20} /></div>
@@ -2292,7 +2355,7 @@ const bgImages = [
                 </div>
 
                 {/* MISSÃO 2: CADERNO DE ERROS */}
-                <div className={`w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-sky-400' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-xl'}`}>
+                <div className={`rk-mission-card w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-sky-400' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-xl'}`}>
                   <div className={`absolute -right-4 -top-4 w-24 h-24 rounded-full blur-2xl transition-all pointer-events-none ${theme === 'light' ? 'bg-sky-100 group-hover:bg-sky-200' : 'bg-[#00a8e1]/5 group-hover:bg-[#00a8e1]/10'}`}></div>
                   <div className="flex items-center gap-3 mb-4 relative z-10">
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${theme === 'light' ? 'bg-sky-100 text-sky-600' : 'bg-[#00a8e1]/10 text-[#00a8e1]'}`}><CheckSquare size={20} /></div>
@@ -2314,7 +2377,7 @@ const bgImages = [
                 </div>
 
                 {/* MISSÃO 3: REFORÇO MAPEADO */}
-                <div className={`w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-amber-300 shadow-md' : 'border-borda hover:border-yellow-500/50 hover:shadow-xl'}`}>
+                <div className={`rk-mission-card w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-amber-300 shadow-md' : 'border-borda hover:border-yellow-500/50 hover:shadow-xl'}`}>
                   <div className={`absolute -right-4 -top-4 w-24 h-24 rounded-full blur-2xl transition-all pointer-events-none ${theme === 'light' ? 'bg-amber-100 group-hover:bg-amber-200' : 'bg-yellow-500/5 group-hover:bg-yellow-500/10'}`}></div>
                   <div className="flex items-center gap-3 mb-4 relative z-10">
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${theme === 'light' ? 'bg-amber-100 text-amber-600' : 'bg-yellow-500/10 text-yellow-500'}`}><Network size={20} /></div>
@@ -2336,7 +2399,7 @@ const bgImages = [
                 </div>
 
                 {/* MISSÃO 4: NOTAS DE REFORÇO */}
-                <div className={`w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-emerald-400' : 'border-borda hover:border-emerald-500/50 hover:shadow-xl'}`}>
+                <div className={`rk-mission-card w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-emerald-400' : 'border-borda hover:border-emerald-500/50 hover:shadow-xl'}`}>
                   <div className={`absolute -right-4 -top-4 w-24 h-24 rounded-full blur-2xl transition-all pointer-events-none ${theme === 'light' ? 'bg-emerald-100 group-hover:bg-emerald-200' : 'bg-emerald-500/5 group-hover:bg-emerald-500/10'}`}></div>
                   <div className="flex items-center gap-3 mb-4 relative z-10">
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${theme === 'light' ? 'bg-emerald-100 text-emerald-600' : 'bg-emerald-500/10 text-emerald-500'}`}><BookOpen size={20} /></div>
@@ -2358,7 +2421,7 @@ const bgImages = [
                 </div>
 
                 {/* MISSÃO 5: DESAFIO DIÁRIO */}
-                <div className={`w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-purple-400' : 'border-borda hover:border-purple-500/50 hover:shadow-xl'}`}>
+                <div className={`rk-mission-card w-[85vw] md:w-auto shrink-0 snap-center bg-superficie border rounded-2xl p-5 md:p-6 flex flex-col group relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 shadow-sm hover:shadow-lg ${theme === 'light' ? 'border-borda border-purple-400' : 'border-borda hover:border-purple-500/50 hover:shadow-xl'}`}>
                   <div className={`absolute -right-4 -top-4 w-24 h-24 rounded-full blur-2xl transition-all pointer-events-none ${theme === 'light' ? 'bg-purple-100 group-hover:bg-purple-200' : 'bg-purple-500/5 group-hover:bg-purple-500/10'}`}></div>
                   <div className="flex items-center gap-3 mb-4 relative z-10">
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${theme === 'light' ? 'bg-purple-100 text-purple-600' : 'bg-purple-500/10 text-purple-500'}`}><Timer size={20} /></div>
@@ -2387,7 +2450,7 @@ const bgImages = [
           <div className="pt-8 md:pt-20 px-6 md:px-16 pb-32 md:pb-16 flex flex-col flex-1 w-full max-w-[100vw] z-20 animate-in fade-in duration-300">
             
             {/* CABEÇALHO DA TRILHA */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 pb-4 border-b border-borda transition-colors duration-300 w-full relative z-30">
+         <div className="rk-directory-header flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 pb-4 border-b border-borda transition-colors duration-300 w-full relative z-30">
               <div className="flex flex-col gap-2 flex-1 min-w-0 md:pr-4">
                 <button onClick={handleBack} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors w-fit cursor-pointer bg-transparent border-none font-bold text-sm">
                   <ArrowLeft size={16} /> Voltar
@@ -2694,7 +2757,7 @@ const bgImages = [
                               onTouchMove={handleItemTouchMove}
                               onTouchEnd={handleItemTouchEnd}
                               onClick={() => { if (justFinishedDragRef.current) return; isSelectionMode && toggleSelection(file.id); }} 
-                              className={`bg-superficie border flex relative group transition-all duration-300 overflow-visible cursor-pointer flex-row items-center justify-between p-3 pl-4 rounded-xl shadow-sm border-l-[4px] select-none ${isFlashcard ? (theme === 'light' ? 'border-borda border-l-orange-500 hover:border-orange-300' : 'border-borda border-l-orange-500/50 hover:border-orange-500') : isMindmap ? (theme === 'light' ? 'border-borda border-l-amber-500 hover:border-amber-300' : 'border-borda border-l-yellow-500/50 hover:border-yellow-500') : isNote ? (theme === 'light' ? 'border-borda border-l-emerald-500 hover:border-emerald-300' : 'border-borda border-l-emerald-500/50 hover:border-emerald-500') : (theme === 'light' ? 'border-borda border-l-sky-500 hover:border-sky-300' : 'border-borda border-l-[#00a8e1]/50 hover:border-[#00a8e1]')} ${isSelected ? (theme === 'light' ? 'bg-sky-50 border-sky-300 border-l-sky-600' : 'bg-[#00a8e1]/5 border-[#00a8e1]/30 border-l-[#00a8e1]') : ''} ${activeMenu === file.id ? 'z-50' : 'z-10'}`}>
+                              className={`rk-file-card bg-superficie border flex relative group transition-all duration-300 overflow-visible cursor-pointer flex-row items-center justify-between p-3 pl-4 rounded-xl shadow-sm border-l-[4px] select-none ${isFlashcard ? (theme === 'light' ? 'border-borda border-l-orange-500 hover:border-orange-300' : 'border-borda border-l-orange-500/50 hover:border-orange-500') : isMindmap ? (theme === 'light' ? 'border-borda border-l-amber-500 hover:border-amber-300' : 'border-borda border-l-yellow-500/50 hover:border-yellow-500') : isNote ? (theme === 'light' ? 'border-borda border-l-emerald-500 hover:border-emerald-300' : 'border-borda border-l-emerald-500/50 hover:border-emerald-500') : (theme === 'light' ? 'border-borda border-l-sky-500 hover:border-sky-300' : 'border-borda border-l-[#00a8e1]/50 hover:border-[#00a8e1]')} ${isSelected ? (theme === 'light' ? 'bg-sky-50 border-sky-300 border-l-sky-600' : 'bg-[#00a8e1]/5 border-[#00a8e1]/30 border-l-[#00a8e1]') : ''} ${activeMenu === file.id ? 'z-50' : 'z-10'}`}>
                               
                               {isSelectionMode && (
                                 <div className={`absolute z-30 flex items-center justify-center rounded border transition-colors left-4 w-5 h-5 ${isSelected ? (theme === 'light' ? 'bg-sky-600 border-sky-600 text-white' : 'bg-[#00a8e1] border-[#00a8e1] text-white') : 'border-borda-forte bg-black/5 group-hover:border-opaco'}`}>
@@ -2782,8 +2845,8 @@ const bgImages = [
                           onTouchMove={handleItemTouchMove}
                           onTouchEnd={handleItemTouchEnd}
                           onClick={() => { if (justFinishedDragRef.current) return; handleOpenFolder(item); }} 
-                          className={`bg-superficie shadow-sm flex relative group cursor-pointer transition-all overflow-visible duration-300 select-none
-                          ${viewMode === 'grid' ? 'flex-col rounded-2xl min-h-[130px] md:min-h-[150px]' : 'flex-row items-center justify-between p-2 pr-3 md:pr-4 rounded-xl w-full min-w-0'}
+                          className={`rk-folder-card bg-superficie shadow-sm flex relative group cursor-pointer transition-all overflow-visible duration-300 select-none
+                       ${viewMode === 'grid' ? 'flex-col rounded-2xl min-h-[130px] md:min-h-[150px]' : 'flex-row items-center justify-between p-2 pr-3 md:pr-4 rounded-xl w-full min-w-0'}
                           border hover:shadow-md
                           border-l-[4px] ${theme === 'light' ? 'border-borda hover:border-sky-300 border-l-sky-600/40 hover:border-l-sky-600' : 'border-borda hover:border-borda-forte border-l-[#00a8e1]/30 hover:border-l-[#00a8e1]'}
                           ${isSelected ? (theme === 'light' ? 'bg-sky-50 border-l-sky-600 border-sky-300' : 'bg-[#00a8e1]/5 border-l-[#00a8e1] border-[#00a8e1]/30') : ''}
@@ -2853,7 +2916,7 @@ const bgImages = [
                   <div className="mt-2">
                     
                     {selectedCategory && (
-                      <div className="flex items-center gap-3 mb-6 bg-superficie border border-borda p-2.5 px-4 rounded-xl inline-flex shadow-sm -mt-2 transition-colors duration-300 w-full md:w-auto overflow-x-auto">
+                      <div className="rk-control flex items-center gap-3 mb-6 bg-superficie border border-borda p-2.5 px-4 rounded-xl inline-flex shadow-sm -mt-2 transition-colors duration-300 w-full md:w-auto overflow-x-auto">
                          <button onClick={() => setSelectedCategory(null)} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer text-sm font-bold border-r border-borda pr-3 whitespace-nowrap"><ArrowLeft size={16}/> Voltar</button>
                          <span className={`font-bold text-sm flex items-center gap-2 pl-1 transition-colors whitespace-nowrap ${selectedCategory === 'question' ? (theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]') : selectedCategory === 'flashcard' ? (theme === 'light' ? 'text-orange-600' : 'text-orange-500') : selectedCategory === 'note' ? (theme === 'light' ? 'text-emerald-600' : 'text-emerald-500') : (theme === 'light' ? 'text-amber-600' : 'text-yellow-500')}`}>
                            {selectedCategory === 'question' ? <Target size={16}/> : selectedCategory === 'flashcard' ? <Zap size={16}/> : selectedCategory === 'note' ? <BookOpen size={16}/> : <Network size={16}/>}
@@ -2871,7 +2934,7 @@ const bgImages = [
 
                     {!selectedCategory ? (
                       <div>
-                        <h3 className="text-xs font-bold text-opaco uppercase tracking-widest mb-4 flex items-center gap-2 transition-colors">Módulos de Estudo ({currentFiles.length} arquivos soltos)</h3>
+                        <h3 className="rk-section-title text-xs font-bold text-opaco uppercase tracking-widest mb-4 flex items-center gap-2 transition-colors">Módulos de Estudo ({currentFiles.length} arquivos soltos)</h3>
                         <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
                           
                           {(() => {
@@ -2889,7 +2952,7 @@ const bgImages = [
                               const spanClass = isLastAndOdd ? 'col-span-2 md:col-span-1' : 'col-span-1';
 
                               if (modId === 'questions') return (
-                                <div key="q" onClick={() => setSelectedCategory('question')} className={`bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-sky-400 hover:shadow-md' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-[0_10px_30px_rgba(0,168,225,0.15)]'}`}>
+                                <div key="q" onClick={() => setSelectedCategory('question')} className={`rk-card rk-card-interactive bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-sky-400 hover:shadow-md' : 'border-borda hover:border-[#00a8e1]/50 hover:shadow-[0_10px_30px_rgba(0,168,225,0.15)]'}`}>
                                   <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-3 md:mb-4 transition-all duration-300 relative z-10 ${theme === 'light' ? 'bg-sky-100 text-sky-600 group-hover:bg-sky-600 group-hover:text-white' : 'bg-[#00a8e1]/10 text-[#00a8e1] group-hover:bg-[#00a8e1] group-hover:text-white'}`}><Target className="w-5 h-5 md:w-6 md:h-6" /></div>
                                   <h3 className="text-texto font-bold text-sm md:text-lg mb-0.5 md:mb-1 transition-colors relative z-10">Questões</h3>
                                   <p className="text-opaco text-[10px] md:text-sm mb-3 md:mb-4 transition-colors relative z-10">{qCount} itens</p>
@@ -2898,7 +2961,7 @@ const bgImages = [
                               );
 
                               if (modId === 'notes') return (
-                                <div key="n" onClick={() => setSelectedCategory('note')} className={`bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-emerald-400 hover:shadow-md' : 'border-borda hover:border-emerald-500/50 hover:shadow-[0_10px_30px_rgba(16,185,129,0.15)]'}`}>
+                                <div key="n" onClick={() => setSelectedCategory('note')} className={`rk-card rk-card-interactive bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-emerald-400 hover:shadow-md' : 'border-borda hover:border-emerald-500/50 hover:shadow-[0_10px_30px_rgba(16,185,129,0.15)]'}`}>
                                   <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-3 md:mb-4 transition-all duration-300 relative z-10 ${theme === 'light' ? 'bg-emerald-100 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white' : 'bg-emerald-500/10 text-emerald-500 group-hover:bg-emerald-500 group-hover:text-white'}`}><BookOpen className="w-5 h-5 md:w-6 md:h-6" /></div>
                                   <h3 className="text-texto font-bold text-sm md:text-lg mb-0.5 md:mb-1 transition-colors relative z-10 leading-tight">Notas de Estudo</h3>
                                   <p className="text-opaco text-[10px] md:text-sm mb-3 md:mb-4 transition-colors relative z-10">{nCount} itens</p>
@@ -2907,7 +2970,7 @@ const bgImages = [
                               );
 
                               if (modId === 'flashcards') return (
-                                <div key="f" onClick={() => setSelectedCategory('flashcard')} className={`bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-orange-400 hover:shadow-md' : 'border-borda hover:border-orange-500/50 hover:shadow-[0_10px_30px_rgba(249,115,22,0.15)]'}`}>
+                                <div key="f" onClick={() => setSelectedCategory('flashcard')} className={`rk-card rk-card-interactive bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-orange-400 hover:shadow-md' : 'border-borda hover:border-orange-500/50 hover:shadow-[0_10px_30px_rgba(249,115,22,0.15)]'}`}>
                                   <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-3 md:mb-4 transition-all duration-300 relative z-10 ${theme === 'light' ? 'bg-orange-100 text-orange-600 group-hover:bg-orange-600 group-hover:text-white' : 'bg-orange-500/10 text-orange-500 group-hover:bg-orange-500 group-hover:text-white'}`}><Zap className="w-5 h-5 md:w-6 md:h-6" /></div>
                                   <h3 className="text-texto font-bold text-sm md:text-lg mb-0.5 md:mb-1 transition-colors relative z-10">Flashcards</h3>
                                   <p className="text-opaco text-[10px] md:text-sm mb-3 md:mb-4 transition-colors relative z-10">{fCount} itens</p>
@@ -2916,7 +2979,7 @@ const bgImages = [
                               );
 
                               if (modId === 'mindmaps') return (
-                                <div key="m" onClick={() => setSelectedCategory('mindmap')} className={`bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-amber-400 hover:shadow-md' : 'border-borda hover:border-yellow-500/50 hover:shadow-[0_10px_30px_rgba(234,179,8,0.15)]'}`}>
+                                <div key="m" onClick={() => setSelectedCategory('mindmap')} className={`rk-card rk-card-interactive bg-superficie rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'border-borda hover:border-amber-400 hover:shadow-md' : 'border-borda hover:border-yellow-500/50 hover:shadow-[0_10px_30px_rgba(234,179,8,0.15)]'}`}>
                                   <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-3 md:mb-4 transition-all duration-300 relative z-10 ${theme === 'light' ? 'bg-amber-100 text-amber-600 group-hover:bg-amber-500 group-hover:text-white' : 'bg-yellow-500/10 text-yellow-500 group-hover:bg-yellow-500 group-hover:text-white'}`}><Network className="w-5 h-5 md:w-6 md:h-6" /></div>
                                   <h3 className="text-texto font-bold text-sm md:text-lg mb-0.5 md:mb-1 transition-colors relative z-10 leading-tight">Mapas Mentais</h3>
                                   <p className="text-opaco text-[10px] md:text-sm mb-3 md:mb-4 transition-colors relative z-10">{mCount} itens</p>
@@ -2925,7 +2988,7 @@ const bgImages = [
                               );
 
                               if (modId === 'simulado') return (
-                                <div key="s" onClick={() => onQuickStart('simulado_misto', folderPath.length > 0 ? folderPath[folderPath.length - 1].type : 'track', currentFolderId)} className={`rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'bg-superficie border-borda hover:border-purple-400 hover:shadow-md' : 'bg-gradient-to-br from-purple-500/10 to-fundo border-purple-500/30 hover:border-purple-500 hover:shadow-[0_10px_30px_rgba(168,85,247,0.2)]'}`}>
+                                <div key="s" onClick={() => onQuickStart('simulado_misto', folderPath.length > 0 ? folderPath[folderPath.length - 1].type : 'track', currentFolderId)} className={`rk-card rk-card-interactiverounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'bg-superficie border-borda hover:border-purple-400 hover:shadow-md' : 'bg-gradient-to-br from-purple-500/10 to-fundo border-purple-500/30 hover:border-purple-500 hover:shadow-[0_10px_30px_rgba(168,85,247,0.2)]'}`}>
                                   <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-3 md:mb-4 transition-all duration-300 relative z-10 ${theme === 'light' ? 'bg-purple-100 text-purple-600 group-hover:bg-purple-600 group-hover:text-white' : 'bg-purple-500/20 text-purple-400 group-hover:bg-purple-500 group-hover:text-white'}`}><Timer className="w-5 h-5 md:w-6 md:h-6" /></div>
                                   <h3 className="text-texto font-bold text-sm md:text-lg mb-0.5 md:mb-1 transition-colors relative z-10">Simulado Misto</h3>
                                   <p className={`text-[10px] md:text-sm mb-3 md:mb-4 transition-colors relative z-10 ${theme === 'light' ? 'text-opaco' : 'text-purple-400'}`}>Questões e Flashcards</p>
@@ -2960,7 +3023,7 @@ const bgImages = [
                               onTouchMove={handleItemTouchMove}
                               onTouchEnd={handleItemTouchEnd}
                               onClick={() => { if (justFinishedDragRef.current) return; isSelectionMode && toggleSelection(file.id); }} 
-                              className={`bg-superficie border flex relative group transition-all duration-300 overflow-visible cursor-pointer flex-row items-center justify-between p-3 pl-4 rounded-xl shadow-sm border-l-[4px] select-none ${isFlashcard ? (theme === 'light' ? 'border-borda border-l-orange-500 hover:border-orange-300' : 'border-borda border-l-orange-500/50 hover:border-orange-500') : isMindmap ? (theme === 'light' ? 'border-borda border-l-amber-500 hover:border-amber-300' : 'border-borda border-l-yellow-500/50 hover:border-yellow-500') : isNote ? (theme === 'light' ? 'border-borda border-l-emerald-500 hover:border-emerald-300' : 'border-borda border-l-emerald-500/50 hover:border-emerald-500') : (theme === 'light' ? 'border-borda border-l-sky-500 hover:border-sky-300' : 'border-borda border-l-[#00a8e1]/50 hover:border-[#00a8e1]')} ${isSelected ? (theme === 'light' ? 'bg-sky-50 border-sky-300 border-l-sky-600' : 'bg-[#00a8e1]/5 border-[#00a8e1]/30 border-l-[#00a8e1]') : ''} ${activeMenu === file.id ? 'z-50' : 'z-10'}`}>
+                              className={`rk-file-card bg-superficie border flex relative group transition-all duration-300 overflow-visible cursor-pointer flex-row items-center justify-between p-3 pl-4 rounded-xl shadow-sm border-l-[4px] select-none ${isFlashcard ? (theme === 'light' ? 'border-borda border-l-orange-500 hover:border-orange-300' : 'border-borda border-l-orange-500/50 hover:border-orange-500') : isMindmap ? (theme === 'light' ? 'border-borda border-l-amber-500 hover:border-amber-300' : 'border-borda border-l-yellow-500/50 hover:border-yellow-500') : isNote ? (theme === 'light' ? 'border-borda border-l-emerald-500 hover:border-emerald-300' : 'border-borda border-l-emerald-500/50 hover:border-emerald-500') : (theme === 'light' ? 'border-borda border-l-sky-500 hover:border-sky-300' : 'border-borda border-l-[#00a8e1]/50 hover:border-[#00a8e1]')} ${isSelected ? (theme === 'light' ? 'bg-sky-50 border-sky-300 border-l-sky-600' : 'bg-[#00a8e1]/5 border-[#00a8e1]/30 border-l-[#00a8e1]') : ''} ${activeMenu === file.id ? 'z-50' : 'z-10'}`}>
                               
                               {isSelectionMode && (
                                 <div className={`absolute z-30 flex items-center justify-center rounded border transition-colors left-4 w-5 h-5 ${isSelected ? (theme === 'light' ? 'bg-sky-600 border-sky-600 text-white' : 'bg-[#00a8e1] border-[#00a8e1] text-white') : 'border-borda-forte bg-black/5 group-hover:border-opaco'}`}>
@@ -3100,11 +3163,13 @@ const bgImages = [
       />
 
       <SettingsModal
-        isOpen={isUserMenuOpen}
-        onClose={() => setIsUserMenuOpen(false)}
-        theme={theme}
-        onSetTheme={setTheme}
-      />
+    isOpen={isUserMenuOpen}
+    onClose={() => setIsUserMenuOpen(false)}
+    theme={theme}
+    onSetTheme={(t) => handleSelectSystemTheme(t)}
+    systemTheme={systemTheme}
+    onSetSystemTheme={handleSelectSystemTheme}
+  />
 
       {mindmapViewerConfig && (
         <div className="fixed inset-0 z-[100]">

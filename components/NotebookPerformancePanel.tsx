@@ -341,10 +341,10 @@ export default function NotebookPerformancePanel({ isOpen, onClose, notebookId, 
     <div className="fixed inset-0 z-[9999] flex justify-center items-end md:items-center">
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300" onClick={handleSafeClose} />
       
-      <div className="relative w-full h-[100dvh] md:h-[85vh] md:max-w-[900px] bg-superficie shadow-[0_20px_60px_rgba(0,0,0,0.4)] md:border border-borda rounded-none md:rounded-3xl flex flex-col animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 overflow-hidden transition-colors">
+      <div className="rk-modal-shell relative w-full h-[100dvh] md:h-[85vh] md:max-w-[900px] bg-superficie shadow-[0_20px_60px_rgba(0,0,0,0.4)] md:border border-borda rounded-none md:rounded-3xl flex flex-col animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 overflow-hidden transition-colors">
         
         {/* HEADER */}
-        <div className={`p-6 md:px-8 border-b flex items-center justify-between shrink-0 transition-colors ${theme === 'light' ? 'bg-gradient-to-r from-purple-100/80 to-transparent border-purple-200/60' : 'bg-gradient-to-r from-purple-600/10 to-transparent border-borda'}`}>
+        <div className={`rk-modal-header p-6 md:px-8 border-b flex items-center justify-between shrink-0 transition-colors ${theme === 'light' ? 'bg-gradient-to-r from-purple-100/80 to-transparent border-purple-200/60' : 'bg-gradient-to-r from-purple-600/10 to-transparent border-borda'}`}>
           <div className="flex items-center gap-4">
             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-colors ${theme === 'light' ? 'bg-white text-purple-600 border border-purple-100 shadow-md' : 'bg-[#0f171e] text-purple-400 border border-white/5 hidden md:flex'}`}>
               <BarChart2 size={24} />
@@ -354,11 +354,11 @@ export default function NotebookPerformancePanel({ isOpen, onClose, notebookId, 
               <p className="text-opaco text-xs md:text-sm font-medium transition-colors">Aproveitamento profundo e histórico em tempo real.</p>
             </div>
           </div>
-          <button onClick={handleSafeClose} className="text-opaco hover:text-texto transition cursor-pointer bg-hover hover:bg-borda p-2 rounded-full shrink-0"><X size={20} /></button>
+          <button onClick={handleSafeClose} className="rk-modal-close text-opaco hover:text-texto transition cursor-pointer bg-hover hover:bg-borda p-2 rounded-full shrink-0"><X size={20} /></button>
         </div>
 
         {/* BODY */}
-        <div className="flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar flex flex-col gap-8 bg-superficie transition-colors">
+        <div className="rk-modal-body flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar flex flex-col gap-8 bg-superficie transition-colors">
           
           {loading ? (
             <div className={`flex flex-col items-center justify-center py-24 gap-4 transition-colors ${theme === 'light' ? 'text-purple-600' : 'text-purple-400'}`}>
@@ -369,19 +369,19 @@ export default function NotebookPerformancePanel({ isOpen, onClose, notebookId, 
             <>
               {/* CARDS GLOBAIS */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className={`p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
+                <div className={`rk-card p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
                   <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-1 transition-colors">Volume Atual</span>
                   <span className="text-3xl font-black text-texto transition-colors">{stats.total}</span>
                 </div>
-                <div className={`p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
+                <div className={`rk-card p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
                   <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-1 transition-colors">Estudados / Vistos</span>
                   <span className={`text-3xl font-black transition-colors ${theme === 'light' ? 'text-emerald-600' : 'text-green-400'}`}>{stats.studied}</span>
                 </div>
-                <div className={`p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
+                <div className={`rk-card p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
                   <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-1 transition-colors">Pendentes</span>
                   <span className="text-3xl font-black text-opaco transition-colors">{stats.pending}</span>
                 </div>
-                <div className={`p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
+                <div className={`rk-card p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
                   <span className={`text-[10px] font-bold uppercase tracking-widest mb-1 transition-colors ${theme === 'light' ? 'text-red-500' : 'text-red-500'}`}>Pontos Cegos (Erros)</span>
                   <span className={`text-3xl font-black transition-colors ${theme === 'light' ? 'text-red-600' : 'text-red-500'}`}>{stats.errorProne}</span>
                 </div>
