@@ -274,6 +274,16 @@ const bgImages = [
     sessionStorage.setItem('reino_isNotebookMode', String(isNotebookMode));
   }, [isNotebookMode]);
 
+  const breadcrumbRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = breadcrumbRef.current;
+    if (!el) return;
+    requestAnimationFrame(() => {
+      el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' });
+    });
+  }, [folderPath, activeTrack, isNotebookMode, isAttentionMode]);
+
   const [isGlobalPerformanceMode, setIsGlobalPerformanceMode] = useState(() =>
     typeof window !== 'undefined' ? sessionStorage.getItem('reino_isGlobalPerformanceMode') === 'true' : false
   );
@@ -2323,7 +2333,7 @@ const bgImages = [
 
             {/* CENTRAL DE MISSÕES DIÁRIAS */}
             <div className="mt-12 z-20 relative animate-in fade-in slide-in-from-bottom-8 w-full overflow-visible md:px-16">
-              <div className="flex items-center justify-between mb-2 md:mb-6 px-6 md:px-16 w-full">
+              <div className="flex items-center justify-between mb-2 md:mb-6 px-6 md:px-0 w-full">
                 <h2 className="rk-section-title text-xl md:text-2xl font-black text-texto flex items-center gap-2 md:gap-3 drop-shadow-sm transition-colors duration-300">
                   <Target className={theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'} size={24} /> Suas Missões
                 </h2>
@@ -2447,15 +2457,33 @@ const bgImages = [
 
           </div>
         ) : (
-          <div className="pt-8 md:pt-20 px-6 md:px-16 pb-32 md:pb-16 flex flex-col flex-1 w-full max-w-[100vw] z-20 animate-in fade-in duration-300">
-            
-            {/* CABEÇALHO DA TRILHA */}
+       <div className="relative pt-16 md:pt-24 px-6 md:px-16 pb-32 md:pb-16 flex flex-col flex-1 w-full max-w-[100vw] z-20 animate-in fade-in duration-300">
+
+         {/* BOTÃO VOLTAR FLUTUANTE (ALINHADO VERTICALMENTE À FAIXA DO TOPO) */}
+         <button
+           onClick={handleBack}
+           className={`rk-back-top fixed top-4 left-4 md:top-6 md:left-[294px] z-[95] flex items-center gap-1.5 h-8 md:h-10 px-3 md:px-4 rounded-full border shadow-lg transition-colors cursor-pointer font-bold text-xs md:text-sm ${theme === 'light' ? 'bg-white/85 border-white/40 text-texto hover:bg-white' : 'bg-[#0f171e]/85 border-white/10 text-white hover:bg-[#19222c]'}`}
+         >
+           <ArrowLeft size={15} className="md:w-4 md:h-4" /> <span>Voltar</span>
+         </button>
+
+         {/* CABEÇALHO DA TRILHA */}
          <div className="rk-directory-header flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 pb-4 border-b border-borda transition-colors duration-300 w-full relative z-30">
-              <div className="flex flex-col gap-2 flex-1 min-w-0 md:pr-4">
-                <button onClick={handleBack} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors w-fit cursor-pointer bg-transparent border-none font-bold text-sm">
-                  <ArrowLeft size={16} /> Voltar
-                </button>
-                <div className="flex items-center gap-2 text-lg md:text-xl font-bold text-texto transition-colors duration-300 w-full overflow-x-auto hide-scrollbar max-md:pb-1">
+           <div className="flex flex-col gap-2 flex-1 min-w-0 md:pr-4">
+                <div
+                  ref={breadcrumbRef}
+                  onWheel={(e) => {
+                    if (
+                      e.deltaY !== 0 &&
+                      breadcrumbRef.current &&
+                      breadcrumbRef.current.scrollWidth > breadcrumbRef.current.clientWidth
+                    ) {
+                      e.preventDefault();
+                      breadcrumbRef.current.scrollLeft += e.deltaY;
+                    }
+                  }}
+                  className="rk-breadcrumb-pill flex items-center gap-2 text-lg md:text-xl font-bold text-texto transition-colors duration-300 w-fit max-w-full overflow-x-auto flex-nowrap max-md:hide-scrollbar"
+                >
                   {isAttentionMode ? (
                     <span className="text-texto flex items-center gap-3 shrink-0"><div className="w-8 h-8 md:w-10 md:h-10 rounded-xl bg-red-500/10 flex items-center justify-center border border-red-500/20"><AlertCircle size={20} className="text-red-500"/></div> <span className="font-black drop-shadow-md">CENTRAL DE ATENÇÃO</span></span>
                   ) : isNotebookMode ? (
@@ -2528,9 +2556,9 @@ const bgImages = [
                   <div className="flex items-center gap-2 z-40 overflow-visible shrink-0">
                     
                     {/* Grade / Lista (Visualização) */}
-                    <div className="flex bg-superficie p-1 rounded-lg border border-borda shadow-sm transition-colors duration-300 shrink-0">
-                      <button onClick={(e) => { e.stopPropagation(); setViewMode('grid'); }} className={`p-1.5 rounded-md transition-colors cursor-pointer ${viewMode === 'grid' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Grade"><LayoutGrid size={16} className="md:w-[18px] md:h-[18px]"/></button>
-                      <button onClick={(e) => { e.stopPropagation(); setViewMode('list'); }} className={`p-1.5 rounded-md transition-colors cursor-pointer ${viewMode === 'list' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Lista"><List size={16} className="md:w-[18px] md:h-[18px]"/></button>
+                    <div className="rk-view-toggle flex items-center bg-superficie p-0.5 rounded-lg border border-borda shadow-sm transition-colors duration-300 shrink-0 h-[34px] md:h-[38px]">
+                      <button onClick={(e) => { e.stopPropagation(); setViewMode('grid'); }} className={`h-full px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'grid' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Grade"><LayoutGrid size={14} className="md:w-4 md:h-4"/></button>
+                      <button onClick={(e) => { e.stopPropagation(); setViewMode('list'); }} className={`h-full px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'list' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Lista"><List size={14} className="md:w-4 md:h-4"/></button>
                     </div>
 
                     {/* Selecionar */}
@@ -2988,7 +3016,7 @@ const bgImages = [
                               );
 
                               if (modId === 'simulado') return (
-                                <div key="s" onClick={() => onQuickStart('simulado_misto', folderPath.length > 0 ? folderPath[folderPath.length - 1].type : 'track', currentFolderId)} className={`rk-card rk-card-interactiverounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'bg-superficie border-borda hover:border-purple-400 hover:shadow-md' : 'bg-gradient-to-br from-purple-500/10 to-fundo border-purple-500/30 hover:border-purple-500 hover:shadow-[0_10px_30px_rgba(168,85,247,0.2)]'}`}>
+                                <div key="s" onClick={() => onQuickStart('simulado_misto', folderPath.length > 0 ? folderPath[folderPath.length - 1].type : 'track', currentFolderId)} className={`rk-card rk-card-interactive rounded-2xl p-4 md:p-6 border transition-all duration-300 cursor-pointer group flex flex-col relative overflow-hidden hover:-translate-y-1 shadow-sm ${spanClass} ${theme === 'light' ? 'bg-superficie border-borda hover:border-purple-400 hover:shadow-md' : 'bg-gradient-to-br from-purple-500/10 to-fundo border-purple-500/30 hover:border-purple-500 hover:shadow-[0_10px_30px_rgba(168,85,247,0.2)]'}`}>
                                   <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-3 md:mb-4 transition-all duration-300 relative z-10 ${theme === 'light' ? 'bg-purple-100 text-purple-600 group-hover:bg-purple-600 group-hover:text-white' : 'bg-purple-500/20 text-purple-400 group-hover:bg-purple-500 group-hover:text-white'}`}><Timer className="w-5 h-5 md:w-6 md:h-6" /></div>
                                   <h3 className="text-texto font-bold text-sm md:text-lg mb-0.5 md:mb-1 transition-colors relative z-10">Simulado Misto</h3>
                                   <p className={`text-[10px] md:text-sm mb-3 md:mb-4 transition-colors relative z-10 ${theme === 'light' ? 'text-opaco' : 'text-purple-400'}`}>Questões e Flashcards</p>

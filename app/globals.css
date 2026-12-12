@@ -1736,13 +1736,6 @@ body {
   box-shadow: var(--rk-pill-shadow) !important;
 }
 
-/* Nome da Trilha no Breadcrumb (ex.: INSS) */
-[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]):not([data-system-theme="neopop"]) .rk-directory-header > div:first-child span.text-sky-600,
-[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]):not([data-system-theme="neopop"]) .rk-directory-header > div:first-child span.text-\[\#00a8e1\] {
-  color: var(--rk-accent-text) !important;
-  font-weight: 900 !important;
-}
-
 /* Botões Primários e Chips de Filtro dentro de Cards */
 [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-sky-600,
 [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-\[\#00a8e1\] {
@@ -1982,4 +1975,585 @@ body {
 [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-modal-body button.rounded-xl.bg-\[\#00a8e1\] {
   border: var(--rk-btn-border) !important;
   box-shadow: var(--rk-btn-shadow) !important;
+}
+
+/* ========================================================= */
+/* 8.5 PLACAS COMPACTAS, TRILHAS SEM CORTE & HOVER MÓDULOS   */
+/* ========================================================= */
+
+/* 1. Badge "NÍVEL" no Banner QG Real + Botão "+" na Sidebar */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-hero-banner .rounded-full.bg-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-hero-banner .rounded-full.bg-\[\#00a8e1\] {
+  background: var(--rk-fab-bg) !important;
+  color: var(--rk-fab-text) !important;
+  border: var(--rk-fab-border) !important;
+  box-shadow: var(--rk-fab-shadow) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-sidebar button.text-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-sidebar button.text-\[\#00a8e1\] {
+  color: var(--rk-bottom-active) !important;
+}
+
+/* 2. Placas de Palco COMPACTAS para Títulos de Seção (Suas Missões, Foco Principal, Módulos) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h2.rk-section-title,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page h2.uppercase {
+  display: inline-flex !important;
+  align-items: center;
+  width: fit-content !important;
+  font-size: 0.86rem !important;
+  line-height: 1.25 !important;
+  padding: 0.28rem 0.8rem !important;
+  gap: 0.45rem !important;
+  border-radius: 9999px !important;
+  background: var(--rk-pill-bg) !important;
+  color: var(--rk-pill-text) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+  letter-spacing: 0.04em;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h3.rk-section-title {
+  display: inline-flex !important;
+  align-items: center;
+  width: fit-content !important;
+  font-size: 0.68rem !important;
+  line-height: 1.2 !important;
+  padding: 0.22rem 0.7rem !important;
+  border-radius: 9999px !important;
+  background: var(--rk-pill-bg) !important;
+  color: var(--rk-pill-text) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+  letter-spacing: 0.06em;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h2.rk-section-title svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h3.rk-section-title svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page h2.uppercase svg {
+  color: var(--rk-pill-text) !important;
+  width: 0.95rem !important;
+  height: 0.95rem !important;
+  flex-shrink: 0;
+}
+
+/* 3. Cabeçalho de Trilhas, Cadernos, Atenção e Desempenho (Geometria Unificada + Hierarquia Premium) */
+@media (min-width: 768px) {
+  [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header > div:first-child {
+    padding-right: 1.75rem !important;
+  }
+}
+
+/* Botão Voltar alinhado na mesma geometria dos controles abaixo */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header > div:first-child > button:first-child,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header > div:first-child > button {
+  min-height: 2rem !important;
+  padding: 0.28rem 0.85rem !important;
+  font-size: 0.76rem !important;
+  font-weight: 800 !important;
+  border-radius: 0.75rem !important;
+  background: var(--rk-card-bg) !important;
+  color: var(--color-texto) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.85) !important;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header > div:first-child > button:first-child:active,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header > div:first-child > button:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(17, 24, 39, 0.85) !important;
+}
+
+/* Barra do Caminho / Título Principal (mesma linguagem visual da barra de busca) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header h2 {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 0.4rem !important;
+  min-height: 2.35rem !important;
+  width: fit-content !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  font-size: 0.8rem !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.02em !important;
+  padding: 0.35rem 0.9rem !important;
+  border-radius: 0.75rem !important;
+  background: var(--rk-pill-bg) !important;
+  color: var(--rk-pill-text) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Rolagem ultrafina de 2px no Desktop (sem expandir a barra) e gesto limpo no Mobile */
+.rk-breadcrumb-pill {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.rk-breadcrumb-pill::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .rk-breadcrumb-pill {
+    scrollbar-width: auto; /* Reativa o ::-webkit-scrollbar ultrafino no Chrome/Edge/Windows */
+  }
+  .rk-breadcrumb-pill::-webkit-scrollbar {
+    display: block !important;
+    height: 2px !important;
+  }
+  .rk-breadcrumb-pill::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .rk-breadcrumb-pill::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 9999px;
+  }
+  .rk-breadcrumb-pill:hover::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.45);
+  }
+}
+
+/* Hierarquia do Caminho: pastas anteriores suaves + pasta atual em destaque nítido */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill span,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill span.text-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill span.text-\[\#00a8e1\] {
+  color: var(--rk-pill-text) !important;
+  opacity: 0.78;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  filter: none !important;
+  transition: opacity 0.15s ease;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill span:hover {
+  opacity: 1;
+}
+
+/* Pasta atual (último item) e títulos fixos (Meus Cadernos / Central de Atenção) em 100% de nitidez */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill > span:last-child,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill > span:last-child span {
+  opacity: 1 !important;
+  font-weight: 900 !important;
+  filter: none !important;
+}
+
+/* Setinhas separadoras discretas */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill > svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header h2 svg {
+  color: var(--rk-pill-text) !important;
+  opacity: 0.5;
+  width: 0.85rem !important;
+  height: 0.85rem !important;
+  flex-shrink: 0 !important;
+}
+
+/* Caixinha de ícone perfeitamente centralizada (Meus Cadernos / Central de Atenção) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill > span:first-child {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 0.55rem !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill div.rounded-xl {
+  width: 1.55rem !important;
+  height: 1.55rem !important;
+  border-radius: 0.45rem !important;
+  background: var(--rk-card-bg) !important;
+  border: 1.5px solid rgba(17, 24, 39, 0.4) !important;
+  box-shadow: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill div.rounded-xl svg {
+  width: 0.85rem !important;
+  height: 0.85rem !important;
+}
+
+/* Garante contraste no Neo-Pop HQ (texto roxo sobre placa branca) */
+[data-system-theme="neopop"] .rk-directory-header > div:first-child > button:first-child {
+  color: var(--color-texto) !important;
+}
+[data-system-theme="neopop"] .rk-directory-header .rk-breadcrumb-pill span,
+[data-system-theme="neopop"] .rk-directory-header .rk-breadcrumb-pill > svg {
+  color: var(--rk-pill-text) !important;
+}
+
+/* 4. Correção do Hover do Mês e selo "HOJE" no Cabeçalho da Agenda (Planner) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header .hover\:bg-fundo:hover,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header .hover\:bg-hover:hover {
+  background: rgba(255, 255, 255, 0.18) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header span.bg-sky-100,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page-header span.bg-\[\#00a8e1\]\/10 {
+  background: var(--rk-fab-bg) !important;
+  color: var(--rk-fab-text) !important;
+  border: var(--rk-fab-border) !important;
+}
+
+/* 5. Hover / Seleção dos Módulos de Estudo e Atalhos (Substitui o azul antigo pelo tema) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card:hover [class*="group-hover:bg-sky-600"],
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card:hover [class*="group-hover:bg-[#00a8e1]"],
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-shortcut-card:hover [class*="group-hover:bg-sky-600"],
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-shortcut-card:hover [class*="group-hover:bg-[#00a8e1]"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border-color: var(--rk-accent) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card.rk-card-interactive:hover button {
+  border: var(--rk-btn-border) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.75) !important;
+}
+
+/* Card Assistente NOB acompanhando a cor primária do tema */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-shortcut-card .bg-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-shortcut-card .bg-\[\#00a8e1\] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.75) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-shortcut-card h3.text-sky-700,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-shortcut-card h3.text-\[\#00a8e1\] {
+  color: var(--rk-accent-text) !important;
+}
+
+/* 6. Estúdio de Criação: Botão "Cadernos", Abas de Tipo e Gabarito Certo/Errado */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-purple-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-purple-500 {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.8) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-orange-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-orange-500,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-amber-500,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-yellow-500,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-emerald-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-emerald-500 {
+  border: var(--rk-btn-border) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.8) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-sky-50.border-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-\[\#00a8e1\]\/10.border-\[\#00a8e1\] {
+  background: var(--rk-accent-soft) !important;
+  border: 2px solid var(--rk-accent) !important;
+  color: var(--rk-accent-text) !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.75) !important;
+}
+
+/* 7. Botão Play Central Mobile (mais preenchido, anel fino e sem sombra deslocada) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-bottom-nav div:has(> .rk-play-fab) {
+  padding: 2px !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: none !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28) !important;
+}
+
+[data-system-theme="duel"] .rk-bottom-nav div:has(> .rk-play-fab),
+[data-system-theme="cyber"] .rk-bottom-nav div:has(> .rk-play-fab) {
+  background: var(--rk-bottom-bg) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-bottom-nav .rk-play-fab {
+  width: 3.3rem !important;
+  height: 3.3rem !important;
+  border-width: 2px !important;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18) !important;
+}
+
+/* ========================================================= */
+/* 8.6 REFINAMENTO: BARRA ROXA, ALTURA IGUAL À BUSCA & VOLTAR */
+/* ========================================================= */
+
+/* 1. Barra do Caminho e Títulos de Seção: altura fixa idêntica à barra de pesquisa (34px mobile / 38px desktop) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header h2,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h2.rk-section-title,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h3.rk-section-title,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page h2.uppercase {
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  padding: 0 0.85rem !important;
+  box-sizing: border-box !important;
+  font-size: 0.74rem !important;
+  line-height: 1 !important;
+  border-radius: 0.75rem !important;
+  background: var(--rk-pill-bg) !important;
+  color: var(--rk-pill-text) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+}
+
+@media (min-width: 768px) {
+  [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill,
+  [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header h2,
+  [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h2.rk-section-title,
+  [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page h2.uppercase {
+    height: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+  }
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h3.rk-section-title {
+  min-height: 2rem !important;
+  padding: 0.35rem 0.75rem !important;
+  font-size: 0.64rem !important;
+}
+
+/* Textos e ícones na barra roxa com contraste nítido */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill span,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill span.text-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill span.text-\[\#00a8e1\] {
+  color: var(--rk-pill-text) !important;
+  opacity: 0.85;
+  font-weight: 700 !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill > span:last-child,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill > span:last-child span {
+  color: var(--rk-pill-text) !important;
+  opacity: 1 !important;
+  font-weight: 900 !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill > svg {
+  color: var(--rk-pill-text) !important;
+  opacity: 0.75 !important;
+  width: 0.82rem !important;
+  height: 0.82rem !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h2.rk-section-title svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h3.rk-section-title svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header h2 svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page h2.uppercase svg {
+  color: var(--rk-pill-text) !important;
+  width: 0.9rem !important;
+  height: 0.9rem !important;
+}
+
+/* Caixinha de ícone dentro do título (Meus Cadernos / Central de Atenção) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill div.rounded-xl {
+  width: 1.45rem !important;
+  height: 1.45rem !important;
+  border-radius: 0.45rem !important;
+  background: var(--rk-card-bg) !important;
+  border: 1.5px solid rgba(17, 24, 39, 0.45) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill div.rounded-xl svg {
+  width: 0.8rem !important;
+  height: 0.8rem !important;
+}
+
+/* 2. Botão Voltar no topo (caixa clara com texto principal do tema) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-back-top,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header > div:first-child > button {
+  background: var(--rk-card-bg) !important;
+  color: var(--color-texto) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-back-top:hover,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header > div:first-child > button:hover {
+  background: var(--rk-card-bg) !important;
+  transform: translateY(-1px);
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-back-top:active,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header > div:first-child > button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(17, 24, 39, 0.85) !important;
+}
+
+/* 3. Remove borda/sombra duplicada de dentro do toggle Grade / Lista */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-view-toggle button {
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* ========================================================= */
+/* 8.7 COR DO TEXTO DOS TÍTULOS & BARRA DE CAMINHO (TOKEN)   */
+/* ========================================================= */
+
+/* Token dedicado por tema (se não definido no tema, herda --rk-pill-text automaticamente) */
+[data-system-theme="gameshow"] {
+  --rk-plaque-text: #ffffff;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header h2,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h2.rk-section-title,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h3.rk-section-title,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page h2.uppercase {
+  color: var(--rk-plaque-text, var(--rk-pill-text)) !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill span,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill span.text-sky-600,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill span.text-\[\#00a8e1\],
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill > span:last-child,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill > span:last-child span,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header .rk-breadcrumb-pill > svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h2.rk-section-title svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) h3.rk-section-title svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-perf-header h2 svg,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-page h2.uppercase svg {
+  color: var(--rk-plaque-text, var(--rk-pill-text)) !important;
+}
+
+/* ========================================================= */
+/* 8.8 TEMA CLARO PREMIUM (EXECUTIVE LIGHT + SIDEBAR NAVY)   */
+/* ========================================================= */
+
+[data-system-theme="light"] {
+  --color-fundo: #f4f6fa;
+  --color-superficie: #ffffff;
+  --color-texto: #0f172a;
+  --color-opaco: #64748b;
+  --color-borda: rgba(15, 23, 42, 0.09);
+  --color-borda-forte: rgba(15, 23, 42, 0.18);
+  --color-hover: rgba(15, 23, 42, 0.045);
+}
+
+/* 1. Barra Lateral Esquerda: Azul-Marinho Profundo (Midnight Royal) */
+[data-system-theme="light"] .rk-sidebar {
+  --color-texto: #f1f5f9;
+  --color-opaco: #94a3b8;
+  --color-borda: rgba(255, 255, 255, 0.08);
+  --color-hover: rgba(255, 255, 255, 0.07);
+  background: linear-gradient(180deg, #0b1324 0%, #101b33 100%) !important;
+  border-right: 1px solid rgba(15, 23, 42, 0.18) !important;
+  box-shadow: 4px 0 24px rgba(15, 23, 42, 0.12) !important;
+}
+
+[data-system-theme="light"] .rk-sidebar button:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #ffffff !important;
+}
+
+/* Item ativo na Sidebar: Azul-Ciano (Visão Geral / Trilhas) */
+[data-system-theme="light"] .rk-sidebar button.border-sky-600,
+[data-system-theme="light"] .rk-sidebar button.border-\[\#00a8e1\] {
+  background: rgba(56, 189, 248, 0.14) !important;
+  color: #ffffff !important;
+  border-left-color: #38bdf8 !important;
+  font-weight: 700 !important;
+}
+[data-system-theme="light"] .rk-sidebar button.border-sky-600 svg,
+[data-system-theme="light"] .rk-sidebar button.border-\[\#00a8e1\] svg {
+  color: #38bdf8 !important;
+}
+
+/* Item ativo na Sidebar: Lilás (Meus Cadernos) */
+[data-system-theme="light"] .rk-sidebar button.border-purple-600 {
+  background: rgba(192, 132, 252, 0.14) !important;
+  color: #ffffff !important;
+  border-left-color: #c084fc !important;
+  font-weight: 700 !important;
+}
+[data-system-theme="light"] .rk-sidebar button.border-purple-600 svg {
+  color: #c084fc !important;
+}
+
+/* Item ativo na Sidebar: Coral (Central de Atenção) */
+[data-system-theme="light"] .rk-sidebar button.border-red-600 {
+  background: rgba(251, 113, 133, 0.14) !important;
+  color: #ffffff !important;
+  border-left-color: #fb7185 !important;
+  font-weight: 700 !important;
+}
+[data-system-theme="light"] .rk-sidebar button.border-red-600 svg {
+  color: #fb7185 !important;
+}
+
+/* Botão "+" ao lado de SUAS TRILHAS */
+[data-system-theme="light"] .rk-sidebar button.text-sky-600,
+[data-system-theme="light"] .rk-sidebar button.text-\[\#00a8e1\] {
+  color: #38bdf8 !important;
+}
+[data-system-theme="light"] .rk-sidebar button.text-sky-600:hover,
+[data-system-theme="light"] .rk-sidebar button.text-\[\#00a8e1\]\:hover {
+  background: rgba(56, 189, 248, 0.16) !important;
+}
+
+/* 2. Pílulas Flutuantes do Topo (Relógio e Ícones) + Selos de XP no Banner */
+[data-system-theme="light"] .rk-header-pill {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  color: #0f172a !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14) !important;
+}
+
+[data-system-theme="light"] .rk-header-pill:hover {
+  background: #ffffff !important;
+  border-color: rgba(2, 132, 199, 0.35) !important;
+}
+
+[data-system-theme="light"] .rk-hero-banner .backdrop-blur-xl {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
+}
+
+/* 3. Cards Executivos (Bordas neutras unificadas + elevação multicamada suave) */
+[data-system-theme="light"] .rk-shortcut-card,
+[data-system-theme="light"] .rk-mission-card,
+[data-system-theme="light"] .rk-folder-card,
+[data-system-theme="light"] .rk-file-card,
+[data-system-theme="light"] .rk-card {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 6px 18px rgba(15, 23, 42, 0.045) !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
+}
+
+[data-system-theme="light"] .rk-shortcut-card:hover,
+[data-system-theme="light"] .rk-mission-card:hover,
+[data-system-theme="light"] .rk-folder-card:hover,
+[data-system-theme="light"] .rk-file-card:hover,
+[data-system-theme="light"] .rk-card-interactive:hover {
+  border-color: rgba(2, 132, 199, 0.32) !important;
+  box-shadow:
+    0 4px 12px rgba(15, 23, 42, 0.06),
+    0 14px 28px rgba(15, 23, 42, 0.08) !important;
+  transform: translateY(-2px);
+}
+
+/* Botões neutros internos dos cards de Missão (mais limpos e nítidos) */
+[data-system-theme="light"] .rk-mission-card button[disabled],
+[data-system-theme="light"] .rk-mission-card button.bg-fundo {
+  background: #f8fafc !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  color: #475569 !important;
+}
+
+/* 4. Barra Inferior Mobile em Vidro Limpo */
+[data-system-theme="light"] .rk-bottom-nav {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
+  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.07) !important;
 }
