@@ -28,6 +28,7 @@ import {
   Map as MapIcon,
   LogOut,
   ChevronDown,
+  Palette,
 } from 'lucide-react';
 import {
   buildGamifiedMap,
@@ -41,7 +42,9 @@ import {
   GamificationMedal,
   resetStageCheckpoint,
   switchActiveJourney,
+  setDisciplineThemeOverride,
 } from '../utils/gamificationEngine';
+import { detectIslandTheme, type IslandThemeId } from '../utils/islandThemes';
 import GamifiedStagePanel from './GamifiedStagePanel';
 import GamifiedMapViewport from './GamifiedMapViewport';
 import GamifiedArchipelagoMap from './GamifiedArchipelagoMap';
@@ -50,6 +53,7 @@ import GamificationConfigModal from './GamificationConfigModal';
 import CustomJourneyBuilder from './CustomJourneyBuilder';
 import GamificationRewardsModal from './GamificationRewardsModal';
 import GamificationCelebrationModal from './GamificationCelebrationModal';
+import IslandThemePickerModal from './IslandThemePickerModal';
 
 interface GamifiedTrackMapProps {
   trackId: string;
@@ -123,6 +127,7 @@ export default function GamifiedTrackMap({
   const [activeCelebration, setActiveCelebration] = useState<PendingCelebration | null>(null);
   const [newlyUnlockedMedals, setNewlyUnlockedMedals] = useState<GamificationMedal[]>([]);
   const [isJourneyMenuOpen, setIsJourneyMenuOpen] = useState(false);
+  const [isThemePickerOpen, setIsThemePickerOpen] = useState(false);
 
   const activeNodeRef = useRef<HTMLButtonElement | null>(null);
 
@@ -407,13 +412,24 @@ export default function GamifiedTrackMap({
           selectedStageKey={selectedStage?.stageKey || null}
           onSelectStage={(stageKey) => {
             setSelectedStageKey(stageKey);
-            setIsMobileDrawerOpen(true);
+            if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+              setIsMobileDrawerOpen(true);
+            }
           }}
           allWorlds={mapData.worlds}
           onSwitchWorld={(disciplineId) => {
             setIsMobileDrawerOpen(false);
             setActiveWorldId(disciplineId);
           }}
+          onLaunchStage={(stage) => handleLaunchStage(stage, 'mix')}
+          disableKeyboardNav={
+            isConfigModalOpen ||
+            isBuilderOpen ||
+            Boolean(rewardsModalTab) ||
+            Boolean(activeCelebration) ||
+            isThemePickerOpen ||
+            isMobileDrawerOpen
+          }
         />
 
         {/* COLUNA LATERAL DIREITA (DESKTOP): PAINEL GLASS DE MISSÃO */}
@@ -679,6 +695,18 @@ export default function GamifiedTrackMap({
 
           {/* Direita: Barra de Ações Sofisticada */}
           <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+            {activeWorld && (
+              <button
+                type="button"
+                onClick={() => setIsThemePickerOpen(true)}
+                className="h-9 px-2.5 md:px-3.5 rounded-xl bg-white/[0.07] hover:bg-white/15 border border-white/12 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                title="Personalizar tema do mapa (25 ilhas)"
+              >
+                <Palette size={15} className="text-cyan-300" />
+                <span className="hidden md:inline">Tema</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setRewardsModalTab('medals')}
@@ -875,6 +903,25 @@ export default function GamifiedTrackMap({
           initialTab={rewardsModalTab}
           onClose={() => setRewardsModalTab(null)}
           onLaunchMission={handleLaunchReviewMission}
+        />
+      )}
+
+      {isThemePickerOpen && activeWorld && mapData && (
+        <IslandThemePickerModal
+          disciplineName={activeWorld.name}
+          currentThemeId={
+            activeWorld.biome.themeId || detectIslandTheme(activeWorld.name).id
+          }
+          customThemeId={activeWorld.customThemeId}
+          onClose={() => setIsThemePickerOpen(false)}
+          onSelectTheme={async (themeId) => {
+            await setDisciplineThemeOverride(
+              mapData.journey.id,
+              activeWorld.disciplineId,
+              themeId
+            );
+            await loadMap();
+          }}
         />
       )}
 

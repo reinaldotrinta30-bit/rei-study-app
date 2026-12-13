@@ -35,6 +35,7 @@ import {
 import GamifiedIslandArt from './GamifiedIslandArt';
 import GamifiedMapMinimap from './GamifiedMapMinimap';
 import NeighborIslandsLayer from './NeighborIslandsLayer';
+import IslandAtmosphereOverlay from './IslandAtmosphereOverlay';
 
 interface GamifiedMapViewportProps {
   world: ComputedWorld;
@@ -43,6 +44,8 @@ interface GamifiedMapViewportProps {
   onSelectStage: (stageKey: string) => void;
   allWorlds?: ComputedWorld[];
   onSwitchWorld?: (disciplineId: string) => void;
+  onLaunchStage?: (stage: ComputedStage) => void;
+  disableKeyboardNav?: boolean;
 }
 
 interface PointerPos {
@@ -69,6 +72,87 @@ interface PinchState {
 const MIN_SCALE = 0.16;
 const MAX_SCALE = 1.85;
 
+const ExplorerPawnMarker: React.FC<{ isBoss?: boolean; isSubStage?: boolean }> = ({
+  isBoss = false,
+  isSubStage = false,
+}) => (
+  <div
+    className={`rk-map-float absolute left-1/2 -translate-x-1/2 pointer-events-none flex flex-col items-center z-20 ${
+      isSubStage ? '-top-[74px]' : '-top-[84px]'
+    }`}
+  >
+    <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-cyan-300 to-sky-400 text-slate-950 text-[8.5px] font-black uppercase tracking-[0.12em] whitespace-nowrap shadow-[0_6px_18px_rgba(34,211,238,0.65)] border border-white/60">
+      Você está aqui
+    </span>
+
+    <svg
+      width={isSubStage ? 34 : 40}
+      height={isSubStage ? 44 : 52}
+      viewBox="0 0 44 56"
+      fill="none"
+      className="mt-0.5 drop-shadow-[0_10px_14px_rgba(2,10,24,0.65)]"
+    >
+      {/* Aura luminosa atrás do peão */}
+      <circle cx="22" cy="24" r="18" fill={isBoss ? '#fbbf24' : '#38bdf8'} opacity="0.22" />
+
+      {/* Coroa dourada no topo se a fase atual for o Boss */}
+      {isBoss && (
+        <path
+          d="M15 9 L17 3 L22 6.5 L27 3 L29 9 Z"
+          fill="#fde047"
+          stroke="#92400e"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+      )}
+
+      {/* Sombra projetada da base do peão */}
+      <ellipse cx="22" cy="51" rx="13" ry="3.5" fill="rgba(2, 10, 24, 0.55)" />
+
+      {/* Pedestal 2.5D */}
+      <ellipse cx="22" cy="46.5" rx="13.5" ry="5" fill="#075985" stroke="#0c4a6e" strokeWidth="1.2" />
+      <ellipse cx="22" cy="44.5" rx="12.5" ry="4.4" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1.2" />
+
+      {/* Corpo esculpido do peão */}
+      <path
+        d="M13 43 C14 33, 17 27, 18.5 23 H25.5 C27 27, 30 33, 31 43 Z"
+        fill="url(#rkPawnBodyGrad)"
+        stroke="#e0f2fe"
+        strokeWidth="1.2"
+      />
+      {/* Sombra lateral direita para volume 2.5D */}
+      <path
+        d="M22 23 H25.5 C27 27, 30 33, 31 43 H22 Z"
+        fill="#0369a1"
+        opacity="0.45"
+      />
+
+      {/* Colarinho metálico dourado */}
+      <ellipse cx="22" cy="23.5" rx="6.5" ry="2.4" fill="#fbbf24" stroke="#92400e" strokeWidth="1" />
+
+      {/* Cabeça esférica 2.5D do explorador */}
+      <circle cx="22" cy="15.5" r="7.5" fill="url(#rkPawnHeadGrad)" stroke="#e0f2fe" strokeWidth="1.3" />
+      <ellipse cx="19.5" cy="13" rx="2.6" ry="1.8" fill="#ffffff" opacity="0.65" transform="rotate(-24 19.5 13)" />
+
+      {/* Estrela da bússola no peito do peão */}
+      <path d="M22 29 L23.4 33 L27 34.4 L23.4 35.8 L22 39.5 L20.6 35.8 L17 34.4 L20.6 33 Z" fill="#fef08a" />
+
+      <defs>
+        <linearGradient id="rkPawnBodyGrad" x1="12" y1="22" x2="32" y2="44" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#7dd3fc" />
+          <stop offset="55%" stopColor="#0ea5e9" />
+          <stop offset="100%" stopColor="#0369a1" />
+        </linearGradient>
+        <radialGradient id="rkPawnHeadGrad" cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#e0f2fe" />
+          <stop offset="48%" stopColor="#38bdf8" />
+          <stop offset="100%" stopColor="#0284c7" />
+        </radialGradient>
+      </defs>
+    </svg>
+  </div>
+);
+
 export default function GamifiedMapViewport({
   world,
   stages,
@@ -76,6 +160,8 @@ export default function GamifiedMapViewport({
   onSelectStage,
   allWorlds = [],
   onSwitchWorld,
+  onLaunchStage,
+  disableKeyboardNav = false,
 }: GamifiedMapViewportProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const islandTheme = useMemo(
@@ -281,7 +367,7 @@ export default function GamifiedMapViewport({
     }
   }, [selectedStageKey]);
 
-  // Ao trocar de disciplina, prepara a câmera já enquadrada sem salto visível
+  // Ao trocar de disciplina ou de tema visual, prepara a câmera já enquadrada sem salto visível
   useLayoutEffect(() => {
     for (const t of travelTimersRef.current) clearTimeout(t);
     travelTimersRef.current = [];
@@ -291,7 +377,7 @@ export default function GamifiedMapViewport({
     setTravelingWorld(null);
     setIsTravelFadeOut(false);
     setIsCameraReady(false);
-  }, [world.disciplineId]);
+  }, [world.disciplineId, islandTheme.id]);
 
   // Voo com zoom suave na miniatura vizinha -> carrega a nova disciplina
   const handleSelectNeighborWorld = useCallback(
@@ -397,8 +483,10 @@ export default function GamifiedMapViewport({
     [layout.nodes, activeFocusIdx, focusOnNode, viewportSize.width, onSelectStage]
   );
 
-  // Atalhos das setas do teclado (→ / ↑ avança no percurso | ← / ↓ volta)
+  // Atalhos do teclado (→ / ↑ avança | ← / ↓ volta | Enter inicia a fase focada)
   useEffect(() => {
+    if (disableKeyboardNav) return;
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -414,16 +502,37 @@ export default function GamifiedMapViewport({
 
       if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
         e.preventDefault();
+        if (target && target.tagName === 'BUTTON') target.blur();
         stepStageNavigation(1, 'keyboard');
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
         e.preventDefault();
+        if (target && target.tagName === 'BUTTON') target.blur();
         stepStageNavigation(-1, 'keyboard');
+      } else if (e.key === 'Enter' && onLaunchStage) {
+        const inControlOrHeader =
+          target &&
+          (target.tagName === 'A' ||
+            Boolean(target.closest('header')) ||
+            Boolean(target.closest('[data-map-control="true"]')) ||
+            Boolean(target.closest('aside')));
+        if (inControlOrHeader) return;
+
+        const targetNode = layout.nodes[activeFocusIdx];
+        if (!targetNode || targetNode.stage.status === 'locked') return;
+        e.preventDefault();
+        onLaunchStage(targetNode.stage);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [stepStageNavigation]);
+  }, [
+    disableKeyboardNav,
+    stepStageNavigation,
+    onLaunchStage,
+    layout.nodes,
+    activeFocusIdx,
+  ]);
 
   // Zoom no cursor via scroll
   useEffect(() => {
@@ -1221,7 +1330,9 @@ export default function GamifiedMapViewport({
                 </svg>
               )}
 
-              {isSpecialist || stage.isBoss ? (
+              {isCurrentTarget ? (
+                <ExplorerPawnMarker isBoss={stage.isBoss} isSubStage={isSubStage} />
+              ) : isSpecialist || stage.isBoss ? (
                 <div
                   className={`rk-map-float absolute left-1/2 -translate-x-1/2 pointer-events-none ${
                     isSubStage ? '-top-7' : '-top-9'
@@ -1243,22 +1354,12 @@ export default function GamifiedMapViewport({
                     />
                   )}
                 </div>
-              ) : isCurrentTarget ? (
-                <div
-                  className={`rk-map-float absolute left-1/2 -translate-x-1/2 pointer-events-none flex flex-col items-center ${
-                    isSubStage ? '-top-8' : '-top-9'
-                  }`}
-                >
-                  <span className="px-2.5 py-0.5 rounded-full bg-cyan-400 text-slate-950 text-[9px] font-black uppercase tracking-wider shadow-[0_4px_14px_rgba(34,211,238,0.65)]">
-                    Atual
-                  </span>
-                  <span className="w-0 h-0 border-l-[4px] border-l-transparent border-r-[4px] border-r-transparent border-t-[5px] border-t-cyan-400" />
-                </div>
               ) : null}
 
               {/* Disco 2.5D (68px Módulo Principal | 46px Subfase/Divisão) */}
               <button
                 type="button"
+                data-map-node="true"
                 onClick={handleNodeClick}
                 className={`relative rounded-full border-2 flex flex-col items-center justify-center transition-transform cursor-pointer active:translate-y-1 ${
                   isSubStage ? 'w-[46px] h-[46px]' : 'w-[68px] h-[68px]'
@@ -1317,6 +1418,7 @@ export default function GamifiedMapViewport({
               {showCard && (
                 <button
                   type="button"
+                  data-map-node="true"
                   onClick={handleNodeClick}
                   className={`absolute top-1/2 -translate-y-1/2 w-[235px] text-left px-3.5 py-2.5 rounded-2xl border backdrop-blur-xl shadow-[0_14px_30px_rgba(0,0,0,0.48)] transition-all cursor-pointer ${
                     labelOnRight ? 'left-[calc(100%+16px)]' : 'right-[calc(100%+16px)]'
@@ -1384,21 +1486,28 @@ export default function GamifiedMapViewport({
                     </div>
                   )}
 
-                  <div className="flex items-center gap-2.5 mt-1.5 text-[10px] text-slate-300/80 font-semibold">
-                    {stage.totalQuestions > 0 && (
-                      <span className="flex items-center gap-1">
-                        <Target size={10} className="text-sky-400" />
-                        {isInProgress
-                          ? `${stage.answeredQuestions}/${stage.totalQuestions}Q`
-                          : `${stage.totalQuestions}Q`}
-                      </span>
-                    )}
-                    {stage.totalFlashcards > 0 && (
-                      <span className="flex items-center gap-1">
-                        <Zap size={10} className="text-orange-400" />
-                        {isInProgress
-                          ? `${stage.reviewedFlashcards}/${stage.totalFlashcards}F`
-                          : `${stage.totalFlashcards}F`}
+                  <div className="flex items-center justify-between gap-2 mt-1.5 text-[10px] text-slate-300/80 font-semibold">
+                    <div className="flex items-center gap-2.5">
+                      {stage.totalQuestions > 0 && (
+                        <span className="flex items-center gap-1">
+                          <Target size={10} className="text-sky-400" />
+                          {isInProgress
+                            ? `${stage.answeredQuestions}/${stage.totalQuestions}Q`
+                            : `${stage.totalQuestions}Q`}
+                        </span>
+                      )}
+                      {stage.totalFlashcards > 0 && (
+                        <span className="flex items-center gap-1">
+                          <Zap size={10} className="text-orange-400" />
+                          {isInProgress
+                            ? `${stage.reviewedFlashcards}/${stage.totalFlashcards}F`
+                            : `${stage.totalFlashcards}F`}
+                        </span>
+                      )}
+                    </div>
+                    {!isLocked && onLaunchStage && (
+                      <span className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-md bg-white/[0.08] border border-white/15 text-[8.5px] font-black text-cyan-200 tracking-wide">
+                        Enter ↵
                       </span>
                     )}
                   </div>
@@ -1408,6 +1517,9 @@ export default function GamifiedMapViewport({
           );
         })}
       </div>
+
+      {/* ATMOSFERA LEVE POR BIOMA (NUVENS, NEVE NÓRDICA, BRISA SOLAR, PULSO CYBER) */}
+      <IslandAtmosphereOverlay theme={islandTheme} />
 
       {/* MINIMAPA RADAR VIVO E CLICÁVEL (DESKTOP) */}
       <GamifiedMapMinimap
@@ -1594,8 +1706,8 @@ export default function GamifiedMapViewport({
 
       {/* Dica discreta de exploração (Desktop) */}
       <div className="hidden sm:flex absolute top-4 left-4 z-30 items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#091526]/75 border border-white/10 text-[10px] font-bold text-slate-300/80 backdrop-blur-md pointer-events-none">
-        <Move size={12} className="text-cyan-400" /> Arraste para explorar • Scroll para zoom • Setas para fases
-        {neighborWorlds.length > 0 ? ' • Rosa dos Ventos para ilhas vizinhas' : ''}
+        <Move size={12} className="text-cyan-400" /> Arraste • Scroll zoom • Setas + Enter iniciar
+        {neighborWorlds.length > 0 ? ' • Rosa dos Ventos para ilhas' : ''}
       </div>
     </div>
   );

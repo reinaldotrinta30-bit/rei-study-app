@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { IslandMapLayout } from '../utils/mapLayoutEngine';
+import { getIslandThemeById } from '../utils/islandThemes';
 
 interface GamifiedMapMinimapProps {
   layout: IslandMapLayout;
@@ -20,13 +21,27 @@ export default function GamifiedMapMinimap({
   accentColor,
   onJumpToWorldPoint,
 }: GamifiedMapMinimapProps) {
-  const MINI_W = 148;
-  const MINI_H = 112;
+  const MINI_W = 156;
+  const MINI_H = 118;
 
-  const scaleX = MINI_W / layout.worldWidth;
-  const scaleY = MINI_H / layout.worldHeight;
+  const theme = useMemo(
+    () => getIslandThemeById(layout.themeId),
+    [layout.themeId]
+  );
 
-  // Retângulo representando o que está visível na tela agora
+  // Escala uniforme centralizada (mantém proporção fiel da ilha e precisão 1:1 no clique e no retângulo da câmera)
+  const projection = useMemo(() => {
+    const scale = Math.min(MINI_W / layout.worldWidth, MINI_H / layout.worldHeight);
+    const drawW = layout.worldWidth * scale;
+    const drawH = layout.worldHeight * scale;
+    return {
+      scale,
+      offsetX: (MINI_W - drawW) / 2,
+      offsetY: (MINI_H - drawH) / 2,
+    };
+  }, [layout.worldWidth, layout.worldHeight]);
+
+  // Retângulo representando o recorte exato visível na tela agora
   const viewRect = useMemo(() => {
     if (!viewportSize.width || !viewportSize.height || !cam.scale) {
       return { x: 0, y: 0, w: MINI_W, h: MINI_H };
@@ -36,83 +51,163 @@ export default function GamifiedMapMinimap({
     const worldVisW = viewportSize.width / cam.scale;
     const worldVisH = viewportSize.height / cam.scale;
 
-    const x = Math.max(0, Math.min(MINI_W, worldVisX * scaleX));
-    const y = Math.max(0, Math.min(MINI_H, worldVisY * scaleY));
-    const w = Math.max(14, Math.min(MINI_W - x, worldVisW * scaleX));
-    const h = Math.max(12, Math.min(MINI_H - y, worldVisH * scaleY));
+    const rawX = projection.offsetX + worldVisX * projection.scale;
+    const rawY = projection.offsetY + worldVisY * projection.scale;
+    const rawW = worldVisW * projection.scale;
+    const rawH = worldVisH * projection.scale;
 
-    return { x, y, w, h };
-  }, [cam, viewportSize, scaleX, scaleY]);
+    const left = Math.max(0, Math.min(MINI_W - 14, rawX));
+    const top = Math.max(0, Math.min(MINI_H - 12, rawY));
+    const right = Math.max(left + 14, Math.min(MINI_W, rawX + rawW));
+    const bottom = Math.max(top + 12, Math.min(MINI_H, rawY + rawH));
 
-  const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    return { x: left, y: top, w: right - left, h: bottom - top };
+  }, [cam, viewportSize, projection]);
+
+  const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
     const rect = e.currentTarget.getBoundingClientRect();
-    const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const relY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    onJumpToWorldPoint(relX * layout.worldWidth, relY * layout.worldHeight);
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+
+    const worldX = Math.max(
+      0,
+      Math.min(layout.worldWidth, (px - projection.offsetX) / projection.scale)
+    );
+    const worldY = Math.max(
+      0,
+      Math.min(layout.worldHeight, (py - projection.offsetY) / projection.scale)
+    );
+
+    onJumpToWorldPoint(worldX, worldY);
   };
+
+  const { terrain } = layout;
+  const clipId = `rkMiniShoreClip-${layout.themeId}`;
+
+  const oceanDeep = theme?.palette.oceanDeep || '#061222';
+  const oceanShallow = theme?.palette.oceanShallow || '#0e3554';
+  const landBase = theme?.palette.landBase || '#3b6b52';
+  const landMid = theme?.palette.landMid || '#4c8064';
+  const landHigh = theme?.palette.landHigh || '#5d9476';
+  const shoreSand = theme?.palette.shoreSand || '#d6c6a3';
+  const waterInner = theme?.palette.waterInner || '#38bdf8';
+  const primaryAccent = theme?.palette.primary || accentColor;
 
   return (
     <div
+      data-map-control="true"
       onPointerDown={(e) => e.stopPropagation()}
-      onClick={handleClick}
-      className="hidden md:block absolute bottom-16 right-4 z-30 rounded-2xl border border-white/15 bg-[#071120]/88 backdrop-blur-xl p-2 shadow-[0_14px_34px_rgba(0,0,0,0.55)] cursor-crosshair select-none group"
+      className="hidden md:block absolute bottom-16 right-4 z-30 rounded-2xl border border-white/15 bg-[#071120]/88 backdrop-blur-xl p-2 shadow-[0_14px_34px_rgba(0,0,0,0.55)] select-none group"
       title="Clique no radar para navegar pela ilha"
     >
       <div className="flex items-center justify-between px-1 mb-1">
-        <span className="text-[8px] font-black uppercase tracking-[0.16em] text-slate-400">
+        <span className="text-[8px] font-black uppercase tracking-[0.16em] text-slate-300/90">
           Radar da Ilha
         </span>
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+        <span
+          className="w-1.5 h-1.5 rounded-full animate-pulse"
+          style={{ backgroundColor: primaryAccent }}
+        />
       </div>
 
       <div
-        className="relative rounded-xl overflow-hidden bg-[#060e1a] border border-white/10"
-        style={{ width: `${MINI_W}px`, height: `${MINI_H}px` }}
+        onClick={handleMapClick}
+        className="relative rounded-xl overflow-hidden border border-white/12 cursor-crosshair"
+        style={{
+          width: `${MINI_W}px`,
+          height: `${MINI_H}px`,
+          background: `radial-gradient(ellipse at 50% 45%, ${oceanShallow} 0%, ${oceanDeep} 82%)`,
+        }}
       >
         <svg
           width={MINI_W}
           height={MINI_H}
           viewBox={`0 0 ${layout.worldWidth} ${layout.worldHeight}`}
-          className="w-full h-full"
+          preserveAspectRatio="xMidYMid meet"
+          className="w-full h-full pointer-events-none"
         >
-          {/* Contorno resumido da ilha */}
-          <rect
-            x={140}
-            y={80}
-            width={layout.worldWidth - 280}
-            height={layout.worldHeight - 160}
-            rx={220}
-            fill="rgba(56, 189, 248, 0.12)"
-            stroke="rgba(125, 211, 252, 0.25)"
-            strokeWidth={28}
-          />
-
-          {/* Riacho em miniatura */}
           <defs>
-            <clipPath id="rkMiniIslandClip">
-              <rect
-                x={140}
-                y={80}
-                width={layout.worldWidth - 280}
-                height={layout.worldHeight - 160}
-                rx={220}
-              />
+            <clipPath id={clipId}>
+              <path d={terrain.shorePath} />
             </clipPath>
           </defs>
 
-          {/* Riacho em miniatura (recortado na borda da ilha) */}
+          {/* Recife e costa real da ilha */}
+          {terrain.reefPath && (
+            <path d={terrain.reefPath} fill={waterInner} opacity="0.22" />
+          )}
           <path
-            d={layout.riverPath}
-            clipPath="url(#rkMiniIslandClip)"
-            fill="none"
-            stroke="rgba(56, 189, 248, 0.72)"
-            strokeWidth={54}
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            d={terrain.shorePath}
+            fill={shoreSand}
+            stroke="rgba(255,255,255,0.22)"
+            strokeWidth={20}
           />
+          <path d={terrain.innerGrassPath} fill={landBase} opacity="0.92" />
 
-          {/* Rotas em miniatura */}
+          {/* Malha urbana sutil no radar (somente metrópoles) */}
+          {terrain.urbanLayout && (
+            <g clipPath={`url(#${clipId})`} opacity="0.5">
+              <path
+                d={terrain.urbanLayout.ringRoadPath}
+                fill="none"
+                stroke="#0f172a"
+                strokeWidth={34}
+              />
+              {terrain.urbanLayout.gridRoads.map((d, idx) => (
+                <path
+                  key={`mr-${idx}`}
+                  d={d}
+                  fill="none"
+                  stroke="#0f172a"
+                  strokeWidth={24}
+                />
+              ))}
+            </g>
+          )}
+
+          {/* Platôs laterais (apenas nos arquétipos que possuem relevo lateral) */}
+          {terrain.hasSidePlateaus && terrain.westHighlandPath && (
+            <path d={terrain.westHighlandPath} fill={landMid} opacity="0.88" />
+          )}
+          {terrain.hasSidePlateaus && terrain.eastRidgePath && (
+            <path d={terrain.eastRidgePath} fill={landMid} opacity="0.88" />
+          )}
+
+          {/* Platô do cume / Esplanada */}
+          {terrain.summitPlateauPath && (
+            <path
+              d={terrain.summitPlateauPath}
+              fill={landHigh}
+              stroke="rgba(254, 240, 138, 0.35)"
+              strokeWidth={14}
+            />
+          )}
+
+          {/* Hidrografia condicional (só desenha se o mapa realmente tiver rio/lagoa) */}
+          {terrain.hasRiver && layout.riverPath && (
+            <g>
+              {terrain.hasAlpineLake && terrain.lagoonWithOutletPath && (
+                <path
+                  d={terrain.lagoonWithOutletPath}
+                  fill={waterInner}
+                  opacity="0.85"
+                />
+              )}
+              <path
+                d={layout.riverPath}
+                clipPath={`url(#${clipId})`}
+                fill="none"
+                stroke={waterInner}
+                strokeWidth={56}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity="0.88"
+              />
+            </g>
+          )}
+
+          {/* Rotas das fases em miniatura */}
           {layout.edges.map((edge) => (
             <path
               key={edge.id}
@@ -123,46 +218,65 @@ export default function GamifiedMapMinimap({
                   ? edge.isSpecialist
                     ? '#fbbf24'
                     : '#34d399'
-                  : 'rgba(226, 232, 240, 0.55)'
+                  : 'rgba(241, 245, 249, 0.62)'
               }
-              strokeWidth={34}
+              strokeWidth={edge.isBranch ? 24 : 34}
               strokeLinecap="round"
               strokeLinejoin="round"
             />
           ))}
 
-          {/* Pontos das fases */}
-          {layout.nodes.map((n, idx) => {
-            const isCurrent = idx === firstCurrentIdx;
+          {/* Pontos das fases (módulo principal × subfase × atual × Boss) */}
+          {layout.nodes.map((n) => {
+            const isCurrent = n.index === firstCurrentIdx;
             const isSpec = n.stage.status === 'specialist';
             const isDone = n.stage.status === 'completed' || isSpec;
             const isLocked = n.stage.status === 'locked';
+            const radius = isCurrent
+              ? 64
+              : n.stage.isBoss
+              ? 58
+              : n.isSubStage
+              ? 30
+              : 44;
 
             return (
-              <circle
-                key={n.stage.stageKey}
-                cx={n.x}
-                cy={n.y}
-                r={isCurrent ? 64 : n.stage.isBoss ? 54 : 38}
-                fill={
-                  isCurrent
-                    ? '#38bdf8'
-                    : isSpec
-                    ? '#fbbf24'
-                    : isDone
-                    ? '#34d399'
-                    : isLocked
-                    ? '#475569'
-                    : accentColor
-                }
-              />
+              <g key={n.stage.stageKey}>
+                {isCurrent && (
+                  <circle
+                    cx={n.x}
+                    cy={n.y}
+                    r={105}
+                    fill="#38bdf8"
+                    opacity="0.28"
+                  />
+                )}
+                <circle
+                  cx={n.x}
+                  cy={n.y}
+                  r={radius}
+                  fill={
+                    isCurrent
+                      ? '#38bdf8'
+                      : isSpec
+                      ? '#fbbf24'
+                      : isDone
+                      ? '#34d399'
+                      : isLocked
+                      ? '#334155'
+                      : primaryAccent
+                  }
+                  stroke={isCurrent || n.stage.isBoss ? '#ffffff' : 'rgba(2,10,22,0.55)'}
+                  strokeWidth={isCurrent ? 18 : 12}
+                />
+              </g>
             );
           })}
         </svg>
 
         {/* Janela visível da câmera */}
         <div
-          className="absolute border border-cyan-300/85 bg-cyan-400/10 rounded-[4px] pointer-events-none transition-all duration-150"
+          className="absolute border border-cyan-300/90 bg-cyan-400/12 rounded-[4px] pointer-events-none transition-all duration-150"
           style={{
             left: `${viewRect.x}px`,
             top: `${viewRect.y}px`,

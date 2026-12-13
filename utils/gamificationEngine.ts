@@ -54,6 +54,7 @@ export interface CustomJourneyStructure {
       fixedBatchSize?: number;
     }
   >;
+  disciplineThemes?: Record<string, IslandThemeId>;
 }
 
 export interface StageCheckpoint {
@@ -120,6 +121,7 @@ export interface ComputedWorld {
   disciplineId: string;
   name: string;
   biome: BiomeMeta;
+  customThemeId?: IslandThemeId | null;
   stages: ComputedStage[];
   bossStage: ComputedStage | null;
   completedStages: number;
@@ -622,6 +624,37 @@ export async function updateJourneyConfig(
   });
 }
 
+export async function setDisciplineThemeOverride(
+  journeyId: string,
+  disciplineId: string,
+  themeId: IslandThemeId | null
+) {
+  await database.write(async () => {
+    const rec = await database.get('gamification_journeys').find(journeyId);
+    const currentStructure = safeJsonParse<CustomJourneyStructure>(
+      (rec as any).structureJson ?? (rec as any)._raw?.structure_json,
+      {}
+    );
+    const nextThemes: Record<string, IslandThemeId> = {
+      ...(currentStructure.disciplineThemes || {}),
+    };
+
+    if (themeId) {
+      nextThemes[disciplineId] = themeId;
+    } else {
+      delete nextThemes[disciplineId];
+    }
+
+    await rec.update((j: any) => {
+      j.structureJson = JSON.stringify({
+        ...currentStructure,
+        disciplineThemes: nextThemes,
+      });
+      j.updatedAt = Date.now();
+    });
+  });
+}
+
 export async function deleteCustomJourney(trackId: string, journeyId: string) {
   const all = await database
     .get('gamification_journeys')
@@ -1008,7 +1041,8 @@ export async function buildGamifiedMap(trackId: string): Promise<GamifiedMapData
   for (let wIdx = 0; wIdx < orderedDisciplines.length; wIdx++) {
     const disc: any = orderedDisciplines[wIdx];
     const discName = disc.name || 'Disciplina';
-    const biome = detectBiome(discName, wIdx);
+    const customThemeId = structure.disciplineThemes?.[disc.id] || null;
+    const biome = detectBiome(discName, wIdx, customThemeId);
 
     const discTopics = trackTopics
       .filter((t) => (t.disciplineId || t._raw?.discipline_id) === disc.id)
@@ -1341,6 +1375,7 @@ export async function buildGamifiedMap(trackId: string): Promise<GamifiedMapData
       disciplineId: disc.id,
       name: discName,
       biome,
+      customThemeId,
       stages,
       bossStage,
       completedStages,
