@@ -15,6 +15,7 @@ import HomePerformanceDashboard from './HomePerformanceDashboard';
 import { initReadingPreferences } from '../utils/readingPreferences';
 import { initPlayerSkinPreferences } from '../utils/playerSkins';
 import GamifiedTrackMap from './GamifiedTrackMap';
+import { markPreferenceDirty } from '../utils/cloudPreferences';
 import {
   SYSTEM_THEMES,
   SystemThemeId,
@@ -159,6 +160,24 @@ const handleSelectSystemTheme = (nextId: SystemThemeId) => {
       } catch(e) {}
     };
     forcePortrait();
+  }, []);
+
+  useEffect(() => {
+    const onThemeSync = (e: Event) => {
+      const detail = (e as CustomEvent<{ systemTheme?: SystemThemeId; basePolarity?: 'dark' | 'light' }>).detail;
+      if (detail?.systemTheme) setSystemTheme(detail.systemTheme);
+      if (detail?.basePolarity) setTheme(detail.basePolarity);
+    };
+    const onPinnedSync = (e: Event) => {
+      const nextPinned = (e as CustomEvent<string | null>).detail;
+      setPinnedTrackId(nextPinned || null);
+    };
+    window.addEventListener('reino_system_theme_updated', onThemeSync);
+    window.addEventListener('reino_pinned_track_updated', onPinnedSync);
+    return () => {
+      window.removeEventListener('reino_system_theme_updated', onThemeSync);
+      window.removeEventListener('reino_pinned_track_updated', onPinnedSync);
+    };
   }, []);
 
   // === AGENDADOR DE BACKUP LOCAL AUTOMÁTICO ===
@@ -355,7 +374,7 @@ const bgImages = [
       if (s.activeMenu) { setActiveMenu(null); return true; }
       if (s.isAddMenuOpen) { setIsAddMenuOpen(false); return true; }
       if (s.isOrganizeMenuOpen) { setIsOrganizeMenuOpen(false); return true; }
-      if (s.isSelectionMode) { setIsSelectionMode(false); return true; }
+      if (s.isSelectionMode) { setIsSelectionMode(false); setSelectedIds([]); return true; }
       if (s.isUserMenuOpen) { setIsUserMenuOpen(false); return true; }
       if (s.isDangerMenuOpen) { setIsDangerMenuOpen(false); return true; }
       if (s.isTrackPlannerOpen) { setIsTrackPlannerOpen(false); return true; }
@@ -858,14 +877,37 @@ const bgImages = [
   const lastToggledIdRef = useRef<string | null>(null);
   const justFinishedDragRef = useRef(false);
 
-  const handleItemTouchStart = (id: string) => {
+  // Blindagem: limpa qualquer timer ou seleção pendente ao trocar de tela/trilha/aba
+  useEffect(() => {
+    if (dragTimerRef.current) {
+      clearTimeout(dragTimerRef.current);
+      dragTimerRef.current = null;
+    }
+    isDraggingRef.current = false;
+    setIsSelectionMode(false);
+    setSelectedIds([]);
+  }, [activeTrack, isAttentionMode, isNotebookMode, isGlobalPerformanceMode, selectedCategory, viewMode]);
+
+  useEffect(() => {
+    return () => {
+      if (dragTimerRef.current) clearTimeout(dragTimerRef.current);
+    };
+  }, []);
+
+  const handleItemTouchStart = (e: React.TouchEvent, id: string) => {
+    // Ignora toques nas bordas laterais (28px) reservados ao gesto Voltar do Android
+    const touchX = e.touches?.[0]?.clientX ?? 100;
+    const screenW = typeof window !== 'undefined' ? window.innerWidth : 400;
+    if (touchX < 28 || touchX > screenW - 28) return;
+
+    if (dragTimerRef.current) clearTimeout(dragTimerRef.current);
     dragTimerRef.current = setTimeout(() => {
       setIsSelectionMode(true);
       isDraggingRef.current = true;
       setSelectedIds(prev => prev.includes(id) ? prev : [...prev, id]);
       lastToggledIdRef.current = id;
       if (typeof window !== 'undefined' && navigator.vibrate) navigator.vibrate(50);
-    }, 400); // 400ms segurando para iniciar a seleção
+    }, 400);
   };
 
   const handleItemTouchMove = (e: React.TouchEvent) => {
@@ -962,6 +1004,7 @@ const bgImages = [
     } else {
       localStorage.removeItem('reino_pinned_track_id');
     }
+    markPreferenceDirty('pinnedTrackId');
   };
 
   const handleDeleteTrack = async (e: React.MouseEvent, id: string) => {
@@ -1952,21 +1995,39 @@ const bgImages = [
           
           {orderedTracks.map(track => {
             const isPinned = pinnedTrackId === track.id;
+            const isTrackActive = !isGlobalPerformanceMode && activeTrack === track.id && !isAttentionMode && !isNotebookMode;
             return (
-              <div key={track.id} className="relative group">
-                <button onClick={() => { setIsGlobalPerformanceMode(false); setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 pr-24 flex items-center text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${!isGlobalPerformanceMode && activeTrack === track.id && !isAttentionMode && !isNotebookMode ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
+              <div key={track.id} data-active={isTrackActive ? 'true' : 'false'} className="rk-sidebar-track-row relative group">
+                <button onClick={() => { setIsGlobalPerformanceMode(false); setSelectedCategory(null); sessionStorage.removeItem('reino_selectedCategory'); onSelectTrack(track.id); setFolderPath([]); setIsAttentionMode(false); setIsNotebookMode(false); }} className={`py-3.5 px-6 pr-24 flex items-center text-sm font-bold transition-colors border-l-4 w-full text-left cursor-pointer ${isTrackActive ? (theme === 'light' ? 'border-sky-600 bg-sky-50 text-sky-700' : 'border-[#00a8e1] bg-[#00a8e1]/10 text-texto') : 'border-transparent text-opaco hover:bg-hover hover:text-texto'}`}>
                   <span className="truncate">{track.name}</span>
                 </button>
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="rk-sidebar-track-actions absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button
+                    type="button"
+                    data-pinned={isPinned ? 'true' : 'false'}
                     onClick={(e) => handleTogglePinTrack(e, track.id)}
-                    className={`p-1 rounded transition-colors cursor-pointer ${theme === 'light' ? 'text-opaco hover:text-sky-600' : 'text-opaco hover:text-[#00a8e1]'}`}
+                    className={`rk-sidebar-track-act-btn p-1.5 rounded-lg transition-colors cursor-pointer ${theme === 'light' ? 'text-opaco hover:text-sky-600' : 'text-opaco hover:text-[#00a8e1]'}`}
                     title={isPinned ? 'Desafixar' : 'Colocar em 1º lugar'}
                   >
                     <Pin size={14} />
                   </button>
-                  <button onClick={(e) => handleRenameTrack(e, track.id, track.name)} className={`p-1 rounded transition-colors cursor-pointer ${theme === 'light' ? 'text-opaco hover:text-sky-600' : 'text-opaco hover:text-[#00a8e1]'}`} title="Renomear"><PencilLine size={14} /></button>
-                  <button onClick={(e) => handleDeleteTrack(e, track.id)} className="p-1 rounded text-opaco hover:text-red-500 transition-colors cursor-pointer" title="Excluir"><Trash2 size={14} /></button>
+                  <button
+                    type="button"
+                    onClick={(e) => handleRenameTrack(e, track.id, track.name)}
+                    className={`rk-sidebar-track-act-btn p-1.5 rounded-lg transition-colors cursor-pointer ${theme === 'light' ? 'text-opaco hover:text-sky-600' : 'text-opaco hover:text-[#00a8e1]'}`}
+                    title="Renomear"
+                  >
+                    <PencilLine size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    data-danger="true"
+                    onClick={(e) => handleDeleteTrack(e, track.id)}
+                    className="rk-sidebar-track-act-btn p-1.5 rounded-lg text-opaco hover:text-red-500 transition-colors cursor-pointer"
+                    title="Excluir"
+                  >
+                    <Trash2 size={14} />
+                  </button>
                 </div>
               </div>
             );
@@ -2396,9 +2457,12 @@ const bgImages = [
                       ? <span>Você tem <strong className="text-texto">{dailyMissions.dueFlashcards} flashcards</strong> agendados para hoje pela curva de esquecimento.</span> 
                       : <span>Tudo limpo! Você não tem flashcards pendentes para revisar hoje.</span>}
                   </p>
-                  <button 
-                    onClick={() => dailyMissions.dueFlashcards > 0 ? onQuickStart('flashcards', 'daily_review', 'fsrs') : alert("Você já revisou tudo por hoje!")}
-                    className={`w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-colors cursor-pointer relative z-10 shadow-sm ${dailyMissions.dueFlashcards > 0 ? (theme === 'light' ? 'bg-orange-600 text-white hover:bg-orange-700' : 'bg-orange-500 text-white hover:bg-orange-600') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
+                  <button
+ type="button"
+ data-state={dailyMissions.dueFlashcards > 0 ? 'active' : 'done'}
+ data-tone="orange"
+ onClick={() => dailyMissions.dueFlashcards > 0 ? onQuickStart('flashcards', 'daily_review', 'fsrs') : alert("Você já revisou tudo por hoje!")}
+ className={`rk-mission-btn w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer relative z-10 shadow-sm ${dailyMissions.dueFlashcards > 0 ? (theme === 'light' ? 'bg-orange-600 text-white hover:bg-orange-700' : 'bg-orange-500 text-white hover:bg-orange-600') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
                     {dailyMissions.dueFlashcards > 0 ? <><Play size={16} className="fill-current" /> Revisar Agora</> : <><CheckSquare size={16} /> Tudo Feito</>}
                   </button>
                 </div>
@@ -2418,9 +2482,12 @@ const bgImages = [
                       ? <span>O sistema separou <strong className="text-texto">{dailyMissions.missedQuestions} questões</strong> recentes que você errou para refazer.</span>
                       : <span>Mandou bem! Você não tem questões pendentes no caderno de erros.</span>}
                   </p>
-                  <button 
-                    onClick={() => dailyMissions.missedQuestions > 0 ? onQuickStart('questions', 'error_notebook', 'errors') : alert("Seu caderno de erros está vazio!")}
-                    className={`w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-colors cursor-pointer relative z-10 shadow-sm ${dailyMissions.missedQuestions > 0 ? (theme === 'light' ? 'bg-sky-600 text-white hover:bg-sky-700' : 'bg-[#00a8e1] text-white hover:bg-sky-500') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
+                  <button
+ type="button"
+ data-state={dailyMissions.missedQuestions > 0 ? 'active' : 'done'}
+ data-tone="sky"
+ onClick={() => dailyMissions.missedQuestions > 0 ? onQuickStart('questions', 'error_notebook', 'errors') : alert("Seu caderno de erros está vazio!")}
+ className={`rk-mission-btn w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer relative z-10 shadow-sm ${dailyMissions.missedQuestions > 0 ? (theme === 'light' ? 'bg-sky-600 text-white hover:bg-sky-700' : 'bg-[#00a8e1] text-white hover:bg-sky-500') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
                     {dailyMissions.missedQuestions > 0 ? <><Play size={16} className="fill-current" /> Refazer Questões</> : <><CheckSquare size={16} /> Sem Erros</>}
                   </button>
                 </div>
@@ -2440,9 +2507,12 @@ const bgImages = [
                       ? <span>Identificamos fraquezas! Veja <strong className="text-texto">{dailyMissions.recommendedMindmaps} mapas mentais</strong> recomendados para a sua base teórica.</span>
                       : <span>Sua base está sólida! Nenhuma recomendação de teoria pendente.</span>}
                   </p>
-                  <button 
-                    onClick={() => dailyMissions.recommendedMindmaps > 0 ? setMindmapViewerConfig({ itemIds: dailyMissions.recommendedMindmapIds }) : alert("Sua base teórica está em dia!")}
-                    className={`w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-colors cursor-pointer relative z-10 shadow-sm ${dailyMissions.recommendedMindmaps > 0 ? (theme === 'light' ? 'bg-fundo border border-amber-300 text-amber-700 hover:bg-amber-600 hover:text-white' : 'bg-superficie border border-yellow-500/50 text-yellow-500 hover:bg-yellow-500 hover:text-white') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
+                  <button
+ type="button"
+ data-state={dailyMissions.recommendedMindmaps > 0 ? 'active' : 'done'}
+ data-tone="amber"
+ onClick={() => dailyMissions.recommendedMindmaps > 0 ? setMindmapViewerConfig({ itemIds: dailyMissions.recommendedMindmapIds }) : alert("Sua base teórica está em dia!")}
+ className={`rk-mission-btn w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer relative z-10 shadow-sm ${dailyMissions.recommendedMindmaps > 0 ? (theme === 'light' ? 'bg-fundo border border-amber-300 text-amber-700 hover:bg-amber-600 hover:text-white' : 'bg-superficie border border-yellow-500/50 text-yellow-500 hover:bg-yellow-500 hover:text-white') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
                     {dailyMissions.recommendedMindmaps > 0 ? <><Play size={16} className="fill-current" /> Ver Recomendação</> : <><CheckSquare size={16} /> Base Sólida</>}
                   </button>
                 </div>
@@ -2462,9 +2532,12 @@ const bgImages = [
                       ? <span>Identificamos fraquezas! Leia <strong className="text-texto">{dailyMissions.recommendedNotes} notas de estudo</strong> sugeridas para reforçar sua base.</span>
                       : <span>Sua teoria está em dia! Nenhuma nota pendente sugerida.</span>}
                   </p>
-                  <button 
-                    onClick={() => dailyMissions.recommendedNotes > 0 ? setNoteViewerConfig({ itemIds: dailyMissions.recommendedNoteIds }) : alert("Suas anotações estão em dia!")}
-                    className={`w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-colors cursor-pointer relative z-10 shadow-sm ${dailyMissions.recommendedNotes > 0 ? (theme === 'light' ? 'bg-fundo border border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white' : 'bg-superficie border border-emerald-500/50 text-emerald-500 hover:bg-emerald-500 hover:text-white') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
+                  <button
+ type="button"
+ data-state={dailyMissions.recommendedNotes > 0 ? 'active' : 'done'}
+ data-tone="emerald"
+ onClick={() => dailyMissions.recommendedNotes > 0 ? setNoteViewerConfig({ itemIds: dailyMissions.recommendedNoteIds }) : alert("Suas anotações estão em dia!")}
+ className={`rk-mission-btn w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer relative z-10 shadow-sm ${dailyMissions.recommendedNotes > 0 ? (theme === 'light' ? 'bg-fundo border border-emerald-300 text-emerald-700 hover:bg-emerald-600 hover:text-white' : 'bg-superficie border border-emerald-500/50 text-emerald-500 hover:bg-emerald-500 hover:text-white') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda hover:bg-white' : 'bg-fundo text-opaco border border-borda')}`}>
                     {dailyMissions.recommendedNotes > 0 ? <><Play size={16} className="fill-current" /> Ler Anotações</> : <><CheckSquare size={16} /> Base Sólida</>}
                   </button>
                 </div>
@@ -2480,13 +2553,16 @@ const bgImages = [
                     </div>
                   </div>
                   <p className="text-opaco text-xs md:text-sm mb-6 flex-1 transition-colors duration-300 relative z-10 whitespace-normal">Um mix perfeito de <strong className="text-texto">10 questões e 10 flashcards</strong> gerado aleatoriamente para o seu treino de hoje.</p>
-                  <button 
-                    onClick={() => onQuickStart(
-                      'simulado_misto', 
-                      dailyMissions.topicsForToday.length > 0 ? 'topic' : 'daily_challenge', 
-                      dailyMissions.topicsForToday.length > 0 ? dailyMissions.topicsForToday.join(',') : 'mix'
-                    )}
-                    className={`w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-colors cursor-pointer relative z-10 shadow-sm ${theme === 'light' ? 'bg-fundo border border-purple-300 text-purple-700 hover:bg-purple-600 hover:text-white' : 'bg-superficie border border-purple-500/50 text-purple-500 hover:bg-purple-500 hover:text-white'}`}>
+                  <button
+ type="button"
+ data-state="active"
+ data-tone="purple"
+ onClick={() => onQuickStart(
+  'simulado_misto',
+  dailyMissions.topicsForToday.length > 0 ? 'topic' : 'daily_challenge',
+  dailyMissions.topicsForToday.length > 0 ? dailyMissions.topicsForToday.join(',') : 'mix'
+ )}
+ className={`rk-mission-btn w-full py-2.5 md:py-3 rounded-xl text-xs md:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer relative z-10 shadow-sm ${theme === 'light' ? 'bg-fundo border border-purple-300 text-purple-700 hover:bg-purple-600 hover:text-white' : 'bg-superficie border border-purple-500/50 text-purple-500 hover:bg-purple-500 hover:text-white'}`}>
                     <Play size={16} className="fill-current" /> Iniciar Desafio
                   </button>
                 </div>
@@ -2748,7 +2824,7 @@ const bgImages = [
                     </div>
 
                     {/* Selecionar */}
-                    <button onClick={() => setIsSelectionMode(!isSelectionMode)} className={`flex items-center justify-center h-[36px] md:h-auto md:w-auto md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border min-w-0 ${!isAttentionMode && !isNotebookMode ? 'flex-1 md:flex-none' : 'w-[36px] shrink-0'} ${isSelectionMode ? (theme === 'light' ? 'bg-sky-600 text-white border-sky-600 shadow-sm' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : 'bg-superficie text-opaco border-borda hover:text-texto shadow-sm'}`} title="Selecionar Itens">
+                    <button onClick={() => { if (isSelectionMode) { setIsSelectionMode(false); setSelectedIds([]); } else { setIsSelectionMode(true); } }} className={`flex items-center justify-center h-[36px] md:h-auto md:w-auto md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border min-w-0 ${!isAttentionMode && !isNotebookMode ? 'flex-1 md:flex-none' : 'w-[36px] shrink-0'} ${isSelectionMode ? (theme === 'light' ? 'bg-sky-600 text-white border-sky-600 shadow-sm' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : 'bg-superficie text-opaco border-borda hover:text-texto shadow-sm'}`} title="Selecionar Itens">
                       <CheckSquare size={15} className="md:w-4 md:h-4"/> <span className="hidden md:inline ml-2">Selecionar</span>
                     </button>
 
@@ -2859,9 +2935,10 @@ const bgImages = [
                           
                           return (
                             <div key={file.id} data-item-id={file.id}
-                              onTouchStart={() => handleItemTouchStart(file.id)}
+                              onTouchStart={(e) => handleItemTouchStart(e, file.id)}
                               onTouchMove={handleItemTouchMove}
                               onTouchEnd={handleItemTouchEnd}
+                              onTouchCancel={handleItemTouchEnd}
                               onClick={() => { if (justFinishedDragRef.current) return; isSelectionMode && toggleSelection(file.id); }} 
                               className={`rk-file-card bg-superficie border flex relative group transition-all duration-300 overflow-visible cursor-pointer flex-row items-center justify-between p-3 pl-4 rounded-xl shadow-sm border-l-[4px] select-none ${isFlashcard ? (theme === 'light' ? 'border-borda border-l-orange-500 hover:border-orange-300' : 'border-borda border-l-orange-500/50 hover:border-orange-500') : isMindmap ? (theme === 'light' ? 'border-borda border-l-amber-500 hover:border-amber-300' : 'border-borda border-l-yellow-500/50 hover:border-yellow-500') : isNote ? (theme === 'light' ? 'border-borda border-l-emerald-500 hover:border-emerald-300' : 'border-borda border-l-emerald-500/50 hover:border-emerald-500') : (theme === 'light' ? 'border-borda border-l-sky-500 hover:border-sky-300' : 'border-borda border-l-[#00a8e1]/50 hover:border-[#00a8e1]')} ${isSelected ? (theme === 'light' ? 'bg-sky-50 border-sky-300 border-l-sky-600' : 'bg-[#00a8e1]/5 border-[#00a8e1]/30 border-l-[#00a8e1]') : ''} ${activeMenu === file.id ? 'z-50' : 'z-10'}`}>
                               
@@ -2947,9 +3024,10 @@ const bgImages = [
                       
                       return (
                         <div key={item.id} data-item-id={item.id}
-                          onTouchStart={() => handleItemTouchStart(item.id)}
+                          onTouchStart={(e) => handleItemTouchStart(e, item.id)}
                           onTouchMove={handleItemTouchMove}
                           onTouchEnd={handleItemTouchEnd}
+                          onTouchCancel={handleItemTouchEnd}
                           onClick={() => { if (justFinishedDragRef.current) return; handleOpenFolder(item); }} 
                           className={`rk-folder-card bg-superficie shadow-sm flex relative group cursor-pointer transition-all overflow-visible duration-300 select-none
                        ${viewMode === 'grid' ? 'flex-col rounded-2xl min-h-[130px] md:min-h-[150px]' : 'flex-row items-center justify-between p-2 pr-3 md:pr-4 rounded-xl w-full min-w-0'}
@@ -2978,19 +3056,18 @@ const bgImages = [
                           <div className={viewMode === 'grid' ? `mt-auto px-4 py-2.5 md:py-3 rounded-b-2xl flex items-center justify-between relative z-20 border-t border-borda transition-colors ${theme === 'light' ? 'bg-fundo' : 'bg-fundo/60'}` : "flex items-center gap-1 md:gap-2 relative z-50 shrink-0 ml-2"}>
                             
                             {viewMode === 'grid' ? (
-                              <div className="flex gap-1 md:gap-2 opacity-100 md:opacity-60 md:group-hover:opacity-100 transition-opacity">
-                                <button onClick={(e) => handleDeepFolderPlay(e, 'questions', item)} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-[#00a8e1] hover:text-white bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Resolver Questões"><Target size={16} /></button>
-                                <button onClick={(e) => handleDeepFolderPlay(e, 'flashcards', item)} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-orange-100 hover:text-orange-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-orange-500/10 hover:text-orange-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Estudar Flashcards"><Zap size={16} /></button>
-                                <button onClick={(e) => handleDeepFolderPlay(e, 'mindmap_viewer', item)} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-amber-100 hover:text-amber-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-yellow-500/10 hover:text-yellow-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Mapas Mentais"><Network size={16} /></button>
-                                <button onClick={(e) => handleDeepFolderPlay(e, 'notes_viewer', item)} className={`p-1.5 md:p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-emerald-100 hover:text-emerald-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-emerald-500/10 hover:text-emerald-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Notas de Estudo"><BookOpen size={16} /></button>
+                              <div className="flex gap-1 md:gap-2 opacity-100 md:opacity-75 md:group-hover:opacity-100 transition-opacity">
+                                <button type="button" data-kind="question" onClick={(e) => handleDeepFolderPlay(e, 'questions', item)} className={`rk-folder-type-btn p-1.5 md:p-2 rounded-lg text-opaco transition-all cursor-pointer ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-[#00a8e1] hover:text-white bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Resolver Questões"><Target size={16} /></button>
+                                <button type="button" data-kind="flashcard" onClick={(e) => handleDeepFolderPlay(e, 'flashcards', item)} className={`rk-folder-type-btn p-1.5 md:p-2 rounded-lg text-opaco transition-all cursor-pointer ${theme === 'light' ? 'hover:bg-orange-100 hover:text-orange-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-orange-500/10 hover:text-orange-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Estudar Flashcards"><Zap size={16} /></button>
+                                <button type="button" data-kind="mindmap" onClick={(e) => handleDeepFolderPlay(e, 'mindmap_viewer', item)} className={`rk-folder-type-btn p-1.5 md:p-2 rounded-lg text-opaco transition-all cursor-pointer ${theme === 'light' ? 'hover:bg-amber-100 hover:text-amber-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-yellow-500/10 hover:text-yellow-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Mapas Mentais"><Network size={16} /></button>
+                                <button type="button" data-kind="note" onClick={(e) => handleDeepFolderPlay(e, 'notes_viewer', item)} className={`rk-folder-type-btn p-1.5 md:p-2 rounded-lg text-opaco transition-all cursor-pointer ${theme === 'light' ? 'hover:bg-emerald-100 hover:text-emerald-600 bg-white shadow-sm border border-borda md:bg-transparent md:border-transparent md:shadow-none' : 'hover:bg-emerald-500/10 hover:text-emerald-500 bg-superficie border border-borda md:bg-transparent md:border-transparent'}`} title="Notas de Estudo"><BookOpen size={16} /></button>
                               </div>
                             ) : (
-                              // No modo lista, os atalhos somem no mobile para dar espaço ao nome longo, mas aparecem no PC!
                               <div className={`hidden md:flex gap-1 transition-opacity ${activeMenu === item.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'}`}>
-                                <button onClick={(e) => handleDeepFolderPlay(e, 'questions', item)} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 bg-white shadow-sm border border-borda' : 'hover:bg-[#00a8e1] hover:text-white bg-fundo border border-borda'}`} title="Resolver Questões"><Target size={16} /></button>
-                                <button onClick={(e) => handleDeepFolderPlay(e, 'flashcards', item)} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-orange-100 hover:text-orange-600 bg-white shadow-sm border border-borda' : 'hover:bg-orange-500/10 hover:text-orange-500 bg-fundo border border-borda'}`} title="Estudar Flashcards"><Zap size={16} /></button>
-                                <button onClick={(e) => handleDeepFolderPlay(e, 'mindmap_viewer', item)} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-amber-100 hover:text-amber-600 bg-white shadow-sm border border-borda' : 'hover:bg-yellow-500/10 hover:text-yellow-500 bg-fundo border border-borda'}`} title="Mapas Mentais"><Network size={16} /></button>
-                                <button onClick={(e) => handleDeepFolderPlay(e, 'notes_viewer', item)} className={`p-2 rounded-lg text-opaco transition-all ${theme === 'light' ? 'hover:bg-emerald-100 hover:text-emerald-600 bg-white shadow-sm border border-borda' : 'hover:bg-emerald-500/10 hover:text-emerald-500 bg-fundo border border-borda'}`} title="Notas de Estudo"><BookOpen size={16} /></button>
+                                <button type="button" data-kind="question" onClick={(e) => handleDeepFolderPlay(e, 'questions', item)} className={`rk-folder-type-btn p-2 rounded-lg text-opaco transition-all cursor-pointer ${theme === 'light' ? 'hover:bg-sky-100 hover:text-sky-600 bg-white shadow-sm border border-borda' : 'hover:bg-[#00a8e1] hover:text-white bg-fundo border border-borda'}`} title="Resolver Questões"><Target size={16} /></button>
+                                <button type="button" data-kind="flashcard" onClick={(e) => handleDeepFolderPlay(e, 'flashcards', item)} className={`rk-folder-type-btn p-2 rounded-lg text-opaco transition-all cursor-pointer ${theme === 'light' ? 'hover:bg-orange-100 hover:text-orange-600 bg-white shadow-sm border border-borda' : 'hover:bg-orange-500/10 hover:text-orange-500 bg-fundo border border-borda'}`} title="Estudar Flashcards"><Zap size={16} /></button>
+                                <button type="button" data-kind="mindmap" onClick={(e) => handleDeepFolderPlay(e, 'mindmap_viewer', item)} className={`rk-folder-type-btn p-2 rounded-lg text-opaco transition-all cursor-pointer ${theme === 'light' ? 'hover:bg-amber-100 hover:text-amber-600 bg-white shadow-sm border border-borda' : 'hover:bg-yellow-500/10 hover:text-yellow-500 bg-fundo border border-borda'}`} title="Mapas Mentais"><Network size={16} /></button>
+                                <button type="button" data-kind="note" onClick={(e) => handleDeepFolderPlay(e, 'notes_viewer', item)} className={`rk-folder-type-btn p-2 rounded-lg text-opaco transition-all cursor-pointer ${theme === 'light' ? 'hover:bg-emerald-100 hover:text-emerald-600 bg-white shadow-sm border border-borda' : 'hover:bg-emerald-500/10 hover:text-emerald-500 bg-fundo border border-borda'}`} title="Notas de Estudo"><BookOpen size={16} /></button>
                               </div>
                             )}
 
@@ -3125,9 +3202,10 @@ const bgImages = [
                           
                           return (
                             <div key={file.id} data-item-id={file.id}
-                              onTouchStart={() => handleItemTouchStart(file.id)}
+                              onTouchStart={(e) => handleItemTouchStart(e, file.id)}
                               onTouchMove={handleItemTouchMove}
                               onTouchEnd={handleItemTouchEnd}
+                              onTouchCancel={handleItemTouchEnd}
                               onClick={() => { if (justFinishedDragRef.current) return; isSelectionMode && toggleSelection(file.id); }} 
                               className={`rk-file-card bg-superficie border flex relative group transition-all duration-300 overflow-visible cursor-pointer flex-row items-center justify-between p-3 pl-4 rounded-xl shadow-sm border-l-[4px] select-none ${isFlashcard ? (theme === 'light' ? 'border-borda border-l-orange-500 hover:border-orange-300' : 'border-borda border-l-orange-500/50 hover:border-orange-500') : isMindmap ? (theme === 'light' ? 'border-borda border-l-amber-500 hover:border-amber-300' : 'border-borda border-l-yellow-500/50 hover:border-yellow-500') : isNote ? (theme === 'light' ? 'border-borda border-l-emerald-500 hover:border-emerald-300' : 'border-borda border-l-emerald-500/50 hover:border-emerald-500') : (theme === 'light' ? 'border-borda border-l-sky-500 hover:border-sky-300' : 'border-borda border-l-[#00a8e1]/50 hover:border-[#00a8e1]')} ${isSelected ? (theme === 'light' ? 'bg-sky-50 border-sky-300 border-l-sky-600' : 'bg-[#00a8e1]/5 border-[#00a8e1]/30 border-l-[#00a8e1]') : ''} ${activeMenu === file.id ? 'z-50' : 'z-10'}`}>
                               
@@ -3225,25 +3303,36 @@ const bgImages = [
         )}
       </main>
 
-      {/* BARRA FLUTUANTE DE SELEÇÃO GLOBAL */}
-      {isSelectionMode && selectedIds.length > 0 && (
-        <div className={`fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 md:left-[calc(50%+135px)] bg-superficie border border-borda px-3 md:px-6 py-2 md:py-4 rounded-full shadow-[0_10px_40px_rgba(0,0,0,0.2)] z-[9999] flex items-center justify-between md:justify-start gap-1 md:gap-6 animate-in slide-in-from-bottom-10 transition-colors duration-300 w-max max-w-[95vw] md:w-auto overflow-x-auto hide-scrollbar`}>
-          <span className={`font-black text-sm md:text-lg whitespace-nowrap px-1 ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}>{selectedIds.length} <span className="font-medium text-[10px] md:text-sm text-opaco">itens</span></span>
-          <div className="w-px h-5 md:h-6 bg-borda shrink-0 mx-1 md:mx-0" />
-          <button onClick={handleSelectAll} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Selecionar Tudo"><List size={16}/> <span className="hidden md:inline">Selecionar Tudo</span></button>
-          
-          {/* O NOVO BOTÃO TÁTICO DE ABRIR A SELEÇÃO */}
-          <div className="w-px h-5 md:h-6 bg-borda shrink-0 mx-1 md:mx-0" />
-          <button onClick={handlePlaySelected} className={`flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 font-bold text-xs md:text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0 ${theme === 'light' ? 'text-sky-600 hover:text-sky-700' : 'text-[#00a8e1] hover:text-sky-400'}`} title="Abrir Seleção"><Play size={16} className="fill-current"/> <span className="hidden md:inline">Abrir Seleção</span></button>
-          <div className="w-px h-5 md:h-6 bg-borda shrink-0 mx-1 md:mx-0" />
-          
-          <button onClick={(e) => openMoveCopyModal(e, "move")} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Mover"><ArrowRightLeft size={16}/> <span className="hidden md:inline">Mover</span></button>
-          <button onClick={(e) => openMoveCopyModal(e, "copy")} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-colors whitespace-nowrap shrink-0" title="Copiar"><Copy size={16}/> <span className="hidden md:inline">Copiar</span></button>
-          <button onClick={handleBulkDelete} disabled={isProcessingAction} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:gap-2 text-red-500 hover:text-red-600 font-bold text-xs md:text-sm cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap shrink-0" title="Excluir">
-             {isProcessingAction ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16}/>} <span className="hidden md:inline">Excluir</span>
+      {/* BARRA FLUTUANTE DE SELEÇÃO GLOBAL (Blindada para nunca vazar na Home) */}
+      {(activeTrack || isAttentionMode || isNotebookMode) && !isGlobalPerformanceMode && viewMode !== 'map' && isSelectionMode && selectedIds.length > 0 && (
+        <div className="rk-selection-bar fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 md:left-[calc(50%+135px)] bg-superficie border border-borda px-3 md:px-5 py-2 md:py-3 rounded-full shadow-[0_10px_40px_rgba(0,0,0,0.2)] z-[9999] flex items-center justify-between md:justify-start gap-1 md:gap-4 animate-in slide-in-from-bottom-10 transition-colors duration-300 w-max max-w-[95vw] md:w-auto overflow-x-auto rk-hide-scroll">
+          <span className={`rk-sel-count font-black text-sm md:text-base whitespace-nowrap px-1.5 ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+            {selectedIds.length} <span className="font-semibold text-[10px] md:text-xs text-opaco">itens</span>
+          </span>
+          <div className="rk-sel-divider w-px h-5 md:h-6 bg-borda shrink-0 mx-0.5" />
+          <button type="button" onClick={handleSelectAll} className="rk-sel-btn flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:px-2.5 md:py-1.5 md:gap-1.5 rounded-xl text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-all whitespace-nowrap shrink-0" title="Selecionar Tudo">
+            <List size={16} /> <span className="hidden md:inline">Selecionar Tudo</span>
           </button>
-          <div className="w-px h-5 md:h-6 bg-borda shrink-0 mx-1 md:mx-0" />
-          <button onClick={() => {setIsSelectionMode(false); setSelectedIds([]);}} className="flex items-center justify-center w-8 h-8 md:w-auto md:h-auto text-opaco hover:bg-hover hover:text-texto rounded-full transition-colors cursor-pointer shrink-0"><X size={16} className="md:w-[18px] md:h-[18px]"/></button>
+
+          <div className="rk-sel-divider w-px h-5 md:h-6 bg-borda shrink-0 mx-0.5" />
+          <button type="button" onClick={handlePlaySelected} className={`rk-sel-play-btn flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:px-3 md:py-1.5 md:gap-1.5 rounded-xl font-bold text-xs md:text-sm cursor-pointer transition-all whitespace-nowrap shrink-0 ${theme === 'light' ? 'text-sky-600 hover:text-sky-700' : 'text-[#00a8e1] hover:text-sky-400'}`} title="Abrir Seleção">
+            <Play size={15} className="fill-current" /> <span className="hidden md:inline">Abrir Seleção</span>
+          </button>
+          <div className="rk-sel-divider w-px h-5 md:h-6 bg-borda shrink-0 mx-0.5" />
+
+          <button type="button" onClick={(e) => openMoveCopyModal(e, "move")} className="rk-sel-btn flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:px-2.5 md:py-1.5 md:gap-1.5 rounded-xl text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-all whitespace-nowrap shrink-0" title="Mover">
+            <ArrowRightLeft size={16} /> <span className="hidden md:inline">Mover</span>
+          </button>
+          <button type="button" onClick={(e) => openMoveCopyModal(e, "copy")} className="rk-sel-btn flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:px-2.5 md:py-1.5 md:gap-1.5 rounded-xl text-opaco hover:text-texto font-bold text-xs md:text-sm cursor-pointer transition-all whitespace-nowrap shrink-0" title="Copiar">
+            <Copy size={16} /> <span className="hidden md:inline">Copiar</span>
+          </button>
+          <button type="button" onClick={handleBulkDelete} disabled={isProcessingAction} className="rk-sel-del-btn flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:px-2.5 md:py-1.5 md:gap-1.5 rounded-xl text-red-500 hover:text-red-600 font-bold text-xs md:text-sm cursor-pointer disabled:opacity-50 transition-all whitespace-nowrap shrink-0" title="Excluir">
+            {isProcessingAction ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} <span className="hidden md:inline">Excluir</span>
+          </button>
+          <div className="rk-sel-divider w-px h-5 md:h-6 bg-borda shrink-0 mx-0.5" />
+          <button type="button" onClick={() => { setIsSelectionMode(false); setSelectedIds([]); }} className="rk-sel-close-btn flex items-center justify-center w-8 h-8 rounded-full text-opaco hover:bg-hover hover:text-texto transition-all cursor-pointer shrink-0" title="Fechar seleção">
+            <X size={16} className="md:w-[18px] md:h-[18px]" />
+          </button>
         </div>
       )}
       

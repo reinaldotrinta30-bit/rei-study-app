@@ -1,4 +1,5 @@
 import { syncPlayerSkinWithSystemTheme } from './playerSkins';
+import { markPreferenceDirty } from './cloudPreferences';
 
 export type SystemThemeId =
   | 'dark'
@@ -154,6 +155,7 @@ export function saveAndApplySystemTheme(themeId: SystemThemeId): SystemThemeMeta
           detail: { systemTheme: meta.id, basePolarity: meta.basePolarity },
         })
       );
+      markPreferenceDirty('systemTheme');
     } catch {}
   }
 
@@ -193,13 +195,14 @@ export function loadMapBgFollowTheme(): boolean {
 }
 
 export function saveMapBgFollowTheme(enabled: boolean): void {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(
-      MAP_BG_FOLLOW_THEME_STORAGE_KEY,
-      enabled ? 'true' : 'false'
-    );
-  } catch {}
+ if (typeof window === 'undefined') return;
+ try {
+ localStorage.setItem(
+ MAP_BG_FOLLOW_THEME_STORAGE_KEY,
+ enabled ? 'true' : 'false'
+ );
+ markPreferenceDirty('mapBgFollowTheme');
+ } catch {}
 }
 
 export function getMapThemeBackdrop(themeId: SystemThemeId): MapThemeBackdrop {

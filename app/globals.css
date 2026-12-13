@@ -6095,3 +6095,1756 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
   border-color: var(--rk-accent) !important;
   background: var(--rk-accent-soft) !important;
 }
+
+/* ========================================================= */
+/* 8.18I IMPORTADOR INTELIGENTE (IMPORTER MASS)              */
+/* ========================================================= */
+
+/* Tema Claro */
+[data-system-theme="light"] .rk-im-dest-box,
+[data-system-theme="light"] .rk-im-folder-list,
+[data-system-theme="light"] .rk-im-code-area,
+[data-system-theme="light"] .rk-im-prompt-preview {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.13) !important;
+}
+
+/* Palco Quiz Show & Neo-Pop HQ */
+[data-system-theme="gameshow"] .rk-im-dest-box,
+[data-system-theme="neopop"] .rk-im-dest-box {
+  background: #fefce8 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.14) !important;
+}
+[data-system-theme="neopop"] .rk-im-dest-box {
+  background: #f8fafc !important;
+}
+
+[data-system-theme="gameshow"] .rk-im-folder-list,
+[data-system-theme="neopop"] .rk-im-folder-list,
+[data-system-theme="gameshow"] .rk-im-code-area,
+[data-system-theme="neopop"] .rk-im-code-area,
+[data-system-theme="gameshow"] .rk-im-prompt-preview,
+[data-system-theme="neopop"] .rk-im-prompt-preview {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-im-code-area,
+[data-system-theme="neopop"] .rk-im-code-area {
+  color: #065f46 !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-im-dest-box,
+[data-system-theme="cyber"] .rk-im-dest-box,
+[data-system-theme="duel"] .rk-im-folder-list,
+[data-system-theme="cyber"] .rk-im-folder-list,
+[data-system-theme="duel"] .rk-im-code-area,
+[data-system-theme="cyber"] .rk-im-code-area,
+[data-system-theme="duel"] .rk-im-prompt-preview,
+[data-system-theme="cyber"] .rk-im-prompt-preview {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+
+/* Sub-blocos do Estúdio de Prompts (contraste calibrado p/ Desktop e Mobile) */
+[data-system-theme="light"] .rk-im-pb-box {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.13) !important;
+}
+
+[data-system-theme="gameshow"] .rk-card .rk-im-pb-box {
+  background: #fefce8 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.14) !important;
+}
+[data-system-theme="gameshow"] .rk-modal-body .rk-im-pb-box,
+[data-system-theme="neopop"] .rk-im-pb-box {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.14) !important;
+}
+
+[data-system-theme="duel"] .rk-im-pb-box,
+[data-system-theme="cyber"] .rk-im-pb-box {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+
+/* ========================================================= */
+/* 8.18J CENTRAL DO CRONOGRAMA (TRACK PLANNER MODAL)         */
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+/* 1. TEMA CLARO */
+[data-system-theme="light"] .rk-tp-card,
+[data-system-theme="light"] .rk-tp-pause-banner,
+[data-system-theme="light"] .rk-tp-toolbar,
+[data-system-theme="light"] .rk-tp-table-wrap,
+[data-system-theme="light"] .rk-tp-acc-card,
+[data-system-theme="light"] .rk-tp-day-card {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04) !important;
+}
+[data-system-theme="light"] .rk-tp-table-head {
+  background: #eef2f7 !important;
+  border-bottom-color: rgba(15, 23, 42, 0.12) !important;
+}
+[data-system-theme="light"] .rk-tp-th-label { color: #0f172a !important; }
+[data-system-theme="light"] .rk-tp-th-btn { color: #475569 !important; }
+[data-system-theme="light"] .rk-tp-th-btn[data-active="true"] {
+  background: #e0f2fe !important;
+  color: #0369a1 !important;
+}
+[data-system-theme="light"] .rk-tp-header-select {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.8) !important;
+}
+
+/* 2. PALCO QUIZ SHOW & NEO-POP HQ */
+[data-system-theme="gameshow"] .rk-tp-step-badge,
+[data-system-theme="neopop"] .rk-tp-step-badge {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-step-bar[data-active="true"],
+[data-system-theme="neopop"] .rk-tp-step-bar[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+}
+
+[data-system-theme="gameshow"] .rk-tp-card,
+[data-system-theme="neopop"] .rk-tp-card,
+[data-system-theme="gameshow"] .rk-tp-pause-banner,
+[data-system-theme="neopop"] .rk-tp-pause-banner,
+[data-system-theme="gameshow"] .rk-tp-toolbar,
+[data-system-theme="neopop"] .rk-tp-toolbar,
+[data-system-theme="gameshow"] .rk-tp-day-card,
+[data-system-theme="neopop"] .rk-tp-day-card,
+[data-system-theme="gameshow"] .rk-tp-table-wrap,
+[data-system-theme="neopop"] .rk-tp-table-wrap,
+[data-system-theme="gameshow"] .rk-tp-acc-card,
+[data-system-theme="neopop"] .rk-tp-acc-card {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.16) !important;
+}
+[data-system-theme="gameshow"] .rk-tp-pause-banner,
+[data-system-theme="neopop"] .rk-tp-pause-banner {
+  background: #fef9c3 !important;
+  border-left: 5px solid #4c1d95 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-pause-icon,
+[data-system-theme="neopop"] .rk-tp-pause-icon {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #4c1d95 !important;
+}
+
+/* Cards de Dias da Semana (Ciclo de Estudos) */
+[data-system-theme="gameshow"] .rk-tp-day-header,
+[data-system-theme="neopop"] .rk-tp-day-header {
+  background: var(--rk-header-bg) !important;
+  color: #ffffff !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-disc-btn,
+[data-system-theme="neopop"] .rk-tp-disc-btn {
+  background: #f8fafc !important;
+  border: 1.5px solid #111827 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-disc-btn[data-selected="true"] {
+  background: #fef9c3 !important;
+  border: 2px solid #4c1d95 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-tp-disc-btn[data-selected="true"] {
+  background: #f5f3ff !important;
+  border: 2px solid #0f172a !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 0 #6d28d9 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-disc-check[data-selected="true"],
+[data-system-theme="neopop"] .rk-tp-disc-check[data-selected="true"] {
+  background: var(--rk-btn-bg) !important;
+  border-color: #111827 !important;
+  color: #ffffff !important;
+}
+
+/* Recorrência Avançada */
+[data-system-theme="gameshow"] .rk-tp-exc-row,
+[data-system-theme="neopop"] .rk-tp-exc-row {
+  background: #f8fafc !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-exc-row[data-custom="true"],
+[data-system-theme="neopop"] .rk-tp-exc-row[data-custom="true"] {
+  background: #fef9c3 !important;
+  border: 2px solid #4c1d95 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-stepper-btn,
+[data-system-theme="neopop"] .rk-tp-stepper-btn {
+  background: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+/* Grade de Tarefas (Tabela, Filtros e Accordions) */
+[data-system-theme="gameshow"] .rk-tp-table-head,
+[data-system-theme="neopop"] .rk-tp-table-head {
+  background: var(--rk-header-bg) !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-th-label,
+[data-system-theme="neopop"] .rk-tp-th-label,
+[data-system-theme="gameshow"] .rk-tp-th-btn,
+[data-system-theme="neopop"] .rk-tp-th-btn {
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-tp-th-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-tp-th-btn[data-active="true"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-filter-pop,
+[data-system-theme="neopop"] .rk-tp-filter-pop {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 5px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-cell-input,
+[data-system-theme="neopop"] .rk-tp-cell-input {
+  background: #ffffff !important;
+  border: 1.5px solid rgba(17, 24, 39, 0.38) !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-cell-input:focus,
+[data-system-theme="neopop"] .rk-tp-cell-input:focus {
+  border-color: #4c1d95 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-filter-btn,
+[data-system-theme="neopop"] .rk-tp-filter-btn,
+[data-system-theme="gameshow"] .rk-tp-hint-pill,
+[data-system-theme="neopop"] .rk-tp-hint-pill,
+[data-system-theme="gameshow"] .rk-tp-acc-badge,
+[data-system-theme="neopop"] .rk-tp-acc-badge {
+  background: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-filter-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-tp-filter-btn[data-active="true"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tp-header-select,
+[data-system-theme="neopop"] .rk-tp-header-select {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+/* 3. DESAFIO ARCADE & CYBER FOCUS */
+[data-system-theme="duel"] .rk-tp-step-badge,
+[data-system-theme="cyber"] .rk-tp-step-badge,
+[data-system-theme="duel"] .rk-tp-step-bar[data-active="true"],
+[data-system-theme="cyber"] .rk-tp-step-bar[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+}
+[data-system-theme="duel"] .rk-tp-card,
+[data-system-theme="cyber"] .rk-tp-card,
+[data-system-theme="duel"] .rk-tp-pause-banner,
+[data-system-theme="cyber"] .rk-tp-pause-banner,
+[data-system-theme="duel"] .rk-tp-toolbar,
+[data-system-theme="cyber"] .rk-tp-toolbar,
+[data-system-theme="duel"] .rk-tp-day-card,
+[data-system-theme="cyber"] .rk-tp-day-card,
+[data-system-theme="duel"] .rk-tp-table-wrap,
+[data-system-theme="cyber"] .rk-tp-table-wrap,
+[data-system-theme="duel"] .rk-tp-acc-card,
+[data-system-theme="cyber"] .rk-tp-acc-card {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-tp-day-header,
+[data-system-theme="cyber"] .rk-tp-day-header,
+[data-system-theme="duel"] .rk-tp-table-head,
+[data-system-theme="cyber"] .rk-tp-table-head {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-bottom-color: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-tp-disc-btn[data-selected="true"],
+[data-system-theme="cyber"] .rk-tp-disc-btn[data-selected="true"] {
+  background: var(--rk-accent-soft) !important;
+  border-color: var(--rk-accent) !important;
+  color: var(--rk-accent-text) !important;
+}
+[data-system-theme="duel"] .rk-tp-disc-check[data-selected="true"],
+[data-system-theme="cyber"] .rk-tp-disc-check[data-selected="true"] {
+  background: var(--rk-accent) !important;
+  border-color: var(--rk-accent) !important;
+  color: #041015 !important;
+}
+[data-system-theme="duel"] .rk-tp-cell-input,
+[data-system-theme="cyber"] .rk-tp-cell-input,
+[data-system-theme="duel"] .rk-tp-header-select,
+[data-system-theme="cyber"] .rk-tp-header-select {
+  background: var(--color-fundo) !important;
+  border-color: var(--color-borda-forte) !important;
+  color: var(--color-texto) !important;
+}
+[data-system-theme="duel"] .rk-tp-cell-input option,
+[data-system-theme="cyber"] .rk-tp-cell-input option,
+[data-system-theme="duel"] .rk-tp-header-select option,
+[data-system-theme="cyber"] .rk-tp-header-select option {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+/* ========================================================= */
+/* 8.18K PAINEL DE DESEMPENHO (TRACK PERFORMANCE MODAL)      */
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+/* 1. TEMA CLARO */
+[data-system-theme="light"] .rk-pf-kpi-card,
+[data-system-theme="light"] .rk-pf-rank-card,
+[data-system-theme="light"] .rk-pf-group-card,
+[data-system-theme="light"] .rk-pf-sub-card {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04) !important;
+}
+[data-system-theme="light"] .rk-pf-sub-list {
+  background: #f1f5f9 !important;
+}
+
+/* 2. PALCO QUIZ SHOW & NEO-POP HQ */
+[data-system-theme="gameshow"] .rk-pf-kpi-card,
+[data-system-theme="neopop"] .rk-pf-kpi-card,
+[data-system-theme="gameshow"] .rk-pf-rank-card,
+[data-system-theme="neopop"] .rk-pf-rank-card,
+[data-system-theme="gameshow"] .rk-pf-group-card,
+[data-system-theme="neopop"] .rk-pf-group-card,
+[data-system-theme="gameshow"] .rk-pf-sub-card,
+[data-system-theme="neopop"] .rk-pf-sub-card {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.18) !important;
+}
+
+[data-system-theme="gameshow"] .rk-pf-rank-num,
+[data-system-theme="neopop"] .rk-pf-rank-num {
+  background: #f1f5f9 !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pf-rank-num[data-top="true"],
+[data-system-theme="neopop"] .rk-pf-rank-num[data-top="true"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-pf-progress-track,
+[data-system-theme="neopop"] .rk-pf-progress-track {
+  background: rgba(17, 24, 39, 0.14) !important;
+}
+[data-system-theme="gameshow"] .rk-pf-progress-fill,
+[data-system-theme="neopop"] .rk-pf-progress-fill {
+  background: var(--rk-btn-bg) !important;
+}
+
+[data-system-theme="gameshow"] .rk-pf-group-head,
+[data-system-theme="neopop"] .rk-pf-group-head {
+  background: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-pf-group-card[data-expanded="true"] .rk-pf-group-head {
+  background: #fef9c3 !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="neopop"] .rk-pf-group-card[data-expanded="true"] .rk-pf-group-head {
+  background: #f5f3ff !important;
+  border-bottom: 2px solid #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-pf-group-icon,
+[data-system-theme="neopop"] .rk-pf-group-icon {
+  background: #f8fafc !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pf-group-icon[data-expanded="true"],
+[data-system-theme="neopop"] .rk-pf-group-icon[data-expanded="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pf-sub-list,
+[data-system-theme="neopop"] .rk-pf-sub-list {
+  background: var(--rk-modal-sidebar-bg) !important;
+}
+
+[data-system-theme="gameshow"] .rk-pf-play-btn,
+[data-system-theme="neopop"] .rk-pf-play-btn {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pf-pill,
+[data-system-theme="neopop"] .rk-pf-pill,
+[data-system-theme="gameshow"] .rk-pf-pill-err,
+[data-system-theme="neopop"] .rk-pf-pill-err,
+[data-system-theme="gameshow"] .rk-pf-status-pill,
+[data-system-theme="neopop"] .rk-pf-status-pill,
+[data-system-theme="gameshow"] .rk-pf-chevron,
+[data-system-theme="neopop"] .rk-pf-chevron {
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pf-status-pill[data-covered="true"],
+[data-system-theme="neopop"] .rk-pf-status-pill[data-covered="true"] {
+  background: #10b981 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-pf-status-pill[data-covered="false"],
+[data-system-theme="neopop"] .rk-pf-status-pill[data-covered="false"] {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+}
+
+/* 3. DESAFIO ARCADE & CYBER FOCUS */
+[data-system-theme="duel"] .rk-pf-kpi-card,
+[data-system-theme="cyber"] .rk-pf-kpi-card,
+[data-system-theme="duel"] .rk-pf-rank-card,
+[data-system-theme="cyber"] .rk-pf-rank-card,
+[data-system-theme="duel"] .rk-pf-group-card,
+[data-system-theme="cyber"] .rk-pf-group-card,
+[data-system-theme="duel"] .rk-pf-sub-card,
+[data-system-theme="cyber"] .rk-pf-sub-card {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-pf-progress-fill,
+[data-system-theme="cyber"] .rk-pf-progress-fill,
+[data-system-theme="duel"] .rk-pf-play-btn,
+[data-system-theme="cyber"] .rk-pf-play-btn,
+[data-system-theme="duel"] .rk-pf-group-icon[data-expanded="true"],
+[data-system-theme="cyber"] .rk-pf-group-icon[data-expanded="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border-color: var(--rk-accent) !important;
+}
+
+/* ========================================================= */
+/* 8.18L PESQUISA MESTRE / NOB (CHAT IA & SIDEBAR POR TEMA)  */
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+/* 1. TEMA CLARO */
+[data-system-theme="light"] .rk-nob-sidebar {
+  background: #f1f5f9 !important;
+  border-right-color: rgba(15, 23, 42, 0.12) !important;
+}
+[data-system-theme="light"] .rk-nob-hdr-btn {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 23, 42, 0.16) !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08) !important;
+}
+[data-system-theme="light"] .rk-nob-ctx-btn,
+[data-system-theme="light"] .rk-nob-provider-box,
+[data-system-theme="light"] .rk-nob-ctx-pill {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #0f172a !important;
+}
+[data-system-theme="light"] .rk-nob-action-btn:hover {
+  background: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06) !important;
+}
+
+/* 2. PALCO QUIZ SHOW & NEO-POP HQ */
+[data-system-theme="gameshow"] .rk-nob-sidebar,
+[data-system-theme="neopop"] .rk-nob-sidebar {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-right: 2.5px solid #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-nob-hdr-btn,
+[data-system-theme="neopop"] .rk-nob-hdr-btn,
+[data-system-theme="gameshow"] .rk-nob-ctx-pill,
+[data-system-theme="neopop"] .rk-nob-ctx-pill {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-nob-hdr-btn:active,
+[data-system-theme="neopop"] .rk-nob-hdr-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-nob-ctx-btn,
+[data-system-theme="neopop"] .rk-nob-ctx-btn,
+[data-system-theme="gameshow"] .rk-nob-provider-box,
+[data-system-theme="neopop"] .rk-nob-provider-box,
+[data-system-theme="gameshow"] .rk-nob-free-btn,
+[data-system-theme="neopop"] .rk-nob-free-btn {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-nob-ctx-btn[data-open="true"],
+[data-system-theme="gameshow"] .rk-nob-free-btn[data-active="true"] {
+  background: #fef9c3 !important;
+  border-color: #4c1d95 !important;
+  box-shadow: 0 3px 0 #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-nob-ctx-btn[data-open="true"],
+[data-system-theme="neopop"] .rk-nob-free-btn[data-active="true"] {
+  background: #f5f3ff !important;
+  border-color: #0f172a !important;
+  box-shadow: 0 3px 0 #6d28d9 !important;
+}
+
+[data-system-theme="gameshow"] .rk-nob-radar-btn,
+[data-system-theme="neopop"] .rk-nob-radar-btn {
+  background: #10b981 !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-nob-radar-btn:hover,
+[data-system-theme="neopop"] .rk-nob-radar-btn:hover {
+  background: #059669 !important;
+  transform: translateY(-1px);
+}
+
+[data-system-theme="gameshow"] .rk-nob-action-btn,
+[data-system-theme="neopop"] .rk-nob-action-btn {
+  border: 1.5px solid transparent !important;
+}
+[data-system-theme="gameshow"] .rk-nob-action-btn:hover,
+[data-system-theme="neopop"] .rk-nob-action-btn:hover {
+  background: #ffffff !important;
+  border-color: #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-nob-avatar,
+[data-system-theme="neopop"] .rk-nob-avatar {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-nob-tool-btn,
+[data-system-theme="neopop"] .rk-nob-tool-btn {
+  background: #fefce8 !important;
+  color: #111827 !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="neopop"] .rk-nob-tool-btn {
+  background: #f1f5f9 !important;
+}
+[data-system-theme="gameshow"] .rk-nob-send-btn[data-ready="true"],
+[data-system-theme="neopop"] .rk-nob-send-btn[data-ready="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-nob-attach-chip,
+[data-system-theme="neopop"] .rk-nob-attach-chip {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-nob-disclaimer {
+  color: #111827 !important;
+  font-weight: 700 !important;
+  opacity: 0.85 !important;
+}
+
+/* 3. DESAFIO ARCADE & CYBER FOCUS */
+[data-system-theme="duel"] .rk-nob-sidebar,
+[data-system-theme="cyber"] .rk-nob-sidebar {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-right-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-nob-hdr-btn,
+[data-system-theme="cyber"] .rk-nob-hdr-btn,
+[data-system-theme="duel"] .rk-nob-ctx-btn,
+[data-system-theme="cyber"] .rk-nob-ctx-btn,
+[data-system-theme="duel"] .rk-nob-provider-box,
+[data-system-theme="cyber"] .rk-nob-provider-box,
+[data-system-theme="duel"] .rk-nob-ctx-pill,
+[data-system-theme="cyber"] .rk-nob-ctx-pill {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-pill-border) !important;
+  color: var(--color-texto) !important;
+}
+[data-system-theme="duel"] .rk-nob-provider-select option,
+[data-system-theme="cyber"] .rk-nob-provider-select option {
+  background: #0f172a;
+  color: #ffffff;
+}
+[data-system-theme="duel"] .rk-nob-avatar,
+[data-system-theme="cyber"] .rk-nob-avatar,
+[data-system-theme="duel"] .rk-nob-send-btn[data-ready="true"],
+[data-system-theme="cyber"] .rk-nob-send-btn[data-ready="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+}
+
+/* Caixas de ferramentas de edição do RichTextarea (Fixa, Flutuante, Popover e Imagem) */
+[data-system-theme="light"] .rk-cr-toolbar-inline {
+  background: #f1f5f9 !important;
+  border-bottom-color: rgba(15, 23, 42, 0.12) !important;
+}
+[data-system-theme="light"] .rk-cr-float-toolbar,
+[data-system-theme="light"] .rk-cr-popover {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.16) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14) !important;
+}
+
+/* Palco Quiz Show & Neo-Pop HQ */
+[data-system-theme="gameshow"] .rk-cr-toolbar-inline {
+  background: #fef9c3 !important;
+  border-bottom: 2px solid #111827 !important;
+  opacity: 1 !important;
+}
+[data-system-theme="neopop"] .rk-cr-toolbar-inline {
+  background: #f1f5f9 !important;
+  border-bottom: 2px solid #0f172a !important;
+  opacity: 1 !important;
+}
+[data-system-theme="gameshow"] .rk-cr-float-toolbar,
+[data-system-theme="neopop"] .rk-cr-float-toolbar,
+[data-system-theme="gameshow"] .rk-cr-popover,
+[data-system-theme="neopop"] .rk-cr-popover {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 4px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cr-toolbar-btns button,
+[data-system-theme="neopop"] .rk-cr-toolbar-btns button,
+[data-system-theme="gameshow"] .rk-cr-float-toolbar button,
+[data-system-theme="neopop"] .rk-cr-float-toolbar button {
+  color: #111827 !important;
+  border-radius: 0.5rem;
+}
+[data-system-theme="gameshow"] .rk-cr-toolbar-btns button:hover,
+[data-system-theme="gameshow"] .rk-cr-float-toolbar button:hover {
+  background: #fef08a !important;
+  color: #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-cr-toolbar-btns button:hover,
+[data-system-theme="neopop"] .rk-cr-float-toolbar button:hover {
+  background: #ede9fe !important;
+  color: #6d28d9 !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-cr-toolbar-inline,
+[data-system-theme="cyber"] .rk-cr-toolbar-inline {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-bottom-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-cr-float-toolbar,
+[data-system-theme="cyber"] .rk-cr-float-toolbar,
+[data-system-theme="duel"] .rk-cr-popover,
+[data-system-theme="cyber"] .rk-cr-popover {
+  background: var(--rk-card-bg) !important;
+  border: 1.5px solid var(--rk-accent) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55) !important;
+}
+[data-system-theme="duel"] .rk-cr-toolbar-btns button:hover,
+[data-system-theme="cyber"] .rk-cr-toolbar-btns button:hover,
+[data-system-theme="duel"] .rk-cr-float-toolbar button:hover,
+[data-system-theme="cyber"] .rk-cr-float-toolbar button:hover {
+  background: var(--rk-accent-soft) !important;
+  color: var(--rk-accent-text) !important;
+}
+
+/* ========================================================= */
+/* 8.18M DASHBOARD: BOTÕES DE MISSÕES, HOVER DOS ÍCONES DE   */
+/* PASTA & BARRA FLUTUANTE DE SELEÇÃO POR TEMA               */
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+/* ---------- 1. BOTÕES DAS MISSÕES DIÁRIAS ---------- */
+
+/* Tema Claro */
+[data-system-theme="light"] .rk-mission-btn[data-state="active"][data-tone="purple"] {
+  background: #6d28d9 !important;
+  color: #ffffff !important;
+  border: 1px solid #5b21b6 !important;
+}
+[data-system-theme="light"] .rk-mission-btn[data-state="active"][data-tone="amber"] {
+  background: #d97706 !important;
+  color: #ffffff !important;
+  border: 1px solid #b45309 !important;
+}
+[data-system-theme="light"] .rk-mission-btn[data-state="active"][data-tone="emerald"] {
+  background: #059669 !important;
+  color: #ffffff !important;
+  border: 1px solid #047857 !important;
+}
+
+/* Palco Quiz Show & Neo-Pop HQ (3D tátil com cor semântica) */
+[data-system-theme="gameshow"] .rk-mission-btn,
+[data-system-theme="neopop"] .rk-mission-btn {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-mission-btn:active,
+[data-system-theme="neopop"] .rk-mission-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-mission-btn[data-state="done"],
+[data-system-theme="neopop"] .rk-mission-btn[data-state="done"] {
+  background: #fefce8 !important;
+  color: #475569 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.35) !important;
+}
+[data-system-theme="neopop"] .rk-mission-btn[data-state="done"] {
+  background: #f1f5f9 !important;
+}
+[data-system-theme="gameshow"] .rk-mission-btn[data-state="active"][data-tone="orange"],
+[data-system-theme="neopop"] .rk-mission-btn[data-state="active"][data-tone="orange"] {
+  background: #f97316 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-mission-btn[data-state="active"][data-tone="sky"],
+[data-system-theme="neopop"] .rk-mission-btn[data-state="active"][data-tone="sky"] {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-mission-btn[data-state="active"][data-tone="amber"],
+[data-system-theme="neopop"] .rk-mission-btn[data-state="active"][data-tone="amber"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-mission-btn[data-state="active"][data-tone="emerald"],
+[data-system-theme="neopop"] .rk-mission-btn[data-state="active"][data-tone="emerald"] {
+  background: #10b981 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-mission-btn[data-state="active"][data-tone="purple"],
+[data-system-theme="neopop"] .rk-mission-btn[data-state="active"][data-tone="purple"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-mission-btn[data-state="active"],
+[data-system-theme="cyber"] .rk-mission-btn[data-state="active"] {
+  border-width: 1.5px !important;
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.35) !important;
+}
+[data-system-theme="duel"] .rk-mission-btn[data-state="active"][data-tone="purple"],
+[data-system-theme="cyber"] .rk-mission-btn[data-state="active"][data-tone="purple"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border-color: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-mission-btn[data-state="done"],
+[data-system-theme="cyber"] .rk-mission-btn[data-state="done"] {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-color: var(--color-borda) !important;
+  color: var(--color-opaco) !important;
+}
+
+/* ---------- 2. HOVER DOS ÍCONES DE TIPO NAS PASTAS ---------- */
+
+/* Palco Quiz Show & Neo-Pop HQ */
+[data-system-theme="gameshow"] .rk-folder-type-btn,
+[data-system-theme="neopop"] .rk-folder-type-btn {
+  border: 2px solid transparent !important;
+  color: #334155 !important;
+  transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease !important;
+}
+[data-system-theme="gameshow"] .rk-folder-type-btn:hover,
+[data-system-theme="neopop"] .rk-folder-type-btn:hover {
+  border-color: #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+  transform: translateY(-1px);
+}
+[data-system-theme="gameshow"] .rk-folder-type-btn[data-kind="question"]:hover,
+[data-system-theme="neopop"] .rk-folder-type-btn[data-kind="question"]:hover {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-folder-type-btn[data-kind="flashcard"]:hover,
+[data-system-theme="neopop"] .rk-folder-type-btn[data-kind="flashcard"]:hover {
+  background: #f97316 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-folder-type-btn[data-kind="mindmap"]:hover,
+[data-system-theme="neopop"] .rk-folder-type-btn[data-kind="mindmap"]:hover {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-folder-type-btn[data-kind="note"]:hover,
+[data-system-theme="neopop"] .rk-folder-type-btn[data-kind="note"]:hover {
+  background: #10b981 !important;
+  color: #ffffff !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-folder-type-btn,
+[data-system-theme="cyber"] .rk-folder-type-btn {
+  border: 1.5px solid transparent !important;
+}
+[data-system-theme="duel"] .rk-folder-type-btn[data-kind="question"]:hover,
+[data-system-theme="cyber"] .rk-folder-type-btn[data-kind="question"]:hover {
+  background: rgba(14, 165, 233, 0.2) !important;
+  border-color: #38bdf8 !important;
+  color: #38bdf8 !important;
+}
+[data-system-theme="duel"] .rk-folder-type-btn[data-kind="flashcard"]:hover,
+[data-system-theme="cyber"] .rk-folder-type-btn[data-kind="flashcard"]:hover {
+  background: rgba(249, 115, 22, 0.2) !important;
+  border-color: #fb923c !important;
+  color: #fb923c !important;
+}
+[data-system-theme="duel"] .rk-folder-type-btn[data-kind="mindmap"]:hover,
+[data-system-theme="cyber"] .rk-folder-type-btn[data-kind="mindmap"]:hover {
+  background: rgba(250, 204, 21, 0.2) !important;
+  border-color: #facc15 !important;
+  color: #facc15 !important;
+}
+[data-system-theme="duel"] .rk-folder-type-btn[data-kind="note"]:hover,
+[data-system-theme="cyber"] .rk-folder-type-btn[data-kind="note"]:hover {
+  background: rgba(16, 185, 129, 0.2) !important;
+  border-color: #34d399 !important;
+  color: #34d399 !important;
+}
+
+/* ---------- 3. BARRA FLUTUANTE DE SELEÇÃO GLOBAL ---------- */
+
+/* Tema Claro */
+[data-system-theme="light"] .rk-selection-bar {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border: 1px solid rgba(15, 23, 42, 0.16) !important;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16) !important;
+}
+[data-system-theme="light"] .rk-sel-play-btn {
+  background: #e0f2fe !important;
+  color: #0369a1 !important;
+}
+
+/* Palco Quiz Show & Neo-Pop HQ */
+[data-system-theme="gameshow"] .rk-selection-bar {
+  background: #ffffff !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 5px 0 #111827 !important;
+}
+[data-system-theme="neopop"] .rk-selection-bar {
+  background: #ffffff !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 0 4px 0 #6d28d9, 0 7px 0 #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-sel-count,
+[data-system-theme="neopop"] .rk-sel-count {
+  color: #4c1d95 !important;
+}
+[data-system-theme="gameshow"] .rk-sel-divider,
+[data-system-theme="neopop"] .rk-sel-divider {
+  background: rgba(17, 24, 39, 0.2) !important;
+}
+[data-system-theme="gameshow"] .rk-sel-btn,
+[data-system-theme="neopop"] .rk-sel-btn,
+[data-system-theme="gameshow"] .rk-sel-close-btn,
+[data-system-theme="neopop"] .rk-sel-close-btn {
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-sel-btn:hover,
+[data-system-theme="gameshow"] .rk-sel-close-btn:hover {
+  background: #fef9c3 !important;
+}
+[data-system-theme="neopop"] .rk-sel-btn:hover,
+[data-system-theme="neopop"] .rk-sel-close-btn:hover {
+  background: #f5f3ff !important;
+}
+[data-system-theme="gameshow"] .rk-sel-play-btn,
+[data-system-theme="neopop"] .rk-sel-play-btn {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-sel-del-btn:hover,
+[data-system-theme="neopop"] .rk-sel-del-btn:hover {
+  background: #fee2e2 !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-selection-bar,
+[data-system-theme="cyber"] .rk-selection-bar {
+  background: var(--rk-card-bg) !important;
+  border: 1.5px solid var(--rk-accent) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6) !important;
+}
+[data-system-theme="duel"] .rk-sel-count,
+[data-system-theme="cyber"] .rk-sel-count {
+  color: var(--rk-accent-text) !important;
+}
+[data-system-theme="duel"] .rk-sel-play-btn,
+[data-system-theme="cyber"] .rk-sel-play-btn {
+  background: var(--rk-accent-soft) !important;
+  color: var(--rk-accent-text) !important;
+  border: 1px solid var(--rk-accent) !important;
+}
+
+/* ========================================================= */
+/* 8.18N FILTRO INTELIGENTE (FILTER PANEL)                   */
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+/* 1. TEMA CLARO */
+[data-system-theme="light"] .rk-fp-seg-wrap,
+[data-system-theme="light"] .rk-fp-card,
+[data-system-theme="light"] .rk-fp-node-card {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.13) !important;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04) !important;
+}
+[data-system-theme="light"] .rk-fp-leaf-list,
+[data-system-theme="light"] .rk-fp-manual-row {
+  background: #f8fafc !important;
+  border-top-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+/* 2. PALCO QUIZ SHOW & NEO-POP HQ (3D tátil + cor semântica por módulo) */
+[data-system-theme="gameshow"] .rk-fp-brand-icon,
+[data-system-theme="neopop"] .rk-fp-brand-icon,
+[data-system-theme="gameshow"] .rk-fp-start-btn,
+[data-system-theme="neopop"] .rk-fp-start-btn {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-fp-start-btn:active,
+[data-system-theme="neopop"] .rk-fp-start-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-fp-seg-wrap,
+[data-system-theme="neopop"] .rk-fp-seg-wrap,
+[data-system-theme="gameshow"] .rk-fp-card,
+[data-system-theme="neopop"] .rk-fp-card,
+[data-system-theme="gameshow"] .rk-fp-node-card,
+[data-system-theme="neopop"] .rk-fp-node-card {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.16) !important;
+}
+[data-system-theme="gameshow"] .rk-fp-leaf-list,
+[data-system-theme="gameshow"] .rk-fp-manual-row {
+  background: #fefce8 !important;
+  border-top: 2px solid #111827 !important;
+}
+[data-system-theme="neopop"] .rk-fp-leaf-list,
+[data-system-theme="neopop"] .rk-fp-manual-row {
+  background: #f8fafc !important;
+  border-top: 2px solid #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-fp-count-pill,
+[data-system-theme="neopop"] .rk-fp-count-pill {
+  background: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+  color: #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-fp-check-btn[data-checked="false"],
+[data-system-theme="neopop"] .rk-fp-check-btn[data-checked="false"] {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-fp-seg-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-fp-seg-btn[data-active="true"],
+[data-system-theme="gameshow"] .rk-fp-check-btn[data-checked="true"],
+[data-system-theme="neopop"] .rk-fp-check-btn[data-checked="true"] {
+  border: 1.5px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+/* Cores semânticas por módulo no Palco Quiz Show & Neo-Pop HQ */
+[data-system-theme="gameshow"] .rk-fp-brand-icon[data-kind="question"],
+[data-system-theme="neopop"] .rk-fp-brand-icon[data-kind="question"],
+[data-system-theme="gameshow"] .rk-fp-seg-btn[data-active="true"][data-kind="question"],
+[data-system-theme="neopop"] .rk-fp-seg-btn[data-active="true"][data-kind="question"],
+[data-system-theme="gameshow"] .rk-fp-check-btn[data-checked="true"][data-kind="question"],
+[data-system-theme="neopop"] .rk-fp-check-btn[data-checked="true"][data-kind="question"],
+[data-system-theme="gameshow"] .rk-fp-start-btn[data-kind="question"],
+[data-system-theme="neopop"] .rk-fp-start-btn[data-kind="question"] {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+}
+
+[data-system-theme="gameshow"] .rk-fp-brand-icon[data-kind="flashcard"],
+[data-system-theme="neopop"] .rk-fp-brand-icon[data-kind="flashcard"],
+[data-system-theme="gameshow"] .rk-fp-seg-btn[data-active="true"][data-kind="flashcard"],
+[data-system-theme="neopop"] .rk-fp-seg-btn[data-active="true"][data-kind="flashcard"],
+[data-system-theme="gameshow"] .rk-fp-check-btn[data-checked="true"][data-kind="flashcard"],
+[data-system-theme="neopop"] .rk-fp-check-btn[data-checked="true"][data-kind="flashcard"],
+[data-system-theme="gameshow"] .rk-fp-start-btn[data-kind="flashcard"],
+[data-system-theme="neopop"] .rk-fp-start-btn[data-kind="flashcard"] {
+  background: #f97316 !important;
+  color: #ffffff !important;
+}
+
+[data-system-theme="gameshow"] .rk-fp-brand-icon[data-kind="mindmap"],
+[data-system-theme="neopop"] .rk-fp-brand-icon[data-kind="mindmap"],
+[data-system-theme="gameshow"] .rk-fp-seg-btn[data-active="true"][data-kind="mindmap"],
+[data-system-theme="neopop"] .rk-fp-seg-btn[data-active="true"][data-kind="mindmap"],
+[data-system-theme="gameshow"] .rk-fp-check-btn[data-checked="true"][data-kind="mindmap"],
+[data-system-theme="neopop"] .rk-fp-check-btn[data-checked="true"][data-kind="mindmap"],
+[data-system-theme="gameshow"] .rk-fp-start-btn[data-kind="mindmap"],
+[data-system-theme="neopop"] .rk-fp-start-btn[data-kind="mindmap"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-fp-start-btn[data-kind="mindmap"] .rk-fp-start-badge,
+[data-system-theme="neopop"] .rk-fp-start-btn[data-kind="mindmap"] .rk-fp-start-badge {
+  background: rgba(17, 24, 39, 0.14) !important;
+  color: #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-fp-brand-icon[data-kind="note"],
+[data-system-theme="neopop"] .rk-fp-brand-icon[data-kind="note"],
+[data-system-theme="gameshow"] .rk-fp-seg-btn[data-active="true"][data-kind="note"],
+[data-system-theme="neopop"] .rk-fp-seg-btn[data-active="true"][data-kind="note"],
+[data-system-theme="gameshow"] .rk-fp-check-btn[data-checked="true"][data-kind="note"],
+[data-system-theme="neopop"] .rk-fp-check-btn[data-checked="true"][data-kind="note"],
+[data-system-theme="gameshow"] .rk-fp-start-btn[data-kind="note"],
+[data-system-theme="neopop"] .rk-fp-start-btn[data-kind="note"] {
+  background: #10b981 !important;
+  color: #ffffff !important;
+}
+
+/* 3. DESAFIO ARCADE & CYBER FOCUS */
+[data-system-theme="duel"] .rk-fp-seg-wrap,
+[data-system-theme="cyber"] .rk-fp-seg-wrap,
+[data-system-theme="duel"] .rk-fp-card,
+[data-system-theme="cyber"] .rk-fp-card,
+[data-system-theme="duel"] .rk-fp-node-card,
+[data-system-theme="cyber"] .rk-fp-node-card {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-fp-leaf-list,
+[data-system-theme="cyber"] .rk-fp-leaf-list,
+[data-system-theme="duel"] .rk-fp-manual-row,
+[data-system-theme="cyber"] .rk-fp-manual-row {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-top-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-fp-brand-icon[data-kind="question"],
+[data-system-theme="cyber"] .rk-fp-brand-icon[data-kind="question"] {
+  background: rgba(14, 165, 233, 0.2) !important;
+  border: 1.5px solid #38bdf8 !important;
+  color: #38bdf8 !important;
+}
+[data-system-theme="duel"] .rk-fp-brand-icon[data-kind="flashcard"],
+[data-system-theme="cyber"] .rk-fp-brand-icon[data-kind="flashcard"] {
+  background: rgba(249, 115, 22, 0.2) !important;
+  border: 1.5px solid #fb923c !important;
+  color: #fb923c !important;
+}
+[data-system-theme="duel"] .rk-fp-brand-icon[data-kind="mindmap"],
+[data-system-theme="cyber"] .rk-fp-brand-icon[data-kind="mindmap"] {
+  background: rgba(250, 204, 21, 0.2) !important;
+  border: 1.5px solid #facc15 !important;
+  color: #facc15 !important;
+}
+[data-system-theme="duel"] .rk-fp-brand-icon[data-kind="note"],
+[data-system-theme="cyber"] .rk-fp-brand-icon[data-kind="note"] {
+  background: rgba(16, 185, 129, 0.2) !important;
+  border: 1.5px solid #34d399 !important;
+  color: #34d399 !important;
+}
+[data-system-theme="duel"] .rk-fp-start-btn[data-kind="mindmap"],
+[data-system-theme="cyber"] .rk-fp-start-btn[data-kind="mindmap"] {
+  color: #0f172a !important;
+}
+
+/* ========================================================= */
+/* 8.18O PLAYER JUMP BAR & ORIENTATION LOCK POR TEMA         */
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+/* Remove setinhas nativas no input numérico do Salto Rápido */
+.rk-jump-input::-webkit-inner-spin-button,
+.rk-jump-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.rk-jump-input {
+  -moz-appearance: textfield;
+}
+
+/* ---------- 1. PLAYER JUMP BAR ---------- */
+
+/* Palco Quiz Show & Neo-Pop HQ */
+[data-system-theme="gameshow"] .rk-jump-input:not(.border-red-500),
+[data-system-theme="neopop"] .rk-jump-input:not(.border-red-500) {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.16) !important;
+}
+[data-system-theme="gameshow"] .rk-jump-btn-sec,
+[data-system-theme="neopop"] .rk-jump-btn-sec,
+[data-system-theme="gameshow"] .rk-jump-btn-center,
+[data-system-theme="neopop"] .rk-jump-btn-center {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-jump-btn-primary,
+[data-system-theme="neopop"] .rk-jump-btn-primary {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-jump-btn-center:hover {
+  background: #fef9c3 !important;
+}
+[data-system-theme="neopop"] .rk-jump-btn-center:hover {
+  background: #f5f3ff !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-jump-input:not(.border-red-500),
+[data-system-theme="cyber"] .rk-jump-input:not(.border-red-500),
+[data-system-theme="duel"] .rk-jump-btn-sec,
+[data-system-theme="cyber"] .rk-jump-btn-sec,
+[data-system-theme="duel"] .rk-jump-btn-center,
+[data-system-theme="cyber"] .rk-jump-btn-center {
+  background: var(--rk-card-bg) !important;
+  border: 1.5px solid var(--color-borda-forte) !important;
+  color: var(--color-texto) !important;
+}
+[data-system-theme="duel"] .rk-jump-btn-primary,
+[data-system-theme="cyber"] .rk-jump-btn-primary {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+}
+
+/* ---------- 2. ORIENTATION LOCK ---------- */
+
+/* Palco Quiz Show & Neo-Pop HQ */
+[data-system-theme="gameshow"] .rk-orient-card,
+[data-system-theme="neopop"] .rk-orient-card {
+  background: #ffffff !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 6px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-orient-circle,
+[data-system-theme="neopop"] .rk-orient-circle {
+  background: #fef9c3 !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 4px 0 #111827 !important;
+}
+[data-system-theme="neopop"] .rk-orient-circle {
+  background: #f5f3ff !important;
+}
+[data-system-theme="gameshow"] .rk-orient-icon,
+[data-system-theme="neopop"] .rk-orient-icon {
+  color: #4c1d95 !important;
+}
+[data-system-theme="gameshow"] .rk-orient-badge,
+[data-system-theme="neopop"] .rk-orient-badge {
+  background: var(--rk-btn-bg) !important;
+  border: 2px solid #111827 !important;
+  color: #ffffff !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-orient-card,
+[data-system-theme="cyber"] .rk-orient-card {
+  background: var(--rk-card-bg) !important;
+  border: 1.5px solid var(--rk-accent) !important;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55) !important;
+}
+[data-system-theme="duel"] .rk-orient-circle,
+[data-system-theme="cyber"] .rk-orient-circle {
+  background: var(--color-fundo) !important;
+  border: 1.5px solid var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-orient-icon,
+[data-system-theme="cyber"] .rk-orient-icon {
+  color: var(--rk-accent-text) !important;
+}
+[data-system-theme="duel"] .rk-orient-badge,
+[data-system-theme="cyber"] .rk-orient-badge {
+  background: var(--rk-btn-bg) !important;
+  border-color: var(--color-fundo) !important;
+  color: var(--rk-btn-text) !important;
+}
+
+/* ========================================================= */
+/* 8.18P HOME PERFORMANCE DASHBOARD (REFINO NOS TEMAS)       */
+/* ========================================================= */
+
+/* Palco Quiz Show & Neo-Pop HQ */
+[data-system-theme="gameshow"] .rk-hp-seg-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-hp-seg-btn[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 1.5px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-hp-sort-wrap,
+[data-system-theme="neopop"] .rk-hp-sort-wrap {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-hp-table-head {
+  background: #fef9c3 !important;
+  color: #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-hp-table-head {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-hp-topics-wrap {
+  background: #fefce8 !important;
+}
+[data-system-theme="neopop"] .rk-hp-topics-wrap {
+  background: #f8fafc !important;
+}
+[data-system-theme="gameshow"] .rk-hp-topic-row,
+[data-system-theme="neopop"] .rk-hp-topic-row {
+  background: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-hp-play-btn,
+[data-system-theme="neopop"] .rk-hp-play-btn {
+  background: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-hp-play-btn:hover,
+[data-system-theme="neopop"] .rk-hp-play-btn:hover {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-hp-seg-btn[data-active="true"],
+[data-system-theme="cyber"] .rk-hp-seg-btn[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border-color: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-hp-play-btn:hover,
+[data-system-theme="cyber"] .rk-hp-play-btn:hover {
+  border-color: var(--rk-accent) !important;
+  color: var(--rk-accent-text) !important;
+}
+
+/* Caixa de Filtros Avançados do HomePerformanceDashboard */
+[data-system-theme="gameshow"] .rk-hp-filter-top,
+[data-system-theme="gameshow"] .rk-hp-filter-mtabs {
+  background: #fef9c3 !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="neopop"] .rk-hp-filter-top,
+[data-system-theme="neopop"] .rk-hp-filter-mtabs {
+  background: #f1f5f9 !important;
+  border-bottom: 2px solid #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-hp-filter-cols > div,
+[data-system-theme="neopop"] .rk-hp-filter-cols > div {
+  border-color: rgba(17, 24, 39, 0.22) !important;
+}
+[data-system-theme="gameshow"] .rk-hp-type-pill[data-active="false"],
+[data-system-theme="neopop"] .rk-hp-type-pill[data-active="false"] {
+  background: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+  color: #111827 !important;
+}
+
+/* Itens da lista de Trilhas, Disciplinas e Tópicos (3D nítido) */
+[data-system-theme="gameshow"] .rk-hp-opt-btn[data-active="false"],
+[data-system-theme="neopop"] .rk-hp-opt-btn[data-active="false"] {
+  background: #ffffff !important;
+  border: 1.5px solid rgba(17, 24, 39, 0.35) !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-hp-opt-btn[data-active="false"]:hover {
+  background: #fefce8 !important;
+  border-color: #111827 !important;
+}
+[data-system-theme="neopop"] .rk-hp-opt-btn[data-active="false"]:hover {
+  background: #f8fafc !important;
+  border-color: #0f172a !important;
+}
+
+[data-system-theme="gameshow"] .rk-hp-opt-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-hp-opt-btn[data-active="true"] {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-hp-opt-btn[data-active="true"][data-tone="sky"],
+[data-system-theme="neopop"] .rk-hp-opt-btn[data-active="true"][data-tone="sky"] {
+  background: #e0f2fe !important;
+  border-left: 5px solid #0284c7 !important;
+  color: #0c4a6e !important;
+}
+[data-system-theme="gameshow"] .rk-hp-opt-btn[data-active="true"][data-tone="purple"],
+[data-system-theme="neopop"] .rk-hp-opt-btn[data-active="true"][data-tone="purple"] {
+  background: #f3e8ff !important;
+  border-left: 5px solid #6d28d9 !important;
+  color: #4c1d95 !important;
+}
+[data-system-theme="gameshow"] .rk-hp-opt-btn[data-active="true"][data-tone="emerald"],
+[data-system-theme="neopop"] .rk-hp-opt-btn[data-active="true"][data-tone="emerald"] {
+  background: #d1fae5 !important;
+  border-left: 5px solid #059669 !important;
+  color: #065f46 !important;
+}
+
+/* Checkboxes internos com contraste forte */
+[data-system-theme="gameshow"] .rk-hp-opt-check[data-active="false"],
+[data-system-theme="neopop"] .rk-hp-opt-check[data-active="false"] {
+  background: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-hp-opt-check[data-active="true"],
+[data-system-theme="neopop"] .rk-hp-opt-check[data-active="true"] {
+  border: 1.5px solid #111827 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-hp-opt-check[data-active="true"][data-tone="sky"],
+[data-system-theme="neopop"] .rk-hp-opt-check[data-active="true"][data-tone="sky"] {
+  background: #0284c7 !important;
+}
+[data-system-theme="gameshow"] .rk-hp-opt-check[data-active="true"][data-tone="purple"],
+[data-system-theme="neopop"] .rk-hp-opt-check[data-active="true"][data-tone="purple"] {
+  background: #6d28d9 !important;
+}
+[data-system-theme="gameshow"] .rk-hp-opt-check[data-active="true"][data-tone="emerald"],
+[data-system-theme="neopop"] .rk-hp-opt-check[data-active="true"][data-tone="emerald"] {
+  background: #059669 !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-hp-filter-top,
+[data-system-theme="cyber"] .rk-hp-filter-top,
+[data-system-theme="duel"] .rk-hp-filter-mtabs,
+[data-system-theme="cyber"] .rk-hp-filter-mtabs {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-bottom-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-hp-opt-btn[data-active="false"],
+[data-system-theme="cyber"] .rk-hp-opt-btn[data-active="false"] {
+  background: var(--color-fundo) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-hp-opt-btn[data-active="true"],
+[data-system-theme="cyber"] .rk-hp-opt-btn[data-active="true"] {
+  border-color: var(--rk-accent) !important;
+  background: var(--rk-accent-soft) !important;
+}
+
+/* ========================================================= */
+/* 8.18Q SIDEBAR: AÇÕES DA TRILHA ATIVA + TEXTO DO FLASHCARD */
+/* NO SIMULADOS PLAYER                                       */
+/* ========================================================= */
+
+/* ---------- 1. AÇÕES DA TRILHA NA SIDEBAR (DESKTOP) ---------- */
+
+/* Palco Quiz Show: ícones escuros sobre a barra amarela ativa */
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn,
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn svg {
+  color: #111827 !important;
+  stroke: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn:hover {
+  background: rgba(17, 24, 39, 0.14) !important;
+}
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn[data-danger="true"]:hover {
+  background: #dc2626 !important;
+}
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn[data-danger="true"]:hover,
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn[data-danger="true"]:hover svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+
+/* Palco Quiz Show: ícones claros sobre as trilhas inativas (fundo roxo) */
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="false"] .rk-sidebar-track-act-btn,
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="false"] .rk-sidebar-track-act-btn svg {
+  color: rgba(255, 255, 255, 0.85) !important;
+  stroke: rgba(255, 255, 255, 0.85) !important;
+}
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="false"] .rk-sidebar-track-act-btn:hover {
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="false"] .rk-sidebar-track-act-btn:hover,
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="false"] .rk-sidebar-track-act-btn:hover svg {
+  color: #facc15 !important;
+  stroke: #facc15 !important;
+}
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="false"] .rk-sidebar-track-act-btn[data-danger="true"]:hover,
+[data-system-theme="gameshow"] .rk-sidebar .rk-sidebar-track-row[data-active="false"] .rk-sidebar-track-act-btn[data-danger="true"]:hover svg {
+  color: #fca5a5 !important;
+  stroke: #fca5a5 !important;
+}
+
+/* Neo-Pop HQ: micro-pílula de alto contraste sobre o item selecionado */
+[data-system-theme="neopop"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn {
+  background: rgba(255, 255, 255, 0.9) !important;
+  border: 1.5px solid #0f172a !important;
+  color: #0f172a !important;
+}
+[data-system-theme="neopop"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn svg {
+  color: #0f172a !important;
+  stroke: #0f172a !important;
+}
+[data-system-theme="neopop"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn[data-danger="true"]:hover {
+  background: #ef4444 !important;
+}
+[data-system-theme="neopop"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn[data-danger="true"]:hover svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn,
+[data-system-theme="cyber"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn,
+[data-system-theme="duel"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn svg,
+[data-system-theme="cyber"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn svg {
+  color: var(--rk-accent-text, #f8fafc) !important;
+  stroke: var(--rk-accent-text, #f8fafc) !important;
+}
+[data-system-theme="duel"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn:hover,
+[data-system-theme="cyber"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+[data-system-theme="duel"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn[data-danger="true"]:hover svg,
+[data-system-theme="cyber"] .rk-sidebar .rk-sidebar-track-row[data-active="true"] .rk-sidebar-track-act-btn[data-danger="true"]:hover svg {
+  color: #f87171 !important;
+  stroke: #f87171 !important;
+}
+
+/* ---------- 2. TIPOGRAFIA DO FLASHCARD NO SIMULADOS PLAYER ---------- */
+.rk-sim-flashcard-text {
+  text-align: center !important;
+  font-weight: 700 !important;
+  line-height: 1.55 !important;
+  font-size: 1.25rem !important; /* text-xl */
+  letter-spacing: -0.01em;
+}
+@media (min-width: 768px) {
+  .rk-sim-flashcard-text {
+    font-size: 1.5rem !important; /* md:text-2xl */
+  }
+}
+.rk-sim-flashcard-text ul {
+  list-style-type: disc !important;
+  padding-left: 1.5rem !important;
+  text-align: left !important;
+}
+.rk-sim-flashcard-text ol {
+  list-style-type: decimal !important;
+  padding-left: 1.5rem !important;
+  text-align: left !important;
+}
+[data-system-theme="gameshow"] .rk-sim-flashcard-text,
+[data-system-theme="neopop"] .rk-sim-flashcard-text {
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-sim-flashcard-text strong,
+[data-system-theme="neopop"] .rk-sim-flashcard-text strong {
+  color: #000000 !important;
+  font-weight: 900 !important;
+}
+
+/* ========================================================= */
+/* 8.18R TELAS DE RESULTADOS & ANÁLISE DE ERROS DOS PLAYERS  */
+/* (StudyPlayer, FlashcardPlayer, MixPlayer, SimuladosPlayer)*/
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+/* ---------- 1. TEMA CLARO ---------- */
+[data-system-theme="light"] .rk-res-card,
+[data-system-theme="light"] .rk-an-item-card,
+[data-system-theme="light"] .rk-an-pagination {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06) !important;
+}
+[data-system-theme="light"] .rk-res-kpi,
+[data-system-theme="light"] .rk-res-time-box,
+[data-system-theme="light"] .rk-an-exp-box,
+[data-system-theme="light"] .rk-an-fc-front {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+[data-system-theme="light"] .rk-an-banner {
+  background: #ffffff !important;
+  border-color: #c4b5fd !important;
+  box-shadow: 0 6px 20px rgba(109, 40, 217, 0.08) !important;
+}
+
+/* ---------- 2. PALCO QUIZ SHOW & NEO-POP HQ ---------- */
+[data-system-theme="gameshow"] .rk-res-back-btn,
+[data-system-theme="gameshow"] .rk-res-header-title,
+[data-system-theme="neopop"] .rk-res-back-btn,
+[data-system-theme="neopop"] .rk-res-header-title {
+  color: #ffffff !important;
+}
+
+[data-system-theme="gameshow"] .rk-res-card,
+[data-system-theme="neopop"] .rk-res-card,
+[data-system-theme="gameshow"] .rk-an-item-card,
+[data-system-theme="neopop"] .rk-an-item-card,
+[data-system-theme="gameshow"] .rk-an-pagination,
+[data-system-theme="neopop"] .rk-an-pagination {
+  background: #ffffff !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 5px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-res-kpi,
+[data-system-theme="neopop"] .rk-res-kpi {
+  background: #fefce8 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.2) !important;
+}
+[data-system-theme="neopop"] .rk-res-kpi {
+  background: #f8fafc !important;
+}
+
+[data-system-theme="gameshow"] .rk-res-time-box,
+[data-system-theme="neopop"] .rk-res-time-box {
+  background: #fef9c3 !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="neopop"] .rk-res-time-box {
+  background: #f5f3ff !important;
+}
+
+[data-system-theme="gameshow"] .rk-res-status-badge,
+[data-system-theme="neopop"] .rk-res-status-badge {
+  background: #10b981 !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-res-section-icon,
+[data-system-theme="neopop"] .rk-res-section-icon {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-res-btn-sec,
+[data-system-theme="neopop"] .rk-res-btn-sec {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-res-btn-sec:hover {
+  background: #fef9c3 !important;
+}
+[data-system-theme="neopop"] .rk-res-btn-sec:hover {
+  background: #f5f3ff !important;
+}
+
+[data-system-theme="gameshow"] .rk-res-btn-primary,
+[data-system-theme="neopop"] .rk-res-btn-primary {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 4px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-res-btn-primary:active,
+[data-system-theme="neopop"] .rk-res-btn-primary:active,
+[data-system-theme="gameshow"] .rk-res-btn-sec:active,
+[data-system-theme="neopop"] .rk-res-btn-sec:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #111827 !important;
+}
+
+/* Tela de Análise (Banner, Paginação, Itens e Gabarito) */
+[data-system-theme="gameshow"] .rk-an-banner {
+  background: #ffffff !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 4px 0 #111827 !important;
+}
+[data-system-theme="neopop"] .rk-an-banner {
+  background: #f5f3ff !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 0 4px 0 #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-an-banner-icon,
+[data-system-theme="neopop"] .rk-an-banner-icon {
+  color: #4c1d95 !important;
+}
+[data-system-theme="gameshow"] .rk-an-banner-title,
+[data-system-theme="neopop"] .rk-an-banner-title {
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-an-banner-sub,
+[data-system-theme="neopop"] .rk-an-banner-sub {
+  color: #475569 !important;
+}
+
+[data-system-theme="gameshow"] .rk-an-page-nav,
+[data-system-theme="neopop"] .rk-an-page-nav,
+[data-system-theme="gameshow"] .rk-an-page-btn,
+[data-system-theme="neopop"] .rk-an-page-btn {
+  background: #f8fafc !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-an-page-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-an-page-btn[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+}
+
+[data-system-theme="gameshow"] .rk-an-item-head {
+  background: #fef9c3 !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="neopop"] .rk-an-item-head {
+  background: #f1f5f9 !important;
+  border-bottom: 2px solid #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-an-item-tag,
+[data-system-theme="neopop"] .rk-an-item-tag,
+[data-system-theme="gameshow"] .rk-an-status-pill,
+[data-system-theme="neopop"] .rk-an-status-pill {
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-an-status-pill[data-status="wrong"],
+[data-system-theme="neopop"] .rk-an-status-pill[data-status="wrong"] {
+  background: #ef4444 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-an-status-pill[data-status="doubt"],
+[data-system-theme="neopop"] .rk-an-status-pill[data-status="doubt"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-an-status-pill[data-status="skipped"],
+[data-system-theme="neopop"] .rk-an-status-pill[data-status="skipped"] {
+  background: #ffffff !important;
+  color: #334155 !important;
+}
+
+[data-system-theme="gameshow"] .rk-an-opt,
+[data-system-theme="neopop"] .rk-an-opt {
+  border: 2px solid rgba(17, 24, 39, 0.32) !important;
+  background: #f8fafc !important;
+}
+[data-system-theme="gameshow"] .rk-an-opt[data-state="correct"],
+[data-system-theme="neopop"] .rk-an-opt[data-state="correct"] {
+  background: #ecfdf5 !important;
+  border: 2px solid #059669 !important;
+  box-shadow: 0 3px 0 #059669 !important;
+}
+[data-system-theme="gameshow"] .rk-an-opt[data-state="wrong"],
+[data-system-theme="neopop"] .rk-an-opt[data-state="wrong"] {
+  background: #fef2f2 !important;
+  border: 2px solid #dc2626 !important;
+  box-shadow: 0 3px 0 #dc2626 !important;
+}
+[data-system-theme="gameshow"] .rk-an-exp-box,
+[data-system-theme="neopop"] .rk-an-exp-box,
+[data-system-theme="gameshow"] .rk-an-fc-front,
+[data-system-theme="neopop"] .rk-an-fc-front {
+  background: #fefce8 !important;
+  border: 2px solid #111827 !important;
+}
+[data-system-theme="neopop"] .rk-an-exp-box,
+[data-system-theme="neopop"] .rk-an-fc-front {
+  background: #f8fafc !important;
+}
+[data-system-theme="gameshow"] .rk-an-fc-back,
+[data-system-theme="neopop"] .rk-an-fc-back {
+  background: #fff7ed !important;
+  border: 2px solid #ea580c !important;
+}
+
+/* ---------- 3. DESAFIO ARCADE & CYBER FOCUS ---------- */
+[data-system-theme="duel"] .rk-res-card,
+[data-system-theme="cyber"] .rk-res-card,
+[data-system-theme="duel"] .rk-an-item-card,
+[data-system-theme="cyber"] .rk-an-item-card,
+[data-system-theme="duel"] .rk-an-pagination,
+[data-system-theme="cyber"] .rk-an-pagination {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-res-kpi,
+[data-system-theme="cyber"] .rk-res-kpi,
+[data-system-theme="duel"] .rk-res-time-box,
+[data-system-theme="cyber"] .rk-res-time-box,
+[data-system-theme="duel"] .rk-an-exp-box,
+[data-system-theme="cyber"] .rk-an-exp-box,
+[data-system-theme="duel"] .rk-an-fc-front,
+[data-system-theme="cyber"] .rk-an-fc-front {
+  background: var(--color-fundo) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-an-banner,
+[data-system-theme="cyber"] .rk-an-banner {
+  background: var(--rk-accent-soft) !important;
+  border-color: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-an-item-head,
+[data-system-theme="cyber"] .rk-an-item-head {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-bottom-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-res-btn-primary,
+[data-system-theme="cyber"] .rk-res-btn-primary,
+[data-system-theme="duel"] .rk-an-page-btn[data-active="true"],
+[data-system-theme="cyber"] .rk-an-page-btn[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-btn-shadow) !important;
+}
+[data-system-theme="duel"] .rk-res-btn-sec,
+[data-system-theme="cyber"] .rk-res-btn-sec {
+  background: var(--color-fundo) !important;
+  border-color: var(--color-borda-forte) !important;
+  color: var(--color-texto) !important;
+}

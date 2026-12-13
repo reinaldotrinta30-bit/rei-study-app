@@ -684,26 +684,30 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
       <input type="file" multiple ref={fileInputRef} className="hidden" onChange={handleFileSelect} accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" />
       
       {/* HEADER ELEVADO COM DEGRADÊ */}
-      <header className={`rk-page-header flex justify-between items-center p-4 md:p-6 border-b z-10 shadow-sm shrink-0 relative transition-colors duration-300 ${isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent border-sky-200/60' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'}`}>
+      <header className={`rk-page-header flex justify-between items-center p-3.5 md:p-5 border-b z-10 shadow-sm shrink-0 relative transition-colors duration-300 ${isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent border-sky-200/60' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'}`}>
         <div className="flex-1 flex justify-start z-20">
           <button 
+            type="button"
             onClick={() => isPromptBuilderOpen ? setIsPromptBuilderOpen(false) : handleSafeClose()} 
-            className="rk-modal-close flex items-center justify-center w-9 h-9 md:w-10 md:h-10 text-opaco hover:text-texto bg-hover hover:bg-borda rounded-full transition-colors cursor-pointer"
+            className={`rk-pl-back-btn flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-xl transition-all cursor-pointer border ${isLight ? 'text-opaco hover:text-texto bg-white/80 hover:bg-white border-borda shadow-sm' : 'text-opaco hover:text-texto bg-hover hover:bg-borda border-white/10'}`}
+            title="Voltar"
+            aria-label="Voltar"
           >
-            <ArrowLeft size={20} />
+            <ArrowLeft size={19} />
           </button>
         </div>
         <div className="flex items-center gap-2 md:gap-3 shrink-0">
-          <div className={`w-8 h-8 md:w-10 md:h-10 rounded-xl flex items-center justify-center transition-colors ${isLight ? 'bg-white border border-borda shadow-sm text-sky-600' : 'bg-[#00a8e1]/10 text-[#00a8e1]'}`}>
+          <div className={`rk-pl-brand-icon w-8 h-8 md:w-10 md:h-10 rounded-xl flex items-center justify-center transition-colors ${isLight ? 'bg-white border border-borda shadow-sm text-sky-600' : 'bg-[#00a8e1]/10 text-[#00a8e1]'}`}>
             <Code2 size={18} className="md:w-5 md:h-5" />
           </div>
-          <span className="text-texto font-black text-sm md:text-xl tracking-wider uppercase transition-colors hidden sm:block">IMPORTAÇÃO INTELIGENTE (IA)</span>
-          <span className="text-texto font-black text-sm tracking-wider uppercase transition-colors sm:hidden">IMPORTAR (IA)</span>
+          <span className="rk-pl-title text-texto font-black text-sm md:text-xl tracking-wider uppercase transition-colors hidden sm:block">IMPORTAÇÃO INTELIGENTE (IA)</span>
+          <span className="rk-pl-title text-texto font-black text-sm tracking-wider uppercase transition-colors sm:hidden">IMPORTAR (IA)</span>
         </div>
-        <div className="flex-1 flex justify-end">
+        <div className="flex-1 flex justify-end z-20">
           <button 
+            type="button"
             onClick={() => setIsPromptBuilderOpen(!isPromptBuilderOpen)}
-            className={`rk-btn-primary flex items-center justify-center md:gap-2 w-9 h-9 md:w-auto md:h-auto md:px-4 md:py-2 rounded-lg transition-all font-bold text-xs md:text-sm cursor-pointer shadow-sm ${
+            className={`rk-btn-primary rk-gm-btn-primary flex items-center justify-center md:gap-2 w-9 h-9 md:w-auto md:h-10 md:px-4 rounded-xl transition-all font-bold text-xs md:text-sm cursor-pointer shadow-sm ${
               isPromptBuilderOpen 
                 ? (isLight ? 'bg-fundo text-opaco hover:text-texto border border-borda' : 'bg-white/5 text-[#8197a4] hover:text-white border border-white/10')
                 : (isLight ? 'bg-sky-600 text-white hover:bg-sky-700' : 'bg-[#00a8e1]/10 text-[#00a8e1] border border-[#00a8e1]/30 hover:bg-[#00a8e1] hover:text-white shadow-[0_0_15px_rgba(0,168,225,0.2)]')
@@ -719,7 +723,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
         </div>
       </header>
 
-      <main className="rk-page flex-1 overflow-y-auto p-4 md:p-10 custom-scrollbar flex justify-center relative bg-fundo transition-colors">
+      <main className="rk-page rk-gm-scroll flex-1 overflow-y-auto p-4 md:p-10 flex justify-center relative bg-fundo transition-colors">
         <div className="w-full max-w-[900px] flex flex-col gap-6 md:gap-8 pb-20">
           
           {/* BLOCO DE IMPORTAÇÃO (Oculto no Desktop se o Prompt estiver aberto) */}
@@ -729,41 +733,47 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
             </h2>
 
             {/* SELETOR DE PASTA E MODO */}
-            <div className={`mb-6 p-4 md:p-5 rounded-2xl border transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-fundo border-borda'}`}>
+            <div className="rk-im-dest-box mb-6 p-4 md:p-5 rounded-2xl border transition-colors shadow-sm bg-fundo border-borda">
               
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-                <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider block">1. Selecione o Destino</label>
+                <label className="rk-st-kicker text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider block">1. Selecione o Destino</label>
                 
                 {/* TOGGLE MODO: Trilhas ou Cadernos */}
-                <div className={`flex p-1 rounded-xl border transition-colors ${isLight ? 'bg-superficie border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                <div className={`rk-sc-seg-wrap flex p-1 rounded-xl gap-1 border transition-colors ${isLight ? 'bg-superficie border-borda' : 'bg-[#0f171e] border-white/5'}`}>
                    <button 
+                     type="button"
+                     data-active={destMode === 'tracks' ? 'true' : 'false'}
+                     data-tone="sky"
                      onClick={() => { setDestMode('tracks'); setDestPath([]); }} 
-                     className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${destMode === 'tracks' ? (isLight ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
+                     className={`rk-sc-seg-btn flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${destMode === 'tracks' ? (isLight ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
                    >
                      <Crown size={14} /> Trilhas
                    </button>
                    <button 
+                     type="button"
+                     data-active={destMode === 'notebooks' ? 'true' : 'false'}
+                     data-tone="purple"
                      onClick={() => { setDestMode('notebooks'); setDestPath([]); }} 
-                     className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${destMode === 'notebooks' ? (isLight ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-500 text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
+                     className={`rk-sc-seg-btn flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${destMode === 'notebooks' ? (isLight ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-500 text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
                    >
                      <BookOpen size={14} /> Cadernos
                    </button>
                 </div>
               </div>
 
-              <div className="flex gap-2 bg-superficie border border-borda p-3 rounded-xl overflow-x-auto mb-3 items-center shrink-0 hide-scrollbar transition-colors">
-                 <button onClick={() => setDestPath([])} className={`p-1 rounded transition text-opaco cursor-pointer ${isLight ? 'hover:bg-sky-100 hover:text-sky-600' : 'hover:bg-white/10 hover:text-[#00a8e1]'}`}>
+              <div className="rk-pl-breadcrumb rk-hide-scroll flex gap-2 bg-superficie border border-borda p-3 rounded-xl overflow-x-auto mb-3 items-center shrink-0 transition-colors">
+                 <button type="button" onClick={() => setDestPath([])} className={`p-1 rounded transition text-opaco cursor-pointer ${isLight ? 'hover:bg-sky-100 hover:text-sky-600' : 'hover:bg-white/10 hover:text-[#00a8e1]'}`}>
                    {destMode === 'tracks' ? <Crown size={18}/> : <BookOpen size={18}/>}
                  </button>
                  {destPath.map((p, i) => (
                     <React.Fragment key={p.id}>
                       <ChevronRight size={18} className="text-opaco shrink-0" />
-                      <button onClick={() => setDestPath(destPath.slice(0, i+1))} className={`whitespace-nowrap text-sm font-bold text-texto transition cursor-pointer ${isLight ? 'hover:text-sky-600' : 'hover:text-[#00a8e1]'}`}>{p.name}</button>
+                      <button type="button" onClick={() => setDestPath(destPath.slice(0, i+1))} className={`whitespace-nowrap text-sm font-bold text-texto transition cursor-pointer ${isLight ? 'hover:text-sky-600' : 'hover:text-[#00a8e1]'}`}>{p.name}</button>
                     </React.Fragment>
                  ))}
               </div>
 
-              <div className="h-[140px] md:h-[200px] overflow-y-auto bg-superficie rounded-xl border border-borda p-2 hide-scrollbar md:custom-scrollbar relative transition-colors shadow-inner">
+              <div className="rk-im-folder-list rk-gm-scroll h-[140px] md:h-[200px] overflow-y-auto bg-superficie rounded-xl border border-borda p-2 relative transition-colors shadow-inner">
                  {destLoading ? (
                    <div className="absolute inset-0 flex items-center justify-center"><Loader2 className={`animate-spin ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} size={24} /></div>
                  ) : (
@@ -862,7 +872,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                 onChange={(e) => setJsonText(e.target.value)} 
                 onPaste={handlePasteImage}
                 placeholder='Cole o bloco de código [ { ... } ] aqui...'
-                className={`w-full h-[200px] md:h-[300px] bg-fundo border border-borda rounded-2xl p-4 md:p-5 text-xs md:text-sm font-mono whitespace-pre focus:outline-none hide-scrollbar md:custom-scrollbar shadow-inner transition-colors ${pendingCount > 0 ? (isLight ? 'ring-2 ring-amber-400 border-amber-400' : 'ring-2 ring-yellow-500 border-yellow-500') : (isLight ? 'text-emerald-700 placeholder:text-emerald-700/60 focus:border-sky-500' : 'text-[#a6e22e] placeholder:text-[#a6e22e]/60 focus:border-[#00a8e1]')}`}
+                className={`rk-im-code-area rk-gm-scroll w-full h-[200px] md:h-[300px] bg-fundo border border-borda rounded-2xl p-4 md:p-5 text-xs md:text-sm font-mono whitespace-pre focus:outline-none shadow-inner transition-colors ${pendingCount > 0 ? (isLight ? 'ring-2 ring-amber-400 border-amber-400' : 'ring-2 ring-yellow-500 border-yellow-500') : (isLight ? 'text-emerald-700 placeholder:text-emerald-700/60 focus:border-sky-500' : 'text-[#a6e22e] placeholder:text-[#a6e22e]/60 focus:border-[#00a8e1]')}`}
               />
             </div>
 
@@ -889,7 +899,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                   <button
                     onClick={handleUndoLastImport}
                     disabled={isUndoing}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${isLight ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500 hover:text-white'}`}
+                    className={`rk-st-btn-danger px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${isLight ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500 hover:text-white'}`}
                   >
                     {isUndoing ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
                     {isUndoing ? 'Removendo...' : 'Desfazer Importação'}
@@ -913,7 +923,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
               <button 
                 onClick={handleImport} 
                 disabled={loading}
-                className={`rk-btn-primary w-full md:w-auto justify-center px-6 md:px-8 py-3.5 text-white font-bold rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
+                className={`rk-btn-primary rk-gm-btn-primary w-full md:w-auto justify-center px-6 md:px-8 py-3.5 text-white font-bold rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
               >
                 {loading ? <><Loader2 className="animate-spin" size={18} /> Processando Banco...</> : "Concluir e Importar"}
               </button>
@@ -927,8 +937,8 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
           {isPromptBuilderOpen && (
          <div className="rk-card hidden md:flex bg-superficie p-8 rounded-3xl border border-borda shadow-md flex-col transition-colors animate-in fade-in slide-in-from-bottom-4">
               <h2 className="text-2xl font-black mb-6 flex items-center justify-between text-texto border-b border-borda pb-5">
-                <span className="flex items-center gap-3"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} /> Estúdio de Prompts</span>
-                <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className={`bg-fundo border border-borda rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none cursor-pointer text-opaco hover:text-texto`}>
+                <span className="flex items-center gap-3"><Wand2 className={`rk-st-accent-icon ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} /> Estúdio de Prompts</span>
+                <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className="rk-gm-input bg-fundo border border-borda rounded-xl px-3.5 py-2 text-xs font-bold focus:outline-none cursor-pointer text-texto">
                    <option value="gemini">Gemini Flash (Padrão)</option>
                    <option value="gemini_lite">Gemini Flash Lite (Rápido)</option>
                    <option value="openai">ChatGPT (OpenAI)</option>
@@ -939,9 +949,9 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
               <div className="grid grid-cols-2 gap-8">
                 {/* COLUNA ESQUERDA */}
                 <div className="flex flex-col gap-6">
-                  <div className="bg-fundo p-5 rounded-2xl border border-borda flex flex-col gap-3 shadow-sm">
-                    <label className={`text-xs font-bold uppercase tracking-wider flex items-center gap-2 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Base da Inteligência</label>
-                    <select value={pbOrigem} onChange={(e) => setPbOrigem(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                  <div className="rk-im-pb-box bg-fundo p-5 rounded-2xl border border-borda flex flex-col gap-3 shadow-sm">
+                    <label className={`rk-st-kicker text-xs font-bold uppercase tracking-wider flex items-center gap-2 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Base da Inteligência</label>
+                    <select value={pbOrigem} onChange={(e) => setPbOrigem(e.target.value)} className={`rk-gm-input w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
                       <option value="tema_livre">Referência Livre</option>
                       <option value="extrair_pdf">Extrair de PDF</option>
                       <option value="gerar_pdf">Usar PDF como Base</option>
@@ -950,10 +960,10 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
 
                   {/* ZONA DE ANEXO DE ARQUIVOS */}
                     {(pbOrigem === 'extrair_pdf' || pbOrigem === 'gerar_pdf') && (
-                      <div className="mt-2 bg-superficie p-3 md:p-4 rounded-xl border border-dashed border-borda flex flex-col gap-2">
+                      <div className="rk-im-pb-box mt-2 bg-superficie p-3 md:p-4 rounded-xl border border-dashed border-borda flex flex-col gap-2">
                         <div className="flex justify-between items-center">
-                          <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider">Material de Base (PDF, DOC)</label>
-                          <button onClick={() => fileInputRef.current?.click()} className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] md:text-xs font-bold transition-colors cursor-pointer ${isLight ? 'bg-sky-100 text-sky-700 hover:bg-sky-200' : 'bg-[#00a8e1]/10 text-[#00a8e1] hover:bg-[#00a8e1]/20'}`}>
+                          <label className="rk-st-kicker text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider">Material de Base (PDF, DOC)</label>
+                          <button type="button" onClick={() => fileInputRef.current?.click()} className={`rk-gm-mini-chip flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] md:text-xs font-bold transition-colors cursor-pointer ${isLight ? 'bg-sky-100 text-sky-700 hover:bg-sky-200' : 'bg-[#00a8e1]/10 text-[#00a8e1] hover:bg-[#00a8e1]/20'}`}>
                             <Paperclip size={14}/> Anexar
                           </button>
                         </div>
@@ -962,7 +972,7 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                             {attachments.map((file, idx) => (
                               <div key={idx} className={`flex items-center gap-2 px-2 py-1 rounded-md text-[10px] md:text-xs font-medium border shadow-sm ${isLight ? 'bg-white border-borda text-sky-700' : 'bg-fundo border-white/10 text-[#00a8e1]'}`}>
                                 <span className="truncate max-w-[150px]">{file.name}</span>
-                                <button onClick={() => removeAttachment(idx)} className="text-opaco hover:text-red-500 transition-colors cursor-pointer"><X size={12}/></button>
+                                <button type="button" onClick={() => removeAttachment(idx)} className="text-opaco hover:text-red-500 transition-colors cursor-pointer"><X size={12}/></button>
                               </div>
                             ))}
                           </div>
@@ -975,36 +985,36 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
 
                   <div className="flex flex-col gap-4">
                     <div className="flex flex-col gap-2">
-                      <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Formato do Conteúdo</label>
-                      <select value={pbTipo} onChange={(e) => setPbTipo(e.target.value)} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                      <label className="rk-st-kicker text-xs font-bold text-opaco uppercase tracking-wider pl-1">Formato do Conteúdo</label>
+                      <select value={pbTipo} onChange={(e) => setPbTipo(e.target.value)} className={`rk-gm-input w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
                         <option value="certo_errado">Questão: Certo ou Errado</option>
                         <option value="multipla_escolha">Questão: Múltipla Escolha</option>
                         <option value="flashcard">Flashcards</option>
                         <option value="mapa_mental">Mapa Mental (Tópicos)</option>
                         <option value="nota_estudo">Nota de Estudo (Resumo)</option>
-                    <option value="qualquer">Qualquer Formato (Misto)</option>
-                  </select>
+                        <option value="qualquer">Qualquer Formato (Misto)</option>
+                      </select>
                     </div>
 
                     <div className="flex flex-col gap-2">
-                      <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Tema / Assunto Específico</label>
-                      <input type="text" value={pbAssunto} onChange={(e) => setPbAssunto(e.target.value)} placeholder="Ex: Atos Administrativos" className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                      <label className="rk-st-kicker text-xs font-bold text-opaco uppercase tracking-wider pl-1">Tema / Assunto Específico</label>
+                      <input type="text" value={pbAssunto} onChange={(e) => setPbAssunto(e.target.value)} placeholder="Ex: Atos Administrativos" className={`rk-gm-input w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
                     </div>
 
-                    {/* MOVIDO PARA A ESQUERDA: Origem das Questões */}
+                    {/* Origem das Questões */}
                     {pbOrigem === 'tema_livre' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbTipo !== 'qualquer' && (
-                      <div className="flex flex-col gap-3 mt-1 bg-fundo p-4 rounded-2xl border border-borda shadow-sm">
-                        <label className="text-xs font-bold text-opaco uppercase tracking-wider">Origem das Questões</label>
+                      <div className="rk-im-pb-box flex flex-col gap-3 mt-1 bg-fundo p-4 rounded-2xl border border-borda shadow-sm">
+                        <label className="rk-st-kicker text-xs font-bold text-opaco uppercase tracking-wider">Origem das Questões</label>
                         <div className="flex items-center gap-4">
-                          <label className="flex items-center gap-2 text-sm cursor-pointer text-opaco hover:text-texto transition">
-                            <input type="radio" checked={pbIneditas} onChange={() => setPbIneditas(true)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} /> Inéditas
+                          <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer text-texto transition">
+                            <input type="radio" checked={pbIneditas} onChange={() => setPbIneditas(true)} className={`rk-st-range ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`} /> Inéditas
                           </label>
-                          <label className="flex items-center gap-2 text-sm cursor-pointer text-opaco hover:text-texto transition">
-                            <input type="radio" checked={!pbIneditas} onChange={() => setPbIneditas(false)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} /> Provas Anteriores
+                          <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer text-texto transition">
+                            <input type="radio" checked={!pbIneditas} onChange={() => setPbIneditas(false)} className={`rk-st-range ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`} /> Provas Anteriores
                           </label>
                         </div>
                         {!pbIneditas && (
-                          <input type="text" value={pbAnos} onChange={(e) => setPbAnos(e.target.value)} placeholder="Ex: 2022 a 2024" className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none mt-2 shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                          <input type="text" value={pbAnos} onChange={(e) => setPbAnos(e.target.value)} placeholder="Ex: 2022 a 2024" className={`rk-gm-input w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none mt-2 shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
                         )}
                       </div>
                     )}
@@ -1014,9 +1024,9 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                 {/* COLUNA DIREITA */}
                 <div className="flex flex-col gap-6">
                   {pbOrigem !== 'extrair_pdf' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && (
-                    <div className="bg-fundo p-5 rounded-2xl border border-borda flex flex-col gap-3 shadow-sm">
-                      <label className={`text-xs font-bold uppercase tracking-wider flex items-center gap-2 ${isLight ? 'text-amber-600' : 'text-yellow-500'}`}><FileText size={16}/> 2. Foco da Cobrança</label>
-                      <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer shadow-sm ${isLight ? 'focus:border-amber-500' : 'focus:border-yellow-500'}`}>
+                    <div className="rk-im-pb-box bg-fundo p-5 rounded-2xl border border-borda flex flex-col gap-3 shadow-sm">
+                      <label className={`rk-st-kicker text-xs font-bold uppercase tracking-wider flex items-center gap-2 ${isLight ? 'text-amber-600' : 'text-yellow-500'}`}><FileText size={16}/> 2. Foco da Cobrança</label>
+                      <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`rk-gm-input w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer shadow-sm ${isLight ? 'focus:border-amber-500' : 'focus:border-yellow-500'}`}>
                         <option value="Geral">Modo Geral</option>
                         <option value="Lei Seca">Lei Seca (Prazos e pegadinhas)</option>
                         <option value="Jurisprudência">Jurisprudência (Súmulas STF/STJ)</option>
@@ -1028,20 +1038,20 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                   <div className={`grid gap-4 ${pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' ? 'grid-cols-2' : 'grid-cols-1'}`}>
                     <div className="flex flex-col gap-2">
                       <div className="flex justify-between items-center px-1">
-                        <label className="text-xs font-bold text-opaco uppercase tracking-wider">Quantidade</label>
+                        <label className="rk-st-kicker text-xs font-bold text-opaco uppercase tracking-wider">Quantidade</label>
                         {pbOrigem === 'extrair_pdf' && (
                           <label className="flex items-center gap-1 cursor-pointer">
-                            <input type="checkbox" checked={pbExtrairTodas} onChange={(e) => setPbExtrairTodas(e.target.checked)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} />
+                            <input type="checkbox" checked={pbExtrairTodas} onChange={(e) => setPbExtrairTodas(e.target.checked)} className={`rk-st-range ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`} />
                             <span className="text-[10px] font-bold text-opaco uppercase tracking-wider mt-px">Todas</span>
                           </label>
                         )}
                       </div>
-                      <input type="number" min="1" max="1000" disabled={pbExtrairTodas && pbOrigem === 'extrair_pdf'} value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none text-center font-bold disabled:opacity-50 transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                      <input type="number" min="1" max="1000" disabled={pbExtrairTodas && pbOrigem === 'extrair_pdf'} value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`rk-gm-input w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none text-center font-bold disabled:opacity-50 transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
                     </div>
                     {pbOrigem === 'tema_livre' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbTipo !== 'qualquer' && (
                       <div className="flex flex-col gap-2">
-                        <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Dificuldade</label>
-                        <select value={pbDificuldade} onChange={(e) => setPbDificuldade(e.target.value)} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                        <label className="rk-st-kicker text-xs font-bold text-opaco uppercase tracking-wider pl-1">Dificuldade</label>
+                        <select value={pbDificuldade} onChange={(e) => setPbDificuldade(e.target.value)} className={`rk-gm-input w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
                           <option value="Qualquer">Qualquer</option>
                           <option value="Fácil">Fácil</option>
                           <option value="Média">Média</option>
@@ -1052,18 +1062,18 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                   </div>
 
                   <div className="flex flex-col gap-2">
-                    <label className="text-xs font-bold text-opaco uppercase tracking-wider pl-1">Banca (Opcional)</label>
-                    <input type="text" value={pbBanca} onChange={(e) => setPbBanca(e.target.value)} placeholder="Ex: Cebraspe, FGV..." className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                    <label className="rk-st-kicker text-xs font-bold text-opaco uppercase tracking-wider pl-1">Banca (Opcional)</label>
+                    <input type="text" value={pbBanca} onChange={(e) => setPbBanca(e.target.value)} placeholder="Ex: Cebraspe, FGV..." className={`rk-gm-input w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
                   </div>
                 </div>
               </div>
 
               {/* PREVIEW DO PROMPT (Desktop) */}
               <div className="mt-8 flex flex-col flex-1">
-                <label className={`text-xs font-bold uppercase tracking-wider mb-3 block pl-1 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                <label className={`rk-st-kicker text-xs font-bold uppercase tracking-wider mb-3 block pl-1 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
                   Resultado do Prompt (Copie e cole na IA)
                 </label>
-                <div className={`w-full border border-borda rounded-2xl p-5 text-sm font-mono whitespace-pre-wrap overflow-y-auto max-h-[300px] custom-scrollbar shadow-inner ${isLight ? 'bg-fundo text-opaco' : 'bg-black/40 text-[#8197a4]'}`}>
+                <div className={`rk-im-prompt-preview rk-gm-scroll w-full border border-borda rounded-2xl p-5 text-sm font-mono whitespace-pre-wrap overflow-y-auto max-h-[300px] shadow-inner ${isLight ? 'bg-fundo text-opaco' : 'bg-black/40 text-[#8197a4]'}`}>
                   {generatePrompt()}
                 </div>
               </div>
@@ -1071,17 +1081,19 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
               {/* === PAINEL DE BOTÕES DUPLO DO ESTÚDIO (Desktop) === */}
               <div className="mt-8 flex justify-end shrink-0 border-t border-borda pt-6 gap-3">
                 <button 
+                  type="button"
                   onClick={handleCopyPrompt}
-                  className={`px-6 py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-green-500/20 text-green-400 border-green-500/30') : (isLight ? 'bg-white text-opaco hover:text-sky-600 border border-borda shadow-sm' : 'bg-transparent text-opaco border border-borda hover:text-[#00a8e1] hover:border-[#00a8e1]/50')} border`}
+                  className={`rk-gm-btn-ghost px-6 py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-green-500/20 text-green-400 border-green-500/30') : (isLight ? 'bg-white text-opaco hover:text-sky-600 border border-borda shadow-sm' : 'bg-transparent text-opaco border border-borda hover:text-[#00a8e1] hover:border-[#00a8e1]/50')} border`}
                 >
                   {isCopied ? <><CheckCircle2 size={18}/> Copiado!</> : <><Copy size={18}/> Copiar Prompt</>}
                 </button>
 
                 <button 
-               onClick={handleGenerateWithNOB}
-               disabled={isGeneratingNOB}
-               className={`rk-btn-primary px-8 py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
-             >
+                  type="button"
+                  onClick={handleGenerateWithNOB}
+                  disabled={isGeneratingNOB}
+                  className={`rk-btn-primary rk-gm-btn-primary px-8 py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
+                >
                   {isGeneratingNOB ? <><Loader2 className="animate-spin" size={18}/> Processando...</> : <><BrainCircuit size={18}/> Gerar Direto com NOB</>}
                 </button>
               </div>
@@ -1096,49 +1108,52 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
       {/* ============================================================== */}
       {isPromptBuilderOpen && (
         <div className="md:hidden absolute inset-0 z-[100000] flex justify-end overflow-hidden max-md:items-end">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in" onClick={handleSafeClose} />
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in" onClick={() => setIsPromptBuilderOpen(false)} />
           
-          <div className="rk-modal-shell w-full md:w-[480px] h-[90vh] md:h-full mt-auto bg-superficie md:border-l border-borda shadow-[0_-10px_50px_rgba(0,0,0,0.5)] relative z-10 flex flex-col animate-in max-md:slide-in-from-bottom md:slide-in-from-right duration-300 transition-colors max-md:rounded-t-[2rem]">
+          <div className="rk-modal-shell rk-gm-shell w-full h-[90dvh] mt-auto bg-superficie border-t border-borda shadow-[0_-10px_50px_rgba(0,0,0,0.5)] relative z-10 flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-300 transition-colors rounded-t-[2rem]">
 
-         <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
-
-         <div className="rk-modal-header p-4 md:p-6 border-b border-borda flex justify-between items-center transition-colors max-md:pt-2 max-md:border-none shrink-0">
-           <h3 className="text-base md:text-lg font-black flex items-center gap-2 text-texto"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={20}/> Gerador de Prompts</h3>
-           <button onClick={() => setIsPromptBuilderOpen(false)} className="rk-modal-close text-opaco hover:text-texto bg-hover rounded-full transition-colors cursor-pointer p-2"><X size={20}/></button>
+         <div className="rk-modal-header rk-gm-header p-4 border-b border-borda flex justify-between items-center transition-colors shrink-0">
+           <div className="flex items-center gap-2.5">
+             <div className="rk-gm-header-icon w-9 h-9 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
+               <Wand2 size={18} />
+             </div>
+             <h3 className="rk-gm-header-title text-base font-black text-texto">Gerador de Prompts</h3>
+           </div>
+           <button type="button" onClick={() => setIsPromptBuilderOpen(false)} className="rk-modal-close rk-gm-close w-9 h-9 rounded-xl text-opaco hover:text-texto bg-hover flex items-center justify-center transition-all cursor-pointer shrink-0"><X size={18}/></button>
          </div>
 
-         <div className="rk-modal-body flex-1 overflow-y-auto p-4 md:p-6 hide-scrollbar md:custom-scrollbar flex flex-col gap-6">
+         <div className="rk-modal-body rk-gm-body rk-gm-scroll flex-1 overflow-y-auto p-4 flex flex-col gap-5">
               
               {/* BLOCO 1: O MODO DE AÇÃO (Com Provider e Anexos) */}
-              <div className="bg-fundo p-4 md:p-5 rounded-2xl border border-borda flex flex-col gap-3 transition-colors shadow-sm">
-                <div className="flex justify-between items-center">
-                   <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Base da Inteligência</label>
-                   <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className={`bg-transparent text-[10px] font-bold text-opaco focus:outline-none cursor-pointer`}>
-                      <option value="gemini" className="bg-superficie">Gemini Flash</option>
-                      <option value="gemini_lite" className="bg-superficie">Gemini Lite</option>
-                      <option value="openai" className="bg-superficie">ChatGPT</option>
+              <div className="rk-im-pb-box bg-fundo p-4 rounded-2xl border border-borda flex flex-col gap-3 transition-colors shadow-sm">
+                <div className="flex justify-between items-center gap-2">
+                   <label className={`rk-st-kicker text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={15}/> 1. Base da Inteligência</label>
+                   <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className="rk-gm-input bg-superficie border border-borda rounded-lg px-2.5 py-1 text-[10px] font-bold text-texto focus:outline-none cursor-pointer">
+                      <option value="gemini">Gemini Flash</option>
+                      <option value="gemini_lite">Gemini Lite</option>
+                      <option value="openai">ChatGPT</option>
                    </select>
                 </div>
-                <select value={pbOrigem} onChange={(e) => setPbOrigem(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                <select value={pbOrigem} onChange={(e) => setPbOrigem(e.target.value)} className={`rk-gm-input w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
                   <option value="tema_livre">Referência Livre</option>
                   <option value="extrair_pdf">Extrair de PDF</option>
                   <option value="gerar_pdf">Usar PDF como Base</option>
                 </select>
 
                 {(pbOrigem === 'extrair_pdf' || pbOrigem === 'gerar_pdf') && (
-                  <div className="mt-2 bg-superficie p-3 rounded-xl border border-dashed border-borda flex flex-col gap-2">
+                  <div className="mt-1 bg-superficie p-3 rounded-xl border border-dashed border-borda flex flex-col gap-2">
                     <div className="flex justify-between items-center">
-                      <label className="text-[10px] font-bold text-opaco uppercase tracking-wider">PDF de Referência</label>
-                      <button onClick={() => fileInputRef.current?.click()} className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${isLight ? 'bg-sky-100 text-sky-700 hover:bg-sky-200' : 'bg-[#00a8e1]/10 text-[#00a8e1] hover:bg-[#00a8e1]/20'}`}>
+                      <label className="rk-st-kicker text-[10px] font-bold text-opaco uppercase tracking-wider">PDF de Referência</label>
+                      <button type="button" onClick={() => fileInputRef.current?.click()} className={`rk-gm-mini-chip flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${isLight ? 'bg-sky-100 text-sky-700 hover:bg-sky-200' : 'bg-[#00a8e1]/10 text-[#00a8e1] hover:bg-[#00a8e1]/20'}`}>
                         <Paperclip size={14}/> Anexar
                       </button>
                     </div>
                     {attachments.length > 0 && (
-                      <div className="flex flex-wrap gap-2 mt-2">
+                      <div className="flex flex-wrap gap-2 mt-1">
                         {attachments.map((file, idx) => (
                           <div key={idx} className={`flex items-center gap-2 px-2 py-1 rounded-md text-[10px] font-medium border shadow-sm ${isLight ? 'bg-white border-borda text-sky-700' : 'bg-fundo border-white/10 text-[#00a8e1]'}`}>
                             <span className="truncate max-w-[120px]">{file.name}</span>
-                            <button onClick={() => removeAttachment(idx)} className="text-opaco hover:text-red-500 transition-colors cursor-pointer"><X size={12}/></button>
+                            <button type="button" onClick={() => removeAttachment(idx)} className="text-opaco hover:text-red-500 transition-colors cursor-pointer"><X size={12}/></button>
                           </div>
                         ))}
                       </div>
@@ -1150,8 +1165,8 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
               {/* BLOCO 2: FORMATO E ASSUNTO */}
               <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
-                  <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Formato do Conteúdo</label>
-                  <select value={pbTipo} onChange={(e) => setPbTipo(e.target.value)} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                  <label className="rk-st-kicker text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Formato do Conteúdo</label>
+                  <select value={pbTipo} onChange={(e) => setPbTipo(e.target.value)} className={`rk-gm-input w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs focus:outline-none cursor-pointer transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
                     <option value="certo_errado">Questão: Certo ou Errado</option>
                     <option value="multipla_escolha">Questão: Múltipla Escolha</option>
                     <option value="flashcard">Flashcards</option>
@@ -1162,16 +1177,16 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Tema / Assunto Específico</label>
-                  <input type="text" value={pbAssunto} onChange={(e) => setPbAssunto(e.target.value)} placeholder="Ex: Atos Administrativos" className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                  <label className="rk-st-kicker text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Tema / Assunto Específico</label>
+                  <input type="text" value={pbAssunto} onChange={(e) => setPbAssunto(e.target.value)} placeholder="Ex: Atos Administrativos" className={`rk-gm-input w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
                 </div>
               </div>
 
               {/* BLOCO 3: FOCO TEÓRICO */}
               {pbOrigem !== 'extrair_pdf' && pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && (
-                <div className="bg-fundo p-4 md:p-5 rounded-2xl border border-borda flex flex-col gap-3 transition-colors shadow-sm">
-                  <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${isLight ? 'text-amber-600' : 'text-yellow-500'}`}><FileText size={16}/> 2. Foco da Cobrança</label>
-                  <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-amber-500' : 'focus:border-yellow-500'}`}>
+                <div className="rk-im-pb-box bg-fundo p-4 rounded-2xl border border-borda flex flex-col gap-3 transition-colors shadow-sm">
+                  <label className={`rk-st-kicker text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors ${isLight ? 'text-amber-600' : 'text-yellow-500'}`}><FileText size={15}/> 2. Foco da Cobrança</label>
+                  <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`rk-gm-input w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-amber-500' : 'focus:border-yellow-500'}`}>
                     <option value="Geral">Modo Geral</option>
                     <option value="Lei Seca">Lei Seca (Prazos e pegadinhas)</option>
                     <option value="Jurisprudência">Jurisprudência (Súmulas STF/STJ)</option>
@@ -1181,23 +1196,23 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
               )}
 
               {/* BLOCO 4: QUANTIDADE E DIFICULDADE */}
-              <div className={`grid gap-4 ${pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
+              <div className="grid grid-cols-1 gap-4">
                 <div className="flex flex-col gap-2">
                   <div className="flex justify-between items-center px-1">
-                    <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider">Quantidade</label>
+                    <label className="rk-st-kicker text-[10px] font-bold text-opaco uppercase tracking-wider">Quantidade</label>
                     {pbOrigem === 'extrair_pdf' && (
                       <label className="flex items-center gap-1 cursor-pointer">
-                        <input type="checkbox" checked={pbExtrairTodas} onChange={(e) => setPbExtrairTodas(e.target.checked)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} />
+                        <input type="checkbox" checked={pbExtrairTodas} onChange={(e) => setPbExtrairTodas(e.target.checked)} className={`rk-st-range ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`} />
                         <span className="text-[9px] font-bold text-opaco uppercase tracking-wider mt-px">Todas</span>
                       </label>
                     )}
                   </div>
-                  <input type="number" min="1" max="1000" disabled={pbExtrairTodas && pbOrigem === 'extrair_pdf'} value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none text-center font-bold disabled:opacity-50 transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                  <input type="number" min="1" max="1000" disabled={pbExtrairTodas && pbOrigem === 'extrair_pdf'} value={pbQuantidade} onChange={(e) => setPbQuantidade(Number(e.target.value))} className={`rk-gm-input w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs focus:outline-none text-center font-bold disabled:opacity-50 transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
                 </div>
                 {pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' && (
                   <div className="flex flex-col gap-2">
-                    <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Dificuldade</label>
-                    <select value={pbDificuldade} onChange={(e) => setPbDificuldade(e.target.value)} className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                    <label className="rk-st-kicker text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Dificuldade</label>
+                    <select value={pbDificuldade} onChange={(e) => setPbDificuldade(e.target.value)} className={`rk-gm-input w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs focus:outline-none cursor-pointer transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
                       <option value="Qualquer">Qualquer</option>
                       <option value="Fácil">Fácil</option>
                       <option value="Média">Média</option>
@@ -1208,51 +1223,53 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
               </div>
 
               <div className="flex flex-col gap-2">
-                <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Banca (Opcional)</label>
-                <input type="text" value={pbBanca} onChange={(e) => setPbBanca(e.target.value)} placeholder="Ex: Cebraspe, FGV..." className={`w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                <label className="rk-st-kicker text-[10px] font-bold text-opaco uppercase tracking-wider pl-1">Banca (Opcional)</label>
+                <input type="text" value={pbBanca} onChange={(e) => setPbBanca(e.target.value)} placeholder="Ex: Cebraspe, FGV..." className={`rk-gm-input w-full ${isLight ? 'bg-white shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
               </div>
 
               {pbTipo !== 'mapa_mental' && pbTipo !== 'nota_estudo' && pbOrigem !== 'extrair_pdf' && (
-                <div className="flex flex-col gap-3 mt-2 bg-fundo p-4 md:p-5 rounded-2xl border border-borda transition-colors shadow-sm">
-                  <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider">Origem das Questões</label>
+                <div className="rk-im-pb-box flex flex-col gap-3 mt-1 bg-fundo p-4 rounded-2xl border border-borda transition-colors shadow-sm">
+                  <label className="rk-st-kicker text-[10px] font-bold text-opaco uppercase tracking-wider">Origem das Questões</label>
                   <div className="flex items-center gap-4 flex-wrap">
-                    <label className="flex items-center gap-2 text-sm cursor-pointer text-opaco hover:text-texto transition">
-                      <input type="radio" checked={pbIneditas} onChange={() => setPbIneditas(true)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} /> Inéditas
+                    <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer text-texto transition">
+                      <input type="radio" checked={pbIneditas} onChange={() => setPbIneditas(true)} className={`rk-st-range ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`} /> Inéditas
                     </label>
-                    <label className="flex items-center gap-2 text-sm cursor-pointer text-opaco hover:text-texto transition">
-                      <input type="radio" checked={!pbIneditas} onChange={() => setPbIneditas(false)} className={isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'} /> Provas Anteriores
+                    <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer text-texto transition">
+                      <input type="radio" checked={!pbIneditas} onChange={() => setPbIneditas(false)} className={`rk-st-range ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`} /> Provas Anteriores
                     </label>
                   </div>
                   {!pbIneditas && (
-                    <input type="text" value={pbAnos} onChange={(e) => setPbAnos(e.target.value)} placeholder="Quais anos? (Ex: 2022 a 2024)" className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none mt-2 transition-colors shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
+                    <input type="text" value={pbAnos} onChange={(e) => setPbAnos(e.target.value)} placeholder="Quais anos? (Ex: 2022 a 2024)" className={`rk-gm-input w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs focus:outline-none mt-1 transition-colors shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
                   )}
                 </div>
               )}
 
               {/* CAIXA DE PREVIEW DO PROMPT */}
-              <div className="mt-2 flex flex-col flex-1 min-h-[150px]">
-                <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider mb-2 flex justify-between items-center transition-colors pl-1 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+              <div className="mt-1 flex flex-col flex-1 min-h-[150px]">
+                <label className={`rk-st-kicker text-[10px] font-bold uppercase tracking-wider mb-2 flex justify-between items-center transition-colors pl-1 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
                   <span>Resultado do Prompt</span>
                 </label>
-                <div className={`w-full flex-1 border border-borda rounded-2xl p-4 md:p-5 text-[11px] md:text-xs font-mono whitespace-pre-wrap overflow-y-auto hide-scrollbar md:custom-scrollbar transition-colors shadow-inner ${isLight ? 'bg-fundo text-opaco' : 'bg-black/40 text-[#8197a4]'}`}>
+                <div className={`rk-im-prompt-preview rk-gm-scroll w-full flex-1 border border-borda rounded-2xl p-4 text-[11px] font-mono whitespace-pre-wrap overflow-y-auto transition-colors shadow-inner ${isLight ? 'bg-fundo text-opaco' : 'bg-black/40 text-[#8197a4]'}`}>
                   {generatePrompt()}
                 </div>
               </div>
 
             </div>
 
-            <div className="rk-modal-footer p-4 md:p-6 border-t border-borda bg-superficie md:bg-fundo transition-colors pb-safe shrink-0 flex flex-col gap-3">
+            <div className="rk-modal-footer rk-gm-footer p-4 border-t border-borda bg-superficie transition-colors pb-7 shrink-0 flex flex-col gap-2.5">
            <button 
+             type="button"
              onClick={handleCopyPrompt}
-             className={`w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-green-500/20 text-green-400 border-green-500/30') : (isLight ? 'bg-white text-opaco hover:text-sky-600 border border-borda shadow-sm' : 'bg-transparent text-opaco border border-borda hover:text-[#00a8e1] hover:border-[#00a8e1]/50')} border`}
+             className={`rk-gm-btn-ghost w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-green-500/20 text-green-400 border-green-500/30') : (isLight ? 'bg-white text-opaco hover:text-sky-600 border border-borda shadow-sm' : 'bg-transparent text-opaco border border-borda hover:text-[#00a8e1] hover:border-[#00a8e1]/50')} border`}
            >
              {isCopied ? <><CheckCircle2 size={18}/> Copiado!</> : <><Copy size={18}/> Copiar Prompt</>}
            </button>
 
            <button 
+             type="button"
              onClick={handleGenerateWithNOB}
              disabled={isGeneratingNOB}
-             className={`rk-btn-primary w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
+             className={`rk-btn-primary rk-gm-btn-primary w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
            >
                 {isGeneratingNOB ? <><Loader2 className="animate-spin" size={18}/> Processando...</> : <><BrainCircuit size={18}/> Gerar Direto com NOB</>}
               </button>

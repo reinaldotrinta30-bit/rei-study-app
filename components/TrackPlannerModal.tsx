@@ -121,6 +121,16 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleThemeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ basePolarity?: 'dark' | 'light' }>).detail;
+      if (detail?.basePolarity) setTheme(detail.basePolarity);
+    };
+    window.addEventListener('reino_system_theme_updated', handleThemeEvent);
+    return () => window.removeEventListener('reino_system_theme_updated', handleThemeEvent);
+  }, []);
+
   const filterRef = useRef(activeFilterColumn);
   useEffect(() => { filterRef.current = activeFilterColumn; }, [activeFilterColumn]);
 
@@ -1056,18 +1066,22 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
 
     return (
       <div className={`col-span-${colSpan} flex items-center gap-1.5 relative`}>
-        <span className={`${isLight ? 'text-purple-700' : 'text-white'}`}>{label}</span>
+        <span className={`rk-tp-th-label ${isLight ? 'text-purple-700' : 'text-white'}`}>{label}</span>
         <div className="flex items-center gap-0.5">
-          <button 
-            onClick={(e) => { e.stopPropagation(); handleSort(tableKey, field); }} 
-            className={`p-1 rounded transition-colors cursor-pointer ${isSorted ? brandColor : `hover:bg-hover hover:text-texto ${isLight ? 'text-purple-400' : 'text-white/60'}`}`}
+          <button
+            type="button"
+            data-active={isSorted ? 'true' : 'false'}
+            onClick={(e) => { e.stopPropagation(); handleSort(tableKey, field); }}
+            className={`rk-tp-th-btn p-1 rounded transition-colors cursor-pointer ${isSorted ? brandColor : `hover:bg-hover hover:text-texto ${isLight ? 'text-purple-400' : 'text-white/60'}`}`}
             title="Ordenar Coluna"
           >
-             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transform ${isSorted && sortConfig[tableKey].direction === 'desc' ? '-rotate-90' : 'rotate-90'}`}><path d="m16 3-4 4-4-4"/><path d="M12 3v14"/><path d="m8 21 4-4 4 4"/><path d="M12 21V7"/></svg>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transform ${isSorted && sortConfig[tableKey].direction === 'desc' ? '-rotate-90' : 'rotate-90'}`}><path d="m16 3-4 4-4-4"/><path d="M12 3v14"/><path d="m8 21 4-4 4 4"/><path d="M12 21V7"/></svg>
           </button>
-          <button 
+          <button
+            type="button"
+            data-active={isFiltered || isFilterOpen ? 'true' : 'false'}
             onClick={(e) => { e.stopPropagation(); setActiveFilterColumn(isFilterOpen ? null : filterId); }}
-            className={`p-1 rounded transition-colors cursor-pointer ${isFiltered || isFilterOpen ? (isLight ? 'bg-purple-200 text-purple-700' : 'bg-purple-500/30 text-purple-300') : `hover:bg-hover hover:text-texto ${isLight ? 'text-purple-400' : 'text-white/60'}`}`}
+            className={`rk-tp-th-btn p-1 rounded transition-colors cursor-pointer ${isFiltered || isFilterOpen ? (isLight ? 'bg-purple-200 text-purple-700' : 'bg-purple-500/30 text-purple-300') : `hover:bg-hover hover:text-texto ${isLight ? 'text-purple-400' : 'text-white/60'}`}`}
             title="Filtrar Coluna"
           >
             <Filter size={12} />
@@ -1075,22 +1089,22 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
         </div>
 
         {isFilterOpen && (
-          <div className={`absolute top-full left-0 mt-2 w-56 border rounded-xl shadow-[0_10px_50px_rgba(0,0,0,0.2)] z-50 p-3 font-normal normal-case tracking-normal text-sm transition-colors ${isLight ? 'bg-white border-borda text-texto' : 'bg-superficie border-borda text-texto'}`} onClick={e => e.stopPropagation()}>
-             <div className="flex justify-between items-center mb-3">
-               <span className="text-xs font-bold text-texto">Filtrar {label}</span>
-               <button onClick={() => setActiveFilterColumn(null)} className="text-opaco hover:text-texto transition-colors cursor-pointer"><X size={14}/></button>
-             </div>
-             <input 
-               type="text" 
-               placeholder="Digite aqui..." 
-               value={columnFilters[tableKey]?.[field] || ''}
-               onChange={(e) => setColumnFilters(prev => ({...prev, [tableKey]: { ...(prev[tableKey] || {}), [field]: e.target.value }}))}
-               className={`w-full border rounded-lg p-2 text-texto text-xs focus:outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 shadow-sm' : 'bg-fundo border-borda focus:border-purple-400'}`}
-               autoFocus
-             />
-             <div className="flex justify-end mt-3">
-               <button onClick={() => { setColumnFilters(prev => ({...prev, [tableKey]: { ...(prev[tableKey] || {}), [field]: '' }})); setActiveFilterColumn(null); }} className="text-[10px] uppercase font-bold tracking-widest text-opaco hover:text-texto transition-colors cursor-pointer">Limpar</button>
-             </div>
+          <div className={`rk-tp-filter-pop absolute top-full left-0 mt-2 w-56 border rounded-xl shadow-[0_10px_50px_rgba(0,0,0,0.25)] z-50 p-3 font-normal normal-case tracking-normal text-sm transition-colors ${isLight ? 'bg-white border-borda text-texto' : 'bg-superficie border-borda text-texto'}`} onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-2.5">
+              <span className="text-xs font-black text-texto">Filtrar {label}</span>
+              <button type="button" onClick={() => setActiveFilterColumn(null)} className="text-opaco hover:text-texto transition-colors cursor-pointer"><X size={14}/></button>
+            </div>
+            <input
+              type="text"
+              placeholder="Digite aqui..."
+              value={columnFilters[tableKey]?.[field] || ''}
+              onChange={(e) => setColumnFilters(prev => ({ ...prev, [tableKey]: { ...(prev[tableKey] || {}), [field]: e.target.value } }))}
+              className={`rk-gm-input w-full border rounded-lg p-2 text-texto text-xs focus:outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-purple-500 shadow-sm' : 'bg-fundo border-borda focus:border-purple-400'}`}
+              autoFocus
+            />
+            <div className="flex justify-end mt-2.5">
+              <button type="button" onClick={() => { setColumnFilters(prev => ({ ...prev, [tableKey]: { ...(prev[tableKey] || {}), [field]: '' } })); setActiveFilterColumn(null); }} className="text-[10px] uppercase font-black tracking-widest text-opaco hover:text-texto transition-colors cursor-pointer">Limpar</button>
+            </div>
           </div>
         )}
       </div>
@@ -1098,20 +1112,20 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
   };
 
   const GridHeader = ({ tableKey }: { tableKey: string }) => (
-    <div className={`grid grid-cols-12 min-w-[800px] md:min-w-0 gap-2 p-3 font-bold text-[10px] md:text-[11px] uppercase tracking-wider border-b shrink-0 items-center relative z-20 transition-colors ${isLight ? 'bg-purple-50 border-purple-200/60' : 'bg-purple-500/10 border-purple-500/20 text-white'}`}>
+    <div className={`rk-tp-table-head grid grid-cols-12 min-w-[800px] md:min-w-0 gap-2 p-3 font-bold text-[10px] md:text-[11px] uppercase tracking-wider border-b shrink-0 items-center relative z-20 transition-colors ${isLight ? 'bg-purple-50 border-purple-200/60' : 'bg-purple-500/10 border-purple-500/20 text-white'}`}>
       {renderHeaderCell(tableKey, 'Data', 'scheduled_date', '2')}
       {renderHeaderCell(tableKey, 'Disciplina', 'discipline_id', '2')}
       {renderHeaderCell(tableKey, 'Tópico Principal', 'ui_parent_topic_id', '3')}
       {renderHeaderCell(tableKey, 'Assunto Final', 'topic_id', '4')}
-      <div className={`col-span-1 text-center ${isLight ? 'text-purple-700' : 'text-white'}`}>Ações</div>
+      <div className={`rk-tp-th-label col-span-1 text-center ${isLight ? 'text-purple-700' : 'text-white'}`}>Ações</div>
     </div>
   );
 
   const renderTaskRow = (task: any) => {
-    const inputClass = `w-full border rounded-lg px-2 py-1.5 text-texto text-[11px] md:text-xs focus:outline-none cursor-pointer truncate transition-all ${isLight ? 'bg-white border-borda hover:border-borda-forte focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-purple-400'}`;
+    const inputClass = `rk-tp-cell-input w-full border rounded-lg px-2 py-1.5 text-texto text-[11px] md:text-xs focus:outline-none cursor-pointer truncate transition-all ${isLight ? 'bg-white border-borda hover:border-borda-forte focus:border-purple-500 shadow-sm' : 'bg-superficie border-borda focus:border-purple-400'}`;
 
     return (
-      <div key={task.id} className={`grid grid-cols-12 min-w-[800px] md:min-w-0 gap-2 p-3 items-center border-b border-borda transition-colors text-sm ${task.is_completed ? (isLight ? 'bg-fundo/60 opacity-60' : 'bg-hover opacity-60') : (isLight ? 'hover:bg-sky-50/50' : 'hover:bg-hover')}`}>
+      <div key={task.id} className={`rk-tp-row grid grid-cols-12 min-w-[800px] md:min-w-0 gap-2 p-3 items-center border-b border-borda transition-colors text-sm ${task.is_completed ? (isLight ? 'bg-fundo/60 opacity-60' : 'bg-hover opacity-60') : (isLight ? 'hover:bg-sky-50/50' : 'hover:bg-hover')}`}>
         <div className="col-span-2">
           <input type="date" value={task.scheduled_date} onChange={(e) => handleUpdateTaskField(task.id, 'scheduled_date', e.target.value)} disabled={task.is_completed} className={inputClass} />
         </div>
@@ -1133,60 +1147,90 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
             {allTopics.filter(tp => tp.discipline_id === task.discipline_id && isLeafLocal(tp.id, allTopics) && isDescendantOrSelfLocal(tp.id, task.ui_parent_topic_id, allTopics)).map(tp => <option key={tp.id} value={tp.id} title={tp.name}>{tp.name}</option>)}
           </select>
         </div>
-        
+
         <div className="col-span-1 flex justify-center gap-1.5">
-          <button onClick={() => handleDuplicateTask(task)} disabled={task.is_completed} className={`p-1.5 rounded transition-colors cursor-pointer disabled:opacity-50 text-opaco ${isLight ? 'hover:text-sky-600 hover:bg-sky-100 bg-sky-50 md:bg-transparent' : 'hover:text-[#00a8e1] hover:bg-[#00a8e1]/10 bg-[#00a8e1]/10 md:bg-transparent'}`} title="Duplicar">
-             <BookOpen size={14} />
+          <button type="button" onClick={() => handleDuplicateTask(task)} disabled={task.is_completed} className={`p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-50 text-opaco ${isLight ? 'hover:text-sky-600 hover:bg-sky-100 bg-sky-50 md:bg-transparent' : 'hover:text-[#00a8e1] hover:bg-[#00a8e1]/10 bg-[#00a8e1]/10 md:bg-transparent'}`} title="Duplicar">
+            <BookOpen size={14} />
           </button>
-          <button onClick={() => handleDeleteTask(task.id)} className={`p-1.5 text-opaco rounded transition-colors cursor-pointer ${isLight ? 'hover:text-red-600 hover:bg-red-100 bg-red-50 md:bg-transparent' : 'hover:text-red-500 hover:bg-red-500/10 bg-red-500/10 md:bg-transparent'}`} title="Remover">
-             <Trash2 size={14} />
+          <button type="button" onClick={() => handleDeleteTask(task.id)} className={`p-1.5 text-opaco rounded-lg transition-colors cursor-pointer ${isLight ? 'hover:text-red-600 hover:bg-red-100 bg-red-50 md:bg-transparent' : 'hover:text-red-500 hover:bg-red-500/10 bg-red-500/10 md:bg-transparent'}`} title="Remover">
+            <Trash2 size={14} />
           </button>
         </div>
       </div>
     );
   };
 
-  if (!isOpen) return null;
-
   return (
     <div className="fixed inset-0 z-[9999] flex justify-center items-end md:items-center">
       <input type="file" multiple ref={fileInputRef} className="hidden" onChange={handleFileSelect} accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" />
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300" onClick={handleSafeClose} />
-      
-      <div className="rk-modal-shell relative w-full h-[100dvh] md:h-[90vh] md:max-w-[1100px] bg-superficie shadow-[0_20px_60px_rgba(0,0,0,0.4)] md:border border-borda rounded-none md:rounded-3xl flex flex-col animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 overflow-hidden transition-colors">
-        
-        {/* HEADER COM ABAS */}
-        <div className={`rk-modal-header shrink-0 transition-colors border-b ${isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent border-sky-200/60' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'}`}>
-          <div className="p-6 md:px-8 pb-4 flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-colors ${isLight ? 'bg-white text-sky-600 border border-borda shadow-sm' : 'bg-[#00a8e1]/10 text-[#00a8e1] border border-[#00a8e1]/20'}`}>
-                <CalendarDays size={24} />
-              </div>
-              <div>
-                <h2 className="text-2xl font-black text-texto transition-colors">Central do Cronograma</h2>
-                <p className="text-opaco text-sm font-medium transition-colors hidden md:block">Planejamento e estruturação da sua trilha</p>
-              </div>
+
+      <div className="rk-modal-shell rk-gm-shell rk-tp-modal relative w-full h-[100dvh] md:h-[90vh] md:max-w-[1100px] bg-superficie shadow-[0_20px_60px_rgba(0,0,0,0.4)] md:border border-borda rounded-none md:rounded-3xl flex flex-col animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 overflow-hidden transition-colors">
+
+        {/* HEADER */}
+        <div className={`rk-modal-header rk-gm-header shrink-0 px-5 py-4 md:px-8 md:py-5 flex items-center justify-between gap-3 transition-colors border-b ${isLight ? 'bg-gradient-to-r from-sky-100/80 to-transparent border-sky-200/60' : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'}`}>
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className={`rk-gm-header-icon w-10 h-10 md:w-11 md:h-11 rounded-2xl flex items-center justify-center shrink-0 transition-colors border ${isLight ? 'bg-white text-sky-600 border-borda shadow-sm' : 'bg-[#00a8e1]/10 text-[#00a8e1] border-[#00a8e1]/20'}`}>
+              <CalendarDays size={22} />
             </div>
-            <button onClick={handleSafeClose} className="rk-modal-close p-2 bg-hover hover:bg-borda rounded-full text-opaco hover:text-texto transition cursor-pointer"><X size={20} /></button>
+            <div className="min-w-0">
+              <h2 className="rk-gm-header-title text-lg md:text-2xl font-black text-texto truncate transition-colors">
+                Central do Cronograma
+              </h2>
+              <p className="rk-gm-header-sub text-opaco text-xs md:text-sm font-medium truncate transition-colors hidden md:block">
+                Planejamento e estruturação da sua trilha
+              </p>
+            </div>
           </div>
-          
-          {/* ABAS */}
-          <div className="flex px-6 md:px-8 gap-6">
-             <button onClick={() => setActiveTab('config')} className={`pb-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 cursor-pointer ${activeTab === 'config' ? `rk-tab-active ${isLight ? 'border-sky-600 text-sky-600' : 'border-[#00a8e1] text-[#00a8e1]'}` : 'border-transparent text-opaco hover:text-texto'}`}>
-                <Settings size={16} /> Parâmetros da Trilha
-             </button>
-             <button onClick={() => setActiveTab('grid')} className={`pb-3 font-bold text-sm border-b-2 transition-colors flex items-center gap-2 cursor-pointer ${activeTab === 'grid' ? `rk-tab-active ${isLight ? 'border-purple-600 text-purple-600' : 'border-purple-500 text-purple-400'}` : 'border-transparent text-opaco hover:text-texto'}`}>
-                <ListTodo size={16} /> Grade de Tarefas (Modo Livre)
-             </button>
-          </div>
+
+          <button
+            type="button"
+            onClick={handleSafeClose}
+            className="rk-modal-close rk-gm-close w-9 h-9 rounded-xl bg-hover hover:bg-borda text-opaco hover:text-texto flex items-center justify-center transition-all cursor-pointer shrink-0"
+            aria-label="Fechar"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* FAIXA DE ABAS SEPARADA (LEGÍVEL EM TODOS OS TEMAS + SEM SCROLLBAR NO MOBILE) */}
+        <div className="rk-gm-tabs-bar rk-hide-scroll px-5 md:px-8 py-2.5 border-b border-borda flex items-center gap-2 overflow-x-auto touch-pan-x shrink-0">
+          <button
+            type="button"
+            data-active={activeTab === 'config' ? 'true' : 'false'}
+            onClick={() => setActiveTab('config')}
+            className={`rk-gm-tab px-4 py-2 rounded-xl text-xs md:text-sm font-black whitespace-nowrap shrink-0 transition-all cursor-pointer flex items-center gap-2 border ${
+              activeTab === 'config'
+                ? isLight
+                  ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                  : 'bg-[#00a8e1] text-white border-[#00a8e1] shadow-sm'
+                : 'border-transparent text-opaco hover:text-texto hover:bg-hover'
+            }`}
+          >
+            <Settings size={15} /> Parâmetros da Trilha
+          </button>
+          <button
+            type="button"
+            data-active={activeTab === 'grid' ? 'true' : 'false'}
+            onClick={() => setActiveTab('grid')}
+            className={`rk-gm-tab px-4 py-2 rounded-xl text-xs md:text-sm font-black whitespace-nowrap shrink-0 transition-all cursor-pointer flex items-center gap-2 border ${
+              activeTab === 'grid'
+                ? isLight
+                  ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
+                  : 'bg-purple-500 text-white border-purple-500 shadow-sm'
+                : 'border-transparent text-opaco hover:text-texto hover:bg-hover'
+            }`}
+          >
+            <ListTodo size={15} /> Grade de Tarefas (Modo Livre)
+          </button>
         </div>
 
         {/* BODY */}
-        <div className="rk-modal-body flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar bg-superficie transition-colors">
+        <div className="rk-modal-body rk-gm-body rk-gm-scroll flex-1 overflow-y-auto p-5 md:p-8 bg-superficie transition-colors">
           {!isLoadingPlan && isPaused && (
-            <div className={`mb-6 p-4 md:px-5 rounded-2xl border border-l-[3px] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 animate-in fade-in shadow-sm transition-colors ${isLight ? 'bg-fundo border-borda border-l-sky-600' : 'bg-fundo border-borda border-l-[#00a8e1]'}`}>
+            <div className={`rk-tp-pause-banner mb-6 p-4 md:px-5 rounded-2xl border border-l-[3px] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 animate-in fade-in shadow-sm transition-colors ${isLight ? 'bg-fundo border-borda border-l-sky-600' : 'bg-fundo border-borda border-l-[#00a8e1]'}`}>
               <div className="flex items-start sm:items-center gap-3 min-w-0">
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${isLight ? 'bg-white border-borda text-sky-600 shadow-sm' : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'}`}>
+                <div className={`rk-tp-pause-icon w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${isLight ? 'bg-white border-borda text-sky-600 shadow-sm' : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'}`}>
                   <Pause size={16} />
                 </div>
                 <div className="min-w-0">
@@ -1195,50 +1239,50 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
                 </div>
               </div>
               <button
+                type="button"
                 onClick={handleTogglePausePlan}
                 disabled={isGenerating}
-                className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-all shadow-sm disabled:opacity-50 ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}
+                className={`rk-gm-btn-primary w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-all shadow-sm disabled:opacity-50 ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}
               >
                 {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Play size={13} className="fill-current" />}
                 Retomar Plano
               </button>
             </div>
           )}
-          
+
           {isLoadingPlan ? (
             <div className={`flex flex-col items-center justify-center h-full transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
               <Loader2 size={32} className="animate-spin mb-4" />
               <span className="font-bold text-texto">Sincronizando...</span>
             </div>
           ) : activeTab === 'config' ? (
-            /* CONTEÚDO DA ABA 1 */
             <>
+              {/* STEP 1: PRAZO DO PROJETO */}
               {step === 1 && (
                 <div className="flex flex-col gap-5 md:gap-6 animate-in fade-in max-w-2xl mx-auto">
                   <div className="flex items-center gap-3">
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white shadow-md shrink-0 transition-colors ${isLight ? 'bg-sky-600' : 'bg-[#00a8e1]'}`}>1</div>
-                    <h3 className="text-lg md:text-xl font-bold text-texto transition-colors">Prazo do Projeto</h3>
+                    <div className={`rk-tp-step-badge w-8 h-8 rounded-xl flex items-center justify-center font-black text-white shadow-md shrink-0 transition-colors ${isLight ? 'bg-sky-600' : 'bg-[#00a8e1]'}`}>1</div>
+                    <h3 className="text-lg md:text-xl font-black text-texto transition-colors">Prazo do Projeto</h3>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className={`p-4 rounded-2xl border transition-colors ${isLight ? 'bg-fundo shadow-inner border-borda' : 'bg-fundo border-borda'}`}>
-                      <label className="block text-xs md:text-sm font-bold text-opaco mb-2 uppercase tracking-wider transition-colors">Início</label>
-                      <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`w-full text-texto border rounded-xl px-4 py-3 text-sm outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-[#00a8e1]'}`} />
+                    <div className="rk-tp-card p-4 rounded-2xl border bg-fundo border-borda transition-colors">
+                      <label className="rk-st-kicker block text-xs md:text-sm font-bold text-opaco mb-2 uppercase tracking-wider transition-colors">Início</label>
+                      <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className={`rk-gm-input w-full text-texto border rounded-xl px-4 py-3 text-sm outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-sky-500 shadow-sm' : 'bg-superficie border-borda focus:border-[#00a8e1]'}`} />
                     </div>
-                    <div className={`p-4 rounded-2xl border transition-colors ${isLight ? 'bg-fundo shadow-inner border-borda' : 'bg-fundo border-borda'}`}>
-                      <label className="block text-xs md:text-sm font-bold text-opaco mb-2 uppercase tracking-wider transition-colors">Término</label>
-                      <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`w-full text-texto border rounded-xl px-4 py-3 text-sm outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-[#00a8e1]'}`} />
+                    <div className="rk-tp-card p-4 rounded-2xl border bg-fundo border-borda transition-colors">
+                      <label className="rk-st-kicker block text-xs md:text-sm font-bold text-opaco mb-2 uppercase tracking-wider transition-colors">Término</label>
+                      <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={`rk-gm-input w-full text-texto border rounded-xl px-4 py-3 text-sm outline-none transition-all ${isLight ? 'bg-white border-borda focus:border-sky-500 shadow-sm' : 'bg-superficie border-borda focus:border-[#00a8e1]'}`} />
                     </div>
                   </div>
 
-                  {/* CONTROLE DO CRONOGRAMA (CLEAN & NATIVO DESKTOP + MOBILE) */}
                   {(planId || hasTrackTasks || gridTasks.length > 0) && (
-                    <div className="p-4 md:px-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors">
+                    <div className="rk-tp-card p-4 md:px-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors">
                       <div className="flex flex-col gap-0.5">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-opaco">Gerenciar Cronograma</span>
+                        <span className="rk-st-kicker text-[11px] font-bold uppercase tracking-wider text-opaco">Gerenciar Cronograma</span>
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className={`w-2 h-2 rounded-full shrink-0 ${isPaused ? 'bg-opaco' : (isLight ? 'bg-sky-600' : 'bg-[#00a8e1]')}`} />
-                          <span className="text-xs md:text-sm font-semibold text-texto">
+                          <span className="text-xs md:text-sm font-bold text-texto">
                             {isPaused ? 'Plano pausado' : planId ? 'Plano ativo na Agenda' : 'Tarefas pendentes na Agenda'}
                           </span>
                         </div>
@@ -1247,18 +1291,20 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
                       <div className={`grid gap-2 w-full sm:w-auto sm:flex sm:items-center ${planId && !isPaused ? 'grid-cols-2' : 'grid-cols-1'}`}>
                         {planId && !isPaused && (
                           <button
+                            type="button"
                             onClick={handleTogglePausePlan}
                             disabled={isGenerating}
-                            className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 ${isLight ? 'bg-white border-borda text-texto hover:border-sky-400 hover:text-sky-600 shadow-sm' : 'bg-superficie border-borda text-texto hover:border-[#00a8e1]/50 hover:text-[#00a8e1]'}`}
+                            className={`rk-gm-btn-ghost flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 ${isLight ? 'bg-white border-borda text-texto hover:border-sky-400 hover:text-sky-600 shadow-sm' : 'bg-superficie border-borda text-texto hover:border-[#00a8e1]/50 hover:text-[#00a8e1]'}`}
                           >
                             {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Pause size={14} />}
                             Pausar
                           </button>
                         )}
                         <button
+                          type="button"
                           onClick={handleResetPlan}
                           disabled={isGenerating}
-                          className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 ${isLight ? 'bg-white border-borda text-opaco hover:text-red-600 hover:border-red-200 hover:bg-red-50/70 shadow-sm' : 'bg-superficie border-borda text-opaco hover:text-red-400 hover:border-red-500/30 hover:bg-red-500/10'}`}
+                          className={`rk-st-btn-danger-outline flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 ${isLight ? 'bg-white border-borda text-opaco hover:text-red-600 hover:border-red-200 hover:bg-red-50/70 shadow-sm' : 'bg-superficie border-borda text-opaco hover:text-red-400 hover:border-red-500/30 hover:bg-red-500/10'}`}
                         >
                           {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                           Zerar Plano
@@ -1268,53 +1314,71 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
                   )}
                 </div>
               )}
+
+              {/* STEP 2: ESTRUTURA DO EDITAL */}
               {step === 2 && (
-                <div className="flex flex-col gap-6 animate-in fade-in h-full">
-                  <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-2 md:mb-2 shrink-0 gap-3">
-                    
+                <div className="flex flex-col gap-5 animate-in fade-in h-full">
+                  <div className="flex flex-col md:flex-row items-start md:items-center justify-between shrink-0 gap-3">
                     <div className="flex items-center gap-3 flex-wrap">
-                       <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white shadow-md shrink-0 transition-colors ${isLight ? 'bg-purple-600' : 'bg-purple-500'}`}>2</div>
-                       <h3 className="text-xl font-bold text-texto transition-colors">Estrutura do Edital</h3>
+                      <div className={`rk-tp-step-badge w-8 h-8 rounded-xl flex items-center justify-center font-black text-white shadow-md shrink-0 transition-colors ${isLight ? 'bg-purple-600' : 'bg-purple-500'}`}>2</div>
+                      <h3 className="text-lg md:text-xl font-black text-texto transition-colors">Estrutura do Edital</h3>
                     </div>
 
-                    <div className="flex items-center gap-2 w-full md:w-auto mt-2 md:mt-0 justify-start md:justify-end">
-                      {/* BOTÃO ESTÚDIO DE PROMPTS (SUTIL E ELEGANTE) */}
-                      <button onClick={() => setIsPromptBuilderOpen(true)} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg md:rounded-full text-[10px] md:text-xs font-bold uppercase tracking-widest transition-all cursor-pointer shadow-sm ${isLight ? 'bg-purple-100 text-purple-700 hover:bg-purple-200 border border-purple-200' : 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30 border border-purple-500/30'}`}>
+                    <div className="flex items-center gap-2 w-full md:w-auto justify-start md:justify-end">
+                      <button type="button" onClick={() => setIsPromptBuilderOpen(true)} className={`rk-gm-btn-accent flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[10px] md:text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-sm ${isLight ? 'bg-purple-100 text-purple-700 hover:bg-purple-200 border border-purple-200' : 'bg-purple-500/20 text-purple-400 hover:bg-purple-500/30 border border-purple-500/30'}`}>
                         <Wand2 size={14}/> <span className="hidden md:inline">Estúdio de Prompts</span><span className="md:hidden">IA Edital</span>
                       </button>
-                      <button onClick={handleManualSync} disabled={isGenerating} className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-[10px] md:text-xs font-bold uppercase tracking-widest transition-colors cursor-pointer disabled:opacity-50 shadow-sm ${isLight ? 'bg-white border-borda hover:bg-black/5 text-opaco hover:text-texto' : 'bg-hover border-borda text-opaco hover:text-texto'}`}>
+                      <button type="button" onClick={handleManualSync} disabled={isGenerating} className={`rk-gm-btn-ghost flex items-center gap-1.5 px-3.5 py-2 border rounded-xl text-[10px] md:text-xs font-bold uppercase tracking-wider transition-all cursor-pointer disabled:opacity-50 shadow-sm ${isLight ? 'bg-white border-borda hover:bg-black/5 text-opaco hover:text-texto' : 'bg-hover border-borda text-opaco hover:text-texto'}`}>
                         {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14}/>} <span className="hidden md:inline">Sincronizar Banco</span><span className="md:hidden">Sincronizar</span>
                       </button>
                     </div>
                   </div>
 
-                  <div className={`flex-1 p-4 rounded-2xl border flex flex-col gap-3 transition-colors overflow-hidden ${isLight ? 'bg-fundo shadow-inner border-borda' : 'bg-fundo border-borda'}`}>
-                    <textarea value={rawStructure} onChange={(e) => setRawStructure(e.target.value)} placeholder="Cole seu edital aqui com recuos precisos..." className={`w-full h-full flex-1 text-texto border rounded-xl p-4 outline-none custom-scrollbar font-mono text-sm resize-none transition-all ${isLight ? 'bg-white border-borda focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 shadow-sm' : 'bg-superficie border-borda focus:border-purple-400 shadow-sm'}`} />
+                  <div className="rk-tp-card flex-1 p-4 rounded-2xl border bg-fundo border-borda flex flex-col gap-3 transition-colors overflow-hidden min-h-[260px]">
+                    <textarea value={rawStructure} onChange={(e) => setRawStructure(e.target.value)} placeholder="Cole seu edital aqui com recuos precisos..." className={`rk-gm-input rk-gm-scroll w-full h-full flex-1 text-texto border rounded-xl p-4 outline-none font-mono text-sm resize-none transition-all ${isLight ? 'bg-white border-borda focus:border-purple-500 shadow-sm' : 'bg-superficie border-borda focus:border-purple-400 shadow-sm'}`} />
                   </div>
                 </div>
               )}
+
+              {/* STEP 3: O CICLO DE ESTUDOS */}
               {step === 3 && (
-                <div className="flex flex-col gap-6 animate-in fade-in h-full">
-                  <div className="flex items-center gap-3 mb-2 shrink-0">
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-white shadow-md transition-colors ${isLight ? 'bg-emerald-600' : 'bg-emerald-500'}`}>3</div>
-                    <h3 className="text-xl font-bold text-texto transition-colors">O Ciclo de Estudos</h3>
+                <div className="flex flex-col gap-5 animate-in fade-in h-full">
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className={`rk-tp-step-badge w-8 h-8 rounded-xl flex items-center justify-center font-black text-white shadow-md transition-colors ${isLight ? 'bg-emerald-600' : 'bg-emerald-500'}`}>3</div>
+                    <h3 className="text-lg md:text-xl font-black text-texto transition-colors">O Ciclo de Estudos</h3>
                   </div>
-                  <div className="flex-1 overflow-y-auto custom-scrollbar pr-2 pb-6">
+
+                  <div className="rk-gm-scroll flex-1 overflow-y-auto md:pr-1 pb-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                       {WEEK_DAYS.map(day => (
-                        <div key={day.id} className={`rounded-2xl border overflow-hidden flex flex-col transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-fundo border-borda'}`}>
-                          {/* Cabeçalho de Dia Verde Esmeralda (Premium) */}
-                          <div className="p-3 border-b font-bold text-center tracking-wider uppercase text-xs md:text-sm transition-colors bg-[#009966] text-white border-[#009966]">{day.name}</div>
-                          <div className="p-3 flex flex-col gap-2 flex-1 max-h-[250px] overflow-y-auto custom-scrollbar">
+                        <div key={day.id} className={`rk-tp-day-card rounded-2xl border overflow-hidden flex flex-col transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-fundo border-borda'}`}>
+                          <div className="rk-tp-day-header p-3 border-b font-black text-center tracking-wider uppercase text-xs md:text-sm transition-colors bg-[#009966] text-white border-[#009966]">{day.name}</div>
+                          <div className="rk-gm-scroll p-3 flex flex-col gap-2 flex-1 max-h-[250px] overflow-y-auto">
                             {extractedDisciplines.map(disc => {
                               const dayList = weeklyPlan[day.id] || [];
                               const isSelected = dayList.includes(disc);
                               return (
-                                <button key={`${day.id}-${disc}`} onClick={() => toggleDisciplineDay(day.id, disc)} className={`text-left p-2.5 rounded-xl text-xs font-bold transition-all border flex items-center justify-between group shadow-sm ${isSelected ? (isLight ? 'bg-[#009966]/10 border-[#009966]/40 text-[#007a52] shadow-sm' : 'bg-[#009966]/20 border-[#009966]/50 text-white') : (isLight ? 'bg-fundo border-borda text-opaco hover:border-borda-forte' : 'bg-superficie border-borda text-opaco hover:border-borda-forte')}`}>
+                                <button
+                                  key={`${day.id}-${disc}`}
+                                  type="button"
+                                  data-selected={isSelected ? 'true' : 'false'}
+                                  onClick={() => toggleDisciplineDay(day.id, disc)}
+                                  className={`rk-tp-disc-btn text-left p-2.5 rounded-xl text-xs font-bold transition-all border flex items-center justify-between group shadow-sm cursor-pointer ${
+                                    isSelected
+                                      ? isLight
+                                        ? 'bg-[#009966]/10 border-[#009966]/40 text-[#007a52] shadow-sm'
+                                        : 'bg-[#009966]/20 border-[#009966]/50 text-white'
+                                      : isLight
+                                      ? 'bg-fundo border-borda text-opaco hover:border-borda-forte'
+                                      : 'bg-superficie border-borda text-opaco hover:border-borda-forte'
+                                  }`}
+                                >
                                   <span className="truncate pr-2">{disc}</span>
-                                  <div className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${isSelected ? 'bg-[#009966] border-[#009966] text-white' : 'border-borda-forte'}`}>{isSelected && <CheckCircle2 size={12}/>}</div>
+                                  <div data-selected={isSelected ? 'true' : 'false'} className={`rk-tp-disc-check w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${isSelected ? 'bg-[#009966] border-[#009966] text-white' : 'border-borda-forte'}`}>
+                                    {isSelected && <CheckCircle2 size={12}/>}
+                                  </div>
                                 </button>
-                              )
+                              );
                             })}
                           </div>
                         </div>
@@ -1322,328 +1386,346 @@ export default function TrackPlannerModal({ isOpen, onClose, trackId }: TrackPla
                     </div>
 
                     {/* MENU DE RECORRÊNCIA AVANÇADA */}
-                    <div className={`mt-6 p-4 md:p-5 border rounded-2xl transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-superficie border-white/5'}`}>
+                    <div className={`rk-tp-card mt-6 p-4 md:p-5 border rounded-2xl transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-superficie border-white/5'}`}>
                       <div className="flex items-center justify-between cursor-pointer" onClick={() => setIsRecurrenceMenuOpen(!isRecurrenceMenuOpen)}>
                         <div className="flex items-center gap-2">
-                           <Repeat size={18} className={isLight ? 'text-purple-600' : 'text-purple-400'}/>
-                           <h4 className="font-bold text-xs md:text-sm text-texto">Avançado: Frequência de Assuntos</h4>
+                          <Repeat size={18} className={`rk-st-accent-icon ${isLight ? 'text-purple-600' : 'text-purple-400'}`}/>
+                          <h4 className="font-bold text-xs md:text-sm text-texto">Avançado: Frequência de Assuntos</h4>
                         </div>
                         {isRecurrenceMenuOpen ? <ChevronDown size={18} className="text-opaco rotate-180 transition-transform"/> : <ChevronDown size={18} className="text-opaco transition-transform"/>}
                       </div>
-                      
+
                       {isRecurrenceMenuOpen && (
                         <div className="flex flex-col gap-4 animate-in fade-in zoom-in-95 pt-5">
-                           <div className={`flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-xl border transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-fundo border-borda'}`}>
-                              <div>
-                                <span className="text-xs font-bold block text-texto">Repetição Global (Meta)</span>
-                                <span className="text-[10px] text-opaco block max-w-sm mt-0.5">Defina quantas vezes e como o assunto deve ser repetido.</span>
+                          <div className={`rk-tp-exc-row flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-xl border transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-fundo border-borda'}`}>
+                            <div>
+                              <span className="text-xs font-bold block text-texto">Repetição Global (Meta)</span>
+                              <span className="text-[10px] text-opaco block max-w-sm mt-0.5">Defina quantas vezes e como o assunto deve ser repetido.</span>
+                            </div>
+                            <div className="flex flex-col md:items-end gap-2 mt-2 md:mt-0">
+                              <div className="flex items-center gap-2">
+                                <button type="button" onClick={() => setRecurrenceConfig(p => ({ ...p, global: Math.max(1, p.global - 1) }))} className="rk-tp-stepper-btn w-8 h-8 flex justify-center items-center border border-borda rounded-lg hover:bg-hover text-texto font-black transition-colors cursor-pointer">-</button>
+                                <span className="font-black w-8 text-center text-sm tabular-nums">{recurrenceConfig.global}x</span>
+                                <button type="button" onClick={() => setRecurrenceConfig(p => ({ ...p, global: Math.min(10, p.global + 1) }))} className="rk-tp-stepper-btn w-8 h-8 flex justify-center items-center border border-borda rounded-lg hover:bg-hover text-texto font-black transition-colors cursor-pointer">+</button>
                               </div>
-                              <div className="flex flex-col md:items-end gap-2 mt-2 md:mt-0">
-                                 <div className="flex items-center gap-2">
-                                   <button onClick={() => setRecurrenceConfig(p => ({ ...p, global: Math.max(1, p.global - 1) }))} className="w-8 h-8 flex justify-center items-center border border-borda rounded-lg hover:bg-hover text-texto transition-colors cursor-pointer">-</button>
-                                   <span className="font-black w-8 text-center text-sm">{recurrenceConfig.global}x</span>
-                                   <button onClick={() => setRecurrenceConfig(p => ({ ...p, global: Math.min(10, p.global + 1) }))} className="w-8 h-8 flex justify-center items-center border border-borda rounded-lg hover:bg-hover text-texto transition-colors cursor-pointer">+</button>
-                                 </div>
-                                 <select value={recurrenceConfig.globalMode} onChange={(e) => setRecurrenceConfig(p => ({...p, globalMode: e.target.value as any}))} className={`text-[10px] uppercase font-bold p-1.5 rounded outline-none border cursor-pointer w-full md:w-auto ${isLight ? 'bg-fundo border-borda' : 'bg-superficie border-white/10'}`}>
-                                   <option value="consecutive">Consecutivo (A,A,B,B)</option>
-                                   <option value="interleaved">Alternado (A,B...A,B)</option>
-                                 </select>
-                              </div>
-                           </div>
+                              <select value={recurrenceConfig.globalMode} onChange={(e) => setRecurrenceConfig(p => ({ ...p, globalMode: e.target.value as any }))} className={`rk-gm-input text-[10px] uppercase font-bold p-1.5 rounded-lg outline-none border cursor-pointer w-full md:w-auto ${isLight ? 'bg-fundo border-borda' : 'bg-superficie border-white/10'}`}>
+                                <option value="consecutive">Consecutivo (A,A,B,B)</option>
+                                <option value="interleaved">Alternado (A,B...A,B)</option>
+                              </select>
+                            </div>
+                          </div>
 
-                           <div className="flex flex-col gap-2 mt-2">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-opaco pl-1 mb-1">Exceções por Matéria</span>
-                              {extractedDisciplines.map(disc => {
-                                 const currentVal = recurrenceConfig.exceptions[disc] !== undefined ? recurrenceConfig.exceptions[disc] : recurrenceConfig.global;
-                                 const currentMode = recurrenceConfig.exceptionModes?.[disc] || recurrenceConfig.globalMode;
-                                 const isCustom = recurrenceConfig.exceptions[disc] !== undefined || recurrenceConfig.exceptionModes?.[disc] !== undefined;
-                                 return (
-                                   <div key={disc} className={`flex flex-col md:flex-row md:items-center justify-between p-3 md:p-3.5 rounded-xl border transition-colors gap-3 ${isCustom ? (isLight ? 'bg-purple-50 border-purple-200' : 'bg-purple-500/10 border-purple-500/30') : (isLight ? 'bg-white border-borda' : 'bg-superficie border-borda hover:border-borda-forte')}`}>
-                                      <span className="text-[11px] md:text-xs font-bold truncate pr-4 text-texto flex-1">{disc}</span>
-                                      <div className="flex items-center gap-2 shrink-0 justify-between w-full md:w-auto">
-                                         <select value={currentMode} onChange={(e) => setRecurrenceConfig(p => ({...p, exceptionModes: {...(p.exceptionModes||{}), [disc]: e.target.value as any}}))} className={`text-[9px] uppercase font-bold p-1.5 rounded outline-none border cursor-pointer flex-1 md:flex-none ${isLight ? 'bg-white border-borda' : 'bg-fundo border-white/10'}`}>
-                                           <option value="consecutive">A,A,B,B</option>
-                                           <option value="interleaved">A,B,A,B</option>
-                                         </select>
-                                         <div className="flex items-center gap-1.5 shrink-0">
-                                           <button onClick={() => setRecurrenceConfig(p => ({ ...p, exceptions: { ...p.exceptions, [disc]: Math.max(1, currentVal - 1) } }))} className="w-7 h-7 flex items-center justify-center border border-borda rounded-md hover:bg-hover text-texto transition-colors cursor-pointer">-</button>
-                                           <span className="font-bold w-6 text-center text-xs">{currentVal}x</span>
-                                           <button onClick={() => setRecurrenceConfig(p => ({ ...p, exceptions: { ...p.exceptions, [disc]: Math.min(10, currentVal + 1) } }))} className="w-7 h-7 flex items-center justify-center border border-borda rounded-md hover:bg-hover text-texto transition-colors cursor-pointer">+</button>
-                                           <button onClick={() => {
-                                             const newExc = { ...recurrenceConfig.exceptions }; delete newExc[disc];
-                                             const newModes = { ...(recurrenceConfig.exceptionModes||{}) }; delete newModes[disc];
-                                             setRecurrenceConfig(p => ({ ...p, exceptions: newExc, exceptionModes: newModes }));
-                                           }} className={`w-7 h-7 flex items-center justify-center ml-1 rounded-md transition-colors cursor-pointer ${isCustom ? 'text-red-500 hover:bg-red-500/10' : 'text-opaco opacity-30 cursor-not-allowed'}`} title="Remover Exceção" disabled={!isCustom}><RotateCcw size={12}/></button>
-                                         </div>
-                                      </div>
-                                   </div>
-                                 )
-                              })}
-                           </div>
+                          <div className="flex flex-col gap-2 mt-2">
+                            <span className="rk-st-kicker text-[10px] font-bold uppercase tracking-wider text-opaco pl-1 mb-1">Exceções por Matéria</span>
+                            {extractedDisciplines.map(disc => {
+                              const currentVal = recurrenceConfig.exceptions[disc] !== undefined ? recurrenceConfig.exceptions[disc] : recurrenceConfig.global;
+                              const currentMode = recurrenceConfig.exceptionModes?.[disc] || recurrenceConfig.globalMode;
+                              const isCustom = recurrenceConfig.exceptions[disc] !== undefined || recurrenceConfig.exceptionModes?.[disc] !== undefined;
+                              return (
+                                <div key={disc} data-custom={isCustom ? 'true' : 'false'} className={`rk-tp-exc-row flex flex-col md:flex-row md:items-center justify-between p-3 md:p-3.5 rounded-xl border transition-colors gap-3 ${isCustom ? (isLight ? 'bg-purple-50 border-purple-200' : 'bg-purple-500/10 border-purple-500/30') : (isLight ? 'bg-white border-borda' : 'bg-superficie border-borda hover:border-borda-forte')}`}>
+                                  <span className="text-[11px] md:text-xs font-bold truncate pr-4 text-texto flex-1">{disc}</span>
+                                  <div className="flex items-center gap-2 shrink-0 justify-between w-full md:w-auto">
+                                    <select value={currentMode} onChange={(e) => setRecurrenceConfig(p => ({ ...p, exceptionModes: { ...(p.exceptionModes || {}), [disc]: e.target.value as any } }))} className={`rk-gm-input text-[9px] uppercase font-bold p-1.5 rounded-lg outline-none border cursor-pointer flex-1 md:flex-none ${isLight ? 'bg-white border-borda' : 'bg-fundo border-white/10'}`}>
+                                      <option value="consecutive">A,A,B,B</option>
+                                      <option value="interleaved">A,B,A,B</option>
+                                    </select>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button type="button" onClick={() => setRecurrenceConfig(p => ({ ...p, exceptions: { ...p.exceptions, [disc]: Math.max(1, currentVal - 1) } }))} className="rk-tp-stepper-btn w-7 h-7 flex items-center justify-center border border-borda rounded-md hover:bg-hover text-texto font-black transition-colors cursor-pointer">-</button>
+                                      <span className="font-bold w-6 text-center text-xs tabular-nums">{currentVal}x</span>
+                                      <button type="button" onClick={() => setRecurrenceConfig(p => ({ ...p, exceptions: { ...p.exceptions, [disc]: Math.min(10, currentVal + 1) } }))} className="rk-tp-stepper-btn w-7 h-7 flex items-center justify-center border border-borda rounded-md hover:bg-hover text-texto font-black transition-colors cursor-pointer">+</button>
+                                      <button type="button" onClick={() => {
+                                        const newExc = { ...recurrenceConfig.exceptions }; delete newExc[disc];
+                                        const newModes = { ...(recurrenceConfig.exceptionModes || {}) }; delete newModes[disc];
+                                        setRecurrenceConfig(p => ({ ...p, exceptions: newExc, exceptionModes: newModes }));
+                                      }} className={`w-7 h-7 flex items-center justify-center ml-1 rounded-md transition-colors cursor-pointer ${isCustom ? 'text-red-500 hover:bg-red-500/10' : 'text-opaco opacity-30 cursor-not-allowed'}`} title="Remover Exceção" disabled={!isCustom}><RotateCcw size={12}/></button>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       )}
                     </div>
-
                   </div>
                 </div>
               )}
             </>
           ) : (
-             <div className="flex flex-col h-full animate-in fade-in">
-               <div className={`flex flex-col md:flex-row items-center justify-between gap-4 mb-4 p-4 rounded-2xl border transition-colors ${isLight ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
-                 <div className="flex items-center gap-4 w-full md:w-auto">
-                    <button onClick={() => handleAddManualTask(null)} className={`flex-1 md:flex-none justify-center flex items-center gap-2 px-4 py-2 border rounded-lg text-sm font-bold transition-all cursor-pointer shadow-sm ${isLight ? 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100' : 'bg-purple-600/20 text-purple-400 border-purple-500/30 hover:bg-purple-600/30'}`}>
-                      <Plus size={16}/> Adicionar
+            /* ABA 2: GRADE DE TAREFAS (MODO LIVRE) */
+            <div className="flex flex-col h-full animate-in fade-in">
+              <div className={`rk-tp-toolbar flex flex-col md:flex-row items-center justify-between gap-3 md:gap-4 mb-4 p-4 rounded-2xl border transition-colors ${isLight ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
+                <div className="flex items-center gap-2.5 w-full md:w-auto">
+                  <button type="button" onClick={() => handleAddManualTask(null)} className={`rk-gm-btn-primary flex-1 md:flex-none justify-center flex items-center gap-2 px-4 py-2 border rounded-xl text-xs md:text-sm font-bold transition-all cursor-pointer shadow-sm ${isLight ? 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100' : 'bg-purple-600/20 text-purple-400 border-purple-500/30 hover:bg-purple-600/30'}`}>
+                    <Plus size={16}/> Adicionar
+                  </button>
+                  <button type="button" onClick={handleSmartPostpone} disabled={isGenerating} className={`rk-gm-btn-ghost flex-1 md:flex-none justify-center flex items-center gap-2 px-4 py-2 border rounded-xl text-xs md:text-sm font-bold transition-all cursor-pointer shadow-sm disabled:opacity-50 ${isLight ? 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100' : 'bg-[#00a8e1]/10 text-[#00a8e1] border-[#00a8e1]/30 hover:bg-[#00a8e1]/20'}`}>
+                    {isGenerating ? <Loader2 size={16} className="animate-spin"/> : <RefreshCw size={16}/>} Auto-Ajustar
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2.5 w-full md:w-auto justify-between md:justify-end">
+                  <div className="rk-sc-seg-wrap flex bg-superficie border border-borda p-1 rounded-xl gap-1 shadow-sm transition-colors">
+                    <button
+                      type="button"
+                      data-active={viewMode === 'date' ? 'true' : 'false'}
+                      data-tone="sky"
+                      onClick={() => setViewMode('date')}
+                      className={`rk-sc-seg-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'date' ? (isLight ? 'bg-sky-600 text-white shadow-md' : 'bg-[#00a8e1] text-white shadow-md') : 'text-opaco hover:text-texto'}`}
+                    >
+                      <List size={14} /> Data
                     </button>
-                    <button onClick={handleSmartPostpone} disabled={isGenerating} className={`flex-1 md:flex-none justify-center flex items-center gap-2 px-4 py-2 border rounded-lg text-sm font-bold transition-all cursor-pointer shadow-sm disabled:opacity-50 ${isLight ? 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100' : 'bg-[#00a8e1]/10 text-[#00a8e1] border-[#00a8e1]/30 hover:bg-[#00a8e1]/20'}`}>
-                      {isGenerating ? <Loader2 size={16} className="animate-spin"/> : <RefreshCw size={16}/>} Auto-Ajustar
+                    <button
+                      type="button"
+                      data-active={viewMode === 'discipline' ? 'true' : 'false'}
+                      data-tone="purple"
+                      onClick={() => setViewMode('discipline')}
+                      className={`rk-sc-seg-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'discipline' ? (isLight ? 'bg-purple-600 text-white shadow-md' : 'bg-purple-500 text-white shadow-md') : 'text-opaco hover:text-texto'}`}
+                    >
+                      <FolderTree size={14} /> Pastas
                     </button>
-                 </div>
-                 
-                 <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-                   <div className="flex bg-superficie border border-borda p-1 rounded-lg shadow-sm transition-colors">
-                      <button onClick={() => setViewMode('date')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${viewMode === 'date' ? (isLight ? 'bg-sky-600 text-white shadow-md' : 'bg-[#00a8e1] text-white shadow-md') : 'text-opaco hover:text-texto'}`}>
-                        <List size={14} /> Data
-                      </button>
-                      <button onClick={() => setViewMode('discipline')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${viewMode === 'discipline' ? (isLight ? 'bg-purple-600 text-white shadow-md' : 'bg-purple-500 text-white shadow-md') : 'text-opaco hover:text-texto'}`}>
-                        <FolderTree size={14} /> Pastas
-                      </button>
-                   </div>
-                   <button onClick={() => setHideCompleted(!hideCompleted)} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer border ${hideCompleted ? 'bg-hover text-texto border-borda-forte shadow-sm' : 'bg-transparent text-opaco border-transparent hover:bg-hover'}`}>
-                      <Filter size={14}/> {hideCompleted ? 'Pendentes' : 'Todas'}
-                   </button>
-                 </div>
-               </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-active={hideCompleted ? 'true' : 'false'}
+                    onClick={() => setHideCompleted(!hideCompleted)}
+                    className={`rk-tp-filter-btn flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${hideCompleted ? 'bg-hover text-texto border-borda-forte shadow-sm' : 'bg-transparent text-opaco border-transparent hover:bg-hover'}`}
+                  >
+                    <Filter size={14}/> {hideCompleted ? 'Pendentes' : 'Todas'}
+                  </button>
+                </div>
+              </div>
 
-               {isLoadingGrid ? (
-                 <div className={`flex flex-col items-center justify-center flex-1 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}>
-                   <Loader2 size={32} className="animate-spin mb-4" />
-                   <span className="font-bold text-texto">Sincronizando tarefas...</span>
-                 </div>
-               ) : (
-                 <div className="flex-1 overflow-y-auto custom-scrollbar relative">
-                   {/* DICA DE NAVEGAÇÃO MOBILE: DESLIZE PARA O LADO */}
-                   <div className="flex md:hidden items-center justify-center gap-2 mb-3 text-opaco text-[10px] uppercase font-bold tracking-widest bg-hover p-2 rounded-xl border border-borda w-max mx-auto shadow-sm">
-                      <ArrowRightLeft size={12}/> Deslize a tabela para os lados
-                   </div>
+              {isLoadingGrid ? (
+                <div className={`flex flex-col items-center justify-center flex-1 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}>
+                  <Loader2 size={32} className="animate-spin mb-4" />
+                  <span className="font-bold text-texto">Sincronizando tarefas...</span>
+                </div>
+              ) : (
+                <div className="rk-gm-scroll flex-1 overflow-y-auto relative">
+                  <div className="rk-tp-hint-pill flex md:hidden items-center justify-center gap-2 mb-3 text-opaco text-[10px] uppercase font-bold tracking-widest bg-hover px-3 py-2 rounded-xl border border-borda w-max mx-auto shadow-sm">
+                    <ArrowRightLeft size={12}/> Deslize a tabela para os lados
+                  </div>
 
-                   {viewMode === 'date' && (
-                     // RESOLVIDO: O overflow-hidden aqui em cima esconde o fundo quadrado vazando nas pontas arredondadas (pontinhas cinzas).
-                     <div className={`rounded-2xl border flex flex-col pb-0 md:pb-4 transition-colors overflow-hidden ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-fundo border-borda'}`}>
-                       <div className="w-full overflow-x-auto hide-scrollbar md:custom-scrollbar">
-                         <div className="min-w-[800px] md:min-w-0 flex flex-col">
-                           <GridHeader tableKey="all" />
-                           <div className="flex flex-col bg-superficie transition-colors">
-                             {getProcessedTasks(baseVisibleTasks, 'all').length > 0 ? (
-                               getProcessedTasks(baseVisibleTasks, 'all').map(renderTaskRow)
-                             ) : (
-                               <div className="p-8 text-center text-opaco font-medium text-sm transition-colors">Nenhuma tarefa encontrada neste filtro.</div>
-                             )}
-                           </div>
-                         </div>
-                       </div>
-                     </div>
-                   )}
+                  {viewMode === 'date' && (
+                    <div className={`rk-tp-table-wrap rounded-2xl border flex flex-col pb-0 md:pb-4 transition-colors overflow-hidden ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-fundo border-borda'}`}>
+                      <div className="rk-hide-scroll md:rk-gm-scroll w-full overflow-x-auto">
+                        <div className="min-w-[800px] md:min-w-0 flex flex-col">
+                          <GridHeader tableKey="all" />
+                          <div className="flex flex-col bg-superficie transition-colors">
+                            {getProcessedTasks(baseVisibleTasks, 'all').length > 0 ? (
+                              getProcessedTasks(baseVisibleTasks, 'all').map(renderTaskRow)
+                            ) : (
+                              <div className="p-8 text-center text-opaco font-medium text-sm transition-colors">Nenhuma tarefa encontrada neste filtro.</div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
-                   {viewMode === 'discipline' && (
-                     <div className="flex flex-col gap-4 pb-20">
-                       {Object.entries(tasksByDiscipline).map(([discId, tasks]) => {
-                          const discName = discId === 'unassigned' ? 'Sem Disciplina' : allDisciplines.find(d => d.id === discId)?.name || 'Desconhecida';
-                          const isExpanded = expandedGridDisciplines[discId];
-                          const processedDiscTasks = getProcessedTasks(tasks as any[], discId);
-                          
-                          return (
-                            <div key={discId} className={`rounded-2xl border overflow-hidden transition-all shadow-md hover:shadow-lg ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
-                              <button onClick={() => toggleGridDiscipline(discId)} className={`w-full flex items-center justify-between p-4 transition-all cursor-pointer ${isLight ? 'bg-gradient-to-r from-purple-100/50 to-transparent hover:from-purple-100' : 'bg-gradient-to-r from-purple-500/10 to-transparent hover:from-purple-500/20'}`}>
-                                 <div className="flex items-center gap-3">
-                                   {isExpanded ? <ChevronDown size={18} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} /> : <ChevronRight size={18} className="text-opaco" />}
-                                   <span className={`font-bold uppercase tracking-wider text-sm transition-colors ${isExpanded ? (isLight ? 'text-sky-700' : 'text-[#00a8e1]') : 'text-texto'}`}>{discName}</span>
-                                 </div>
-                                 <span className="text-xs font-bold text-opaco bg-hover px-3 py-1 rounded-lg border border-borda transition-colors">{(tasks as any)?.length || 0} Tarefas</span>
-                              </button>
-                              
-                              {isExpanded && (
-                                <div className="border-t border-borda bg-fundo/50 transition-colors">
-                                   <div className="w-full overflow-x-auto hide-scrollbar md:custom-scrollbar">
-                                     <div className="min-w-[800px] md:min-w-0 flex flex-col">
-                                       <GridHeader tableKey={discId} />
-                                       <div className="flex flex-col bg-superficie transition-colors">
-                                         {processedDiscTasks.length > 0 ? (
-                                           processedDiscTasks.map(renderTaskRow)
-                                         ) : (
-                                           <div className="p-8 text-center text-opaco font-medium text-sm transition-colors">Nenhuma tarefa encontrada neste filtro.</div>
-                                         )}
-                                       </div>
-                                     </div>
-                                   </div>
-                                   {discId !== 'unassigned' && (
-                                     <div className={`p-3 border-t border-borda flex justify-center transition-colors ${isLight ? 'bg-black/5' : 'bg-hover'}`}>
-                                        <button onClick={() => handleAddManualTask(discId)} className={`flex items-center gap-2 px-4 py-2 border rounded-lg text-xs font-bold transition-all cursor-pointer shadow-sm ${isLight ? 'bg-purple-50 text-purple-700 hover:bg-purple-100 border-purple-200' : 'bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 border-purple-500/30'}`}>
-                                           <Plus size={14} /> Adicionar Nova Linha em {discName}
-                                        </button>
-                                     </div>
-                                   )}
+                  {viewMode === 'discipline' && (
+                    <div className="flex flex-col gap-4 pb-20">
+                      {Object.entries(tasksByDiscipline).map(([discId, tasks]) => {
+                        const discName = discId === 'unassigned' ? 'Sem Disciplina' : allDisciplines.find(d => d.id === discId)?.name || 'Desconhecida';
+                        const isExpanded = expandedGridDisciplines[discId];
+                        const processedDiscTasks = getProcessedTasks(tasks as any[], discId);
+
+                        return (
+                          <div key={discId} className={`rk-tp-acc-card rounded-2xl border overflow-hidden transition-all shadow-md hover:shadow-lg ${isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'}`}>
+                            <button type="button" onClick={() => toggleGridDiscipline(discId)} className={`rk-tp-acc-btn w-full flex items-center justify-between p-4 transition-all cursor-pointer ${isLight ? 'bg-gradient-to-r from-purple-100/50 to-transparent hover:from-purple-100' : 'bg-gradient-to-r from-purple-500/10 to-transparent hover:from-purple-500/20'}`}>
+                              <div className="flex items-center gap-3 min-w-0">
+                                {isExpanded ? <ChevronDown size={18} className={`rk-st-accent-icon shrink-0 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} /> : <ChevronRight size={18} className="text-opaco shrink-0" />}
+                                <span className={`font-black uppercase tracking-wider text-sm truncate transition-colors ${isExpanded ? (isLight ? 'text-sky-700' : 'text-[#00a8e1]') : 'text-texto'}`}>{discName}</span>
+                              </div>
+                              <span className="rk-tp-acc-badge text-xs font-bold text-opaco bg-hover px-3 py-1 rounded-lg border border-borda shrink-0 transition-colors">{(tasks as any)?.length || 0} Tarefas</span>
+                            </button>
+
+                            {isExpanded && (
+                              <div className="border-t border-borda bg-fundo/50 transition-colors">
+                                <div className="rk-hide-scroll md:rk-gm-scroll w-full overflow-x-auto">
+                                  <div className="min-w-[800px] md:min-w-0 flex flex-col">
+                                    <GridHeader tableKey={discId} />
+                                    <div className="flex flex-col bg-superficie transition-colors">
+                                      {processedDiscTasks.length > 0 ? (
+                                        processedDiscTasks.map(renderTaskRow)
+                                      ) : (
+                                        <div className="p-8 text-center text-opaco font-medium text-sm transition-colors">Nenhuma tarefa encontrada neste filtro.</div>
+                                      )}
+                                    </div>
+                                  </div>
                                 </div>
-                              )}
-                            </div>
-                          )
-                       })}
-                     </div>
-                   )}
-                 </div>
-               )}
-             </div>
+                                {discId !== 'unassigned' && (
+                                  <div className={`p-3 border-t border-borda flex justify-center transition-colors ${isLight ? 'bg-black/5' : 'bg-hover'}`}>
+                                    <button type="button" onClick={() => handleAddManualTask(discId)} className={`rk-gm-mini-chip flex items-center gap-2 px-4 py-2 border rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm ${isLight ? 'bg-purple-50 text-purple-700 hover:bg-purple-100 border-purple-200' : 'bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 border-purple-500/30'}`}>
+                                      <Plus size={14} /> Adicionar Nova Linha em {discName}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
 
         {/* FOOTER CONTROLS (SÓ APARECE NA ABA CONFIG) */}
         {activeTab === 'config' && !isLoadingPlan && (
-          <div className="rk-modal-footer p-4 md:p-6 bg-fundo border-t border-borda flex justify-between items-center shrink-0 transition-colors gap-4">
+          <div className="rk-modal-footer rk-gm-footer p-4 md:p-5 bg-fundo border-t border-borda flex justify-between items-center shrink-0 transition-colors gap-4">
             <div className="flex gap-1.5 md:gap-2 shrink-0">
               {[1, 2, 3].map(s => (
-                <div key={s} className={`w-6 h-1 md:w-12 md:h-1.5 rounded-full transition-colors ${step >= s ? (isLight ? 'bg-sky-500' : 'bg-[#00a8e1]') : 'bg-borda-forte'}`} />
+                <div key={s} data-active={step >= s ? 'true' : 'false'} className={`rk-tp-step-bar w-6 h-1.5 md:w-12 rounded-full transition-colors ${step >= s ? (isLight ? 'bg-sky-500' : 'bg-[#00a8e1]') : 'bg-borda-forte'}`} />
               ))}
             </div>
             <div className="flex gap-2 md:gap-3 shrink-0">
-              {step > 1 && <button onClick={() => setStep(s => s - 1)} disabled={isGenerating} className="px-4 py-2 md:px-6 md:py-3 rounded-xl font-bold text-xs md:text-sm text-opaco hover:text-texto hover:bg-hover transition-all cursor-pointer disabled:opacity-50 border border-transparent hover:border-borda shadow-sm">Voltar</button>}
-              {step === 1 && <button onClick={() => setStep(2)} className={`rk-btn-primary px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}>Próximo <ChevronRight size={16} /></button>}
-              {step === 2 && <button onClick={handlePrepareStep3} className={`rk-btn-primary px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md ${isLight ? 'bg-purple-600 hover:bg-purple-700' : 'bg-purple-500 hover:bg-purple-400'}`}>Ajustar Grade <CalendarDays size={14} /></button>}
-              {step === 3 && <button onClick={handleGeneratePlan} disabled={isGenerating} className={`rk-btn-primary px-5 py-2.5 md:px-8 md:py-3 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md disabled:opacity-50 ${isLight ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-500 hover:bg-emerald-400'}`}>{isGenerating ? <><Loader2 size={14} className="animate-spin"/> {progressMsg}</> : <><Play size={14} className="fill-current"/> <span className="hidden md:inline">Salvar e Atualizar Calendário</span><span className="md:hidden">Salvar Grade</span></>}</button>}
+              {step > 1 && <button type="button" onClick={() => setStep(s => s - 1)} disabled={isGenerating} className="rk-gm-btn-ghost px-4 py-2.5 md:px-6 rounded-xl font-bold text-xs md:text-sm text-opaco hover:text-texto hover:bg-hover transition-all cursor-pointer disabled:opacity-50 border border-transparent hover:border-borda shadow-sm">Voltar</button>}
+              {step === 1 && <button type="button" onClick={() => setStep(2)} className={`rk-btn-primary rk-gm-btn-primary px-5 py-2.5 md:px-8 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}>Próximo <ChevronRight size={16} /></button>}
+              {step === 2 && <button type="button" onClick={handlePrepareStep3} className={`rk-btn-primary rk-gm-btn-primary px-5 py-2.5 md:px-8 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md ${isLight ? 'bg-purple-600 hover:bg-purple-700' : 'bg-purple-500 hover:bg-purple-400'}`}>Ajustar Grade <CalendarDays size={14} /></button>}
+              {step === 3 && <button type="button" onClick={handleGeneratePlan} disabled={isGenerating} className={`rk-btn-primary rk-gm-btn-primary px-5 py-2.5 md:px-8 rounded-xl font-bold text-xs md:text-sm flex items-center gap-1.5 transition-all cursor-pointer text-white shadow-sm hover:shadow-md disabled:opacity-50 ${isLight ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-500 hover:bg-emerald-400'}`}>{isGenerating ? <><Loader2 size={14} className="animate-spin"/> {progressMsg}</> : <><Play size={14} className="fill-current"/> <span className="hidden md:inline">Salvar e Atualizar Calendário</span><span className="md:hidden">Salvar Grade</span></>}</button>}
             </div>
           </div>
         )}
 
-      {/* ============================================================== */}
-      {/* DRAWER DO ESTÚDIO DE PROMPTS PARA O EDITAL                     */}
-      {/* (Mobile: Bottom Sheet | Desktop: Center Full Modal Premium)    */}
-      {/* ============================================================== */}
-      {isPromptBuilderOpen && (
-        <div className="absolute inset-0 z-[10000] flex justify-center items-end md:items-center overflow-hidden">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in" onClick={() => setIsPromptBuilderOpen(false)} />
-          
-          <div className={`rk-modal-shell w-full md:max-w-[1100px] h-[95vh] md:h-[90vh] bg-superficie md:rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.5)] relative z-10 flex flex-col animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-300 transition-colors max-md:rounded-t-[2rem] border-t md:border border-borda ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
-            
-            <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mt-4 mb-2 shrink-0" />
-            
-            <div className="rk-modal-header p-4 md:p-6 border-b border-borda flex justify-between items-center transition-colors max-md:pt-2 max-md:border-none shrink-0">
-              <h3 className="text-base md:text-xl font-black flex items-center gap-2 text-texto"><Wand2 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={24}/> Estruturador de Edital</h3>
-              <div className="flex items-center gap-3">
-                <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className={`hidden md:block bg-fundo border border-borda rounded-lg px-3 py-1.5 text-xs font-bold focus:outline-none cursor-pointer text-opaco hover:text-texto`}>
-                   <option value="gemini">Gemini Flash (Padrão)</option>
-                   <option value="gemini_lite">Gemini Flash Lite (Rápido)</option>
-                   <option value="openai">ChatGPT (OpenAI)</option>
-                   <option value="groq">DeepSeek / Llama (Groq)</option>
-                </select>
-                <button onClick={() => setIsPromptBuilderOpen(false)} className="rk-modal-close text-opaco hover:text-texto bg-hover rounded-full transition-colors cursor-pointer p-2"><X size={20}/></button>
-              </div>
-            </div>
+        {/* ============================================================== */}
+        {/* SUB-MODAL: ESTRUTURADOR DE EDITAL (IA)                         */}
+        {/* ============================================================== */}
+        {isPromptBuilderOpen && (
+          <div className="absolute inset-0 z-[10000] flex justify-center items-end md:items-center overflow-hidden">
+            <div className="absolute inset-0 bg-black/65 backdrop-blur-sm transition-opacity animate-in fade-in" onClick={() => setIsPromptBuilderOpen(false)} />
 
-            <div className="rk-modal-body flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar">
-              {/* O GRID MAGNÍFICO DO DESKTOP: Divisão em 2 Colunas */}
-              <div className="flex flex-col md:grid md:grid-cols-2 gap-6 md:gap-10 h-full">
-                
-                {/* COLUNA ESQUERDA: PARÂMETROS */}
-                <div className="flex flex-col gap-6">
-                  {/* O Concurso e o Cargo */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="flex flex-col gap-2">
-                      <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Concurso / Banca</label>
-                      <input type="text" value={pbConcurso} onChange={(e) => setPbConcurso(e.target.value)} placeholder="Ex: Polícia Federal" className={`w-full ${isLight ? 'bg-fundo shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Cargo Desejado</label>
-                      <input type="text" value={pbCargo} onChange={(e) => setPbCargo(e.target.value)} placeholder="Ex: Agente" className={`w-full ${isLight ? 'bg-fundo shadow-sm' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`} />
-                    </div>
+            <div className={`rk-modal-shell rk-gm-shell w-full md:max-w-[1100px] h-[92dvh] md:h-[90vh] bg-superficie md:rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.5)] relative z-10 flex flex-col overflow-hidden animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-300 transition-colors max-md:rounded-t-[2rem] border-t md:border border-borda ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
+
+              <div className="rk-modal-header rk-gm-header p-4 md:p-5 border-b border-borda flex justify-between items-center gap-3 transition-colors shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="rk-gm-header-icon w-9 h-9 md:w-10 md:h-10 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
+                    <Wand2 size={19} />
                   </div>
+                  <h3 className="rk-gm-header-title text-base md:text-xl font-black text-texto truncate">
+                    Estruturador de Edital
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className="rk-tp-header-select hidden md:block bg-fundo border border-borda rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none cursor-pointer text-texto">
+                    <option value="gemini">Gemini Flash (Padrão)</option>
+                    <option value="gemini_lite">Gemini Flash Lite (Rápido)</option>
+                    <option value="openai">ChatGPT (OpenAI)</option>
+                    <option value="groq">DeepSeek / Llama (Groq)</option>
+                  </select>
+                  <button type="button" onClick={() => setIsPromptBuilderOpen(false)} className="rk-modal-close rk-gm-close w-9 h-9 rounded-xl text-opaco hover:text-texto bg-hover flex items-center justify-center transition-all cursor-pointer shrink-0"><X size={18}/></button>
+                </div>
+              </div>
 
-                  {/* Origem e Foco */}
-                  <div className={`p-4 md:p-5 rounded-2xl border flex flex-col gap-4 transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-fundo border-borda'}`}>
-                    <div>
-                      <div className="flex justify-between items-center mb-3">
-                        <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Origem do Edital</label>
-                        <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className={`md:hidden bg-transparent text-[10px] font-bold text-opaco focus:outline-none cursor-pointer`}>
-                          <option value="gemini">Gemini Flash</option>
-                          <option value="gemini_lite">Gemini Lite</option>
-                          <option value="openai">ChatGPT</option>
-                          <option value="groq">DeepSeek/Llama</option>
-                        </select>
+              <div className="rk-modal-body rk-gm-body rk-gm-scroll flex-1 overflow-y-auto p-4 md:p-8">
+                <div className="flex flex-col md:grid md:grid-cols-2 gap-6 md:gap-10 h-full">
+
+                  {/* COLUNA ESQUERDA: PARÂMETROS */}
+                  <div className="flex flex-col gap-5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="flex flex-col gap-2">
+                        <label className="rk-st-kicker text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Concurso / Banca</label>
+                        <input type="text" value={pbConcurso} onChange={(e) => setPbConcurso(e.target.value)} placeholder="Ex: Polícia Federal" className={`rk-gm-input w-full bg-fundo border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500 shadow-sm' : 'focus:border-[#00a8e1]'}`} />
                       </div>
-                      <select value={pbModo} onChange={(e) => setPbModo(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
-                        <option value="anexo">Vou anexar o Edital</option>
-                        <option value="ia">A IA deve buscar o Edital</option>
-                      </select>
+                      <div className="flex flex-col gap-2">
+                        <label className="rk-st-kicker text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider pl-1">Cargo Desejado</label>
+                        <input type="text" value={pbCargo} onChange={(e) => setPbCargo(e.target.value)} placeholder="Ex: Agente" className={`rk-gm-input w-full bg-fundo border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors ${isLight ? 'focus:border-sky-500 shadow-sm' : 'focus:border-[#00a8e1]'}`} />
+                      </div>
+                    </div>
 
-                      {pbModo === 'anexo' && (
-                        <div className="mt-3 bg-superficie p-3 rounded-xl border border-dashed border-borda flex flex-col gap-2">
-                          <div className="flex justify-between items-center">
-                            <label className="text-[10px] font-bold text-opaco uppercase tracking-wider">Edital de Referência (PDF, DOC)</label>
-                            <button onClick={() => fileInputRef.current?.click()} className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${isLight ? 'bg-sky-100 text-sky-700 hover:bg-sky-200' : 'bg-[#00a8e1]/10 text-[#00a8e1] hover:bg-[#00a8e1]/20'}`}>
-                              <Paperclip size={14}/> Anexar
-                            </button>
-                          </div>
-                          {attachments.length > 0 && (
-                            <div className="flex flex-wrap gap-2 mt-2">
-                              {attachments.map((file, idx) => (
-                                <div key={idx} className={`flex items-center gap-2 px-2 py-1 rounded-md text-[10px] font-medium border shadow-sm ${isLight ? 'bg-white border-borda text-sky-700' : 'bg-fundo border-white/10 text-[#00a8e1]'}`}>
-                                  <span className="truncate max-w-[120px]">{file.name}</span>
-                                  <button onClick={() => removeAttachment(idx)} className="text-opaco hover:text-red-500 transition-colors cursor-pointer"><X size={12}/></button>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          {attachments.length === 0 && (
-                            <p className="text-[10px] text-opaco mt-1">Anexe o arquivo do edital para o NOB mapear a estrutura.</p>
-                          )}
+                    <div className="rk-im-pb-box p-4 md:p-5 rounded-2xl border bg-fundo border-borda flex flex-col gap-4 transition-colors shadow-sm">
+                      <div>
+                        <div className="flex justify-between items-center mb-3 gap-2">
+                          <label className={`rk-st-kicker text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}><Code2 size={16}/> 1. Origem do Edital</label>
+                          <select value={selectedProvider} onChange={(e) => setSelectedProvider(e.target.value as any)} className="rk-gm-input md:hidden bg-superficie border border-borda rounded-lg px-2 py-1 text-[10px] font-bold text-texto focus:outline-none cursor-pointer">
+                            <option value="gemini">Gemini Flash</option>
+                            <option value="gemini_lite">Gemini Lite</option>
+                            <option value="openai">ChatGPT</option>
+                            <option value="groq">DeepSeek/Llama</option>
+                          </select>
                         </div>
-                      )}
+                        <select value={pbModo} onChange={(e) => setPbModo(e.target.value)} className={`rk-gm-input w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm ${isLight ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}>
+                          <option value="anexo">Vou anexar o Edital</option>
+                          <option value="ia">A IA deve buscar o Edital</option>
+                        </select>
+
+                        {pbModo === 'anexo' && (
+                          <div className="mt-3 bg-superficie p-3 rounded-xl border border-dashed border-borda flex flex-col gap-2">
+                            <div className="flex justify-between items-center">
+                              <label className="rk-st-kicker text-[10px] font-bold text-opaco uppercase tracking-wider">Edital de Referência (PDF, DOC)</label>
+                              <button type="button" onClick={() => fileInputRef.current?.click()} className={`rk-gm-mini-chip flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${isLight ? 'bg-sky-100 text-sky-700 hover:bg-sky-200' : 'bg-[#00a8e1]/10 text-[#00a8e1] hover:bg-[#00a8e1]/20'}`}>
+                                <Paperclip size={14}/> Anexar
+                              </button>
+                            </div>
+                            {attachments.length > 0 && (
+                              <div className="flex flex-wrap gap-2 mt-1">
+                                {attachments.map((file, idx) => (
+                                  <div key={idx} className={`flex items-center gap-2 px-2 py-1 rounded-md text-[10px] font-medium border shadow-sm ${isLight ? 'bg-white border-borda text-sky-700' : 'bg-fundo border-white/10 text-[#00a8e1]'}`}>
+                                    <span className="truncate max-w-[120px]">{file.name}</span>
+                                    <button type="button" onClick={() => removeAttachment(idx)} className="text-opaco hover:text-red-500 transition-colors cursor-pointer"><X size={12}/></button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {attachments.length === 0 && (
+                              <p className="text-[10px] text-opaco mt-1">Anexe o arquivo do edital para o NOB mapear a estrutura.</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <div className="w-full h-px bg-borda" />
+                      <div>
+                        <label className={`rk-st-kicker text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 mb-3 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-500'}`}><BookOpen size={16}/> 2. Disciplinas (Foco)</label>
+                        <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`rk-gm-input w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm mb-3 ${isLight ? 'focus:border-purple-500' : 'focus:border-purple-400'}`}>
+                          <option value="completo">Mapear o Edital Completo</option>
+                          <option value="especifico">Mapear Disciplinas Específicas</option>
+                        </select>
+                        {pbFoco === 'especifico' && (
+                          <input type="text" value={pbDisciplinasEspecificas} onChange={(e) => setPbDisciplinasEspecificas(e.target.value)} placeholder="Ex: Informática, RLM e Português" className={`rk-gm-input w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors shadow-sm ${isLight ? 'focus:border-purple-500' : 'focus:border-purple-400'}`} />
+                        )}
+                      </div>
                     </div>
-                    <div className="w-full h-px bg-borda"></div>
-                    <div>
-                      <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider flex items-center gap-2 mb-3 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-500'}`}><BookOpen size={16}/> 2. Disciplinas (Foco)</label>
-                      <select value={pbFoco} onChange={(e) => setPbFoco(e.target.value)} className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none cursor-pointer transition-colors shadow-sm mb-3 ${isLight ? 'focus:border-purple-500' : 'focus:border-purple-400'}`}>
-                        <option value="completo">Mapear o Edital Completo</option>
-                        <option value="especifico">Mapear Disciplinas Específicas</option>
-                      </select>
-                      {pbFoco === 'especifico' && (
-                        <input type="text" value={pbDisciplinasEspecificas} onChange={(e) => setPbDisciplinasEspecificas(e.target.value)} placeholder="Ex: Informática, RLM e Português" className={`w-full bg-superficie border border-borda rounded-xl p-3 text-texto text-xs md:text-sm focus:outline-none transition-colors shadow-sm ${isLight ? 'focus:border-purple-500' : 'focus:border-purple-400'}`} />
-                      )}
+                  </div>
+
+                  {/* COLUNA DIREITA: RESULTADO E AÇÃO */}
+                  <div className="mt-2 md:mt-0 flex flex-col flex-1 min-h-[220px] md:min-h-full">
+                    <label className={`rk-st-kicker text-[10px] md:text-xs font-bold uppercase tracking-wider mb-2 flex justify-between items-center transition-colors pl-1 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                      <span>Seu Prompt de Extração</span>
+                    </label>
+                    <div className={`rk-im-prompt-preview rk-gm-scroll w-full flex-1 border border-borda rounded-2xl p-4 md:p-6 text-[11px] md:text-xs font-mono whitespace-pre-wrap overflow-y-auto transition-colors shadow-inner ${isLight ? 'bg-fundo text-texto/80' : 'bg-black/40 text-[#8197a4]'}`}>
+                      {generateSyllabusPrompt()}
+                    </div>
+
+                    <div className="mt-4 md:mt-6 shrink-0 flex flex-col md:flex-row gap-3 pb-4 md:pb-0">
+                      <button
+                        type="button"
+                        onClick={handleCopyPrompt}
+                        className={`rk-gm-btn-ghost w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-green-500/20 text-green-400 border-green-500/30') : (isLight ? 'bg-white text-opaco hover:text-sky-600 border border-borda shadow-sm' : 'bg-transparent text-opaco border border-borda hover:text-[#00a8e1] hover:border-[#00a8e1]/50')} border`}
+                      >
+                        {isCopied ? <><CheckCircle2 size={18}/> Copiado!</> : <><Copy size={18}/> Copiar Prompt</>}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleGenerateWithNOB}
+                        disabled={isGeneratingNOB}
+                        className={`rk-btn-primary rk-gm-btn-primary w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
+                      >
+                        {isGeneratingNOB ? <><Loader2 className="animate-spin" size={18}/> Processando Edital...</> : <><BrainCircuit size={18}/> Mapear Direto com NOB</>}
+                      </button>
                     </div>
                   </div>
+
                 </div>
-
-                {/* COLUNA DIREITA: RESULTADO E AÇÃO */}
-                <div className="mt-2 md:mt-0 flex flex-col flex-1 min-h-[220px] md:min-h-full">
-                  <label className={`text-[10px] md:text-xs font-bold uppercase tracking-wider mb-2 flex justify-between items-center transition-colors pl-1 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
-                    <span>Seu Prompt de Extração</span>
-                  </label>
-                  <div className={`w-full flex-1 border border-borda rounded-2xl p-4 md:p-6 text-[11px] md:text-xs font-mono whitespace-pre-wrap overflow-y-auto custom-scrollbar transition-colors shadow-inner ${isLight ? 'bg-fundo text-texto/80' : 'bg-black/40 text-[#8197a4]'}`}>
-                    {generateSyllabusPrompt()}
-                  </div>
-
-                  <div className="mt-4 md:mt-6 shrink-0 flex flex-col md:flex-row gap-3">
-                    <button 
-                      onClick={handleCopyPrompt}
-                      className={`w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${isCopied ? (isLight ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-green-500/20 text-green-400 border-green-500/30') : (isLight ? 'bg-white text-opaco hover:text-sky-600 border border-borda shadow-sm' : 'bg-transparent text-opaco border border-borda hover:text-[#00a8e1] hover:border-[#00a8e1]/50')} border`}
-                    >
-                      {isCopied ? <><CheckCircle2 size={18}/> Copiado!</> : <><Copy size={18}/> Copiar Prompt</>}
-                    </button>
-
-                    <button 
-                      onClick={handleGenerateWithNOB}
-                      disabled={isGeneratingNOB}
-                      className={`w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isLight ? 'bg-purple-600 text-white hover:bg-purple-700 shadow-purple-600/30' : 'bg-[#00a8e1] text-white hover:bg-sky-400 shadow-[#00a8e1]/20'}`}
-                    >
-                      {isGeneratingNOB ? <><Loader2 className="animate-spin" size={18}/> Processando Edital...</> : <><BrainCircuit size={18}/> Mapear Direto com NOB</>}
-                    </button>
-                  </div>
-                </div>
-
               </div>
-            </div>
 
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       </div>
     </div>

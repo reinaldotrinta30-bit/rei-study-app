@@ -635,59 +635,52 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     const totalPages = Math.ceil(allReviewItems.length / ITEMS_PER_PAGE) || 1;
     const currentReviewItems = allReviewItems.slice((analysisPage - 1) * ITEMS_PER_PAGE, analysisPage * ITEMS_PER_PAGE);
 
-    // MÁGICA: Componente Reutilizável de Paginação com Salto para o Topo
     const renderPagination = () => {
       if (totalPages <= 1) return null;
       return (
-        <div className={`flex flex-wrap items-center justify-between border p-3 md:p-4 rounded-2xl gap-3 md:gap-4 shrink-0 shadow-sm transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
-           <button onClick={() => { setAnalysisPage(p => Math.max(1, p - 1)); document.getElementById('analysis-scroll-area')?.scrollTo({ top: 0, behavior: 'smooth' }); }} disabled={analysisPage === 1} className={`p-2.5 md:p-3 rounded-xl disabled:opacity-30 cursor-pointer transition-colors ${isLight ? 'bg-fundo hover:bg-hover text-texto' : 'bg-white/5 hover:bg-white/10 text-white'}`}><ChevronLeft size={18}/></button>
-           <div className="flex items-center gap-1.5 md:gap-2 flex-1 justify-center overflow-x-auto hide-scrollbar">
-              {Array.from({ length: totalPages }).map((_, i) => (<button key={i} onClick={() => { setAnalysisPage(i + 1); document.getElementById('analysis-scroll-area')?.scrollTo({ top: 0, behavior: 'smooth' }); }} className={`w-8 h-8 md:w-10 md:h-10 rounded-lg md:rounded-xl font-bold text-xs md:text-sm flex items-center justify-center shrink-0 cursor-pointer transition-all ${analysisPage === i + 1 ? (isLight ? 'bg-purple-600 text-white shadow-md' : 'bg-purple-500 text-white shadow-[0_0_15px_rgba(168,85,247,0.4)]') : (isLight ? 'bg-fundo text-opaco hover:bg-hover hover:text-texto' : 'bg-white/5 text-[#8197a4] hover:bg-white/10 hover:text-white')}`}>{i + 1}</button>))}
+        <div className={`rk-an-pagination flex flex-wrap items-center justify-between border p-3 md:p-4 rounded-2xl gap-3 md:gap-4 shrink-0 shadow-sm transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
+           <button
+             type="button"
+             onClick={() => { setAnalysisPage(p => Math.max(1, p - 1)); document.getElementById('analysis-scroll-area')?.scrollTo({ top: 0, behavior: 'smooth' }); }}
+             disabled={analysisPage === 1}
+             className={`rk-an-page-nav p-2.5 md:p-3 rounded-xl disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all ${isLight ? 'bg-fundo hover:bg-hover text-texto' : 'bg-white/5 hover:bg-white/10 text-white'}`}
+           >
+             <ChevronLeft size={18}/>
+           </button>
+           <div className="flex items-center gap-1.5 md:gap-2 flex-1 justify-center overflow-x-auto rk-hide-scroll">
+              {Array.from({ length: totalPages }).map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  data-active={analysisPage === i + 1 ? 'true' : 'false'}
+                  onClick={() => { setAnalysisPage(i + 1); document.getElementById('analysis-scroll-area')?.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  className={`rk-an-page-btn w-8 h-8 md:w-10 md:h-10 rounded-lg md:rounded-xl font-bold text-xs md:text-sm flex items-center justify-center shrink-0 cursor-pointer transition-all ${analysisPage === i + 1 ? (isLight ? 'bg-purple-600 text-white shadow-md' : 'bg-purple-500 text-white shadow-[0_0_15px_rgba(168,85,247,0.4)]') : (isLight ? 'bg-fundo text-opaco hover:bg-hover hover:text-texto' : 'bg-white/5 text-[#8197a4] hover:bg-white/10 hover:text-white')}`}
+                >
+                  {i + 1}
+                </button>
+              ))}
            </div>
-           <button onClick={() => { setAnalysisPage(p => Math.min(totalPages, p + 1)); document.getElementById('analysis-scroll-area')?.scrollTo({ top: 0, behavior: 'smooth' }); }} disabled={analysisPage === totalPages} className={`p-2.5 md:p-3 rounded-xl disabled:opacity-30 cursor-pointer transition-colors ${isLight ? 'bg-fundo hover:bg-hover text-texto' : 'bg-white/5 hover:bg-white/10 text-white'}`}><ChevronRight size={18}/></button>
+           <button
+             type="button"
+             onClick={() => { setAnalysisPage(p => Math.min(totalPages, p + 1)); document.getElementById('analysis-scroll-area')?.scrollTo({ top: 0, behavior: 'smooth' }); }}
+             disabled={analysisPage === totalPages}
+             className={`rk-an-page-nav p-2.5 md:p-3 rounded-xl disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-all ${isLight ? 'bg-fundo hover:bg-hover text-texto' : 'bg-white/5 hover:bg-white/10 text-white'}`}
+           >
+             <ChevronRight size={18}/>
+           </button>
         </div>
       );
     };
 
     return (
-      <div className={`rk-player-root h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
+      <div className={`rk-player-root h-[100dvh] w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
         <style dangerouslySetInnerHTML={{__html: `
           .hide-scrollbar::-webkit-scrollbar { display: none; } 
           .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; } 
-          
-          /* BLINDAGEM DE IMAGENS E MATEMÁTICA (ANTI-QUEBRA DE TELA) */
-          main img {
-            max-width: 100%;
-            height: auto;
-            border-radius: 8px;
-            margin: 0.25rem auto;
-            display: block;
-            border: 1px solid rgba(150, 150, 150, 0.2);
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-          }
-          .math-display {
-            overflow-x: auto;
-            overflow-y: hidden;
-            padding-block: 0.5rem;
-            max-width: 100%;
-          }
-
-          .custom-scrollbar::-webkit-scrollbar { display: none; }
-          .custom-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-          
-          .perspective-1000 { perspective: 1000px; }
-          .transform-style-3d { transform-style: preserve-3d; }
-          .backface-hidden { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-          .rotate-y-180 { transform: rotateY(180deg); }
+          main img { max-width: 100%; height: auto; border-radius: 8px; margin: 0.25rem auto; display: block; border: 1px solid rgba(150, 150, 150, 0.2); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+          .math-display { overflow-x: auto; overflow-y: hidden; padding-block: 0.5rem; max-width: 100%; }
           .question-content ul, .question-explanation ul, .flashcard-content ul { list-style-type: disc !important; padding-left: 1.5rem !important; }
           .question-content ol, .question-explanation ol, .flashcard-content ol { list-style-type: decimal !important; padding-left: 1.5rem !important; }
-          
-          ${isLight ? `
-            .question-content, .question-explanation, .flashcard-content { color: var(--color-texto); font-weight: 500; }
-            .question-content strong, .question-explanation strong, .flashcard-content strong { color: #111827; }
-          ` : ''}
-
-          /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
           .question-content p, .question-explanation p, .flashcard-content p { margin-bottom: 0.75rem; }
           .question-content p:last-child, .question-explanation p:last-child, .flashcard-content p:last-child { margin-bottom: 0; }
           .question-content img, .question-explanation img, .flashcard-content img { margin: 1.5rem auto !important; }
@@ -695,12 +688,12 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
         
         <header className={`rk-player-header grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
           <div className="flex justify-start">
-            <button onClick={() => setIsAnalyzing(false)} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
+            <button type="button" onClick={() => setIsAnalyzing(false)} className="rk-res-back-btn flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
               <ArrowLeft size={20} /> <span className="hidden md:inline">Voltar ao Resumo</span>
             </button>
           </div>
           <div className="flex justify-center">
-            <span className="font-black tracking-wider flex items-center gap-2 transition-colors text-texto text-sm md:text-base whitespace-nowrap">
+            <span className="rk-res-header-title font-black tracking-wider flex items-center gap-2 transition-colors text-texto text-sm md:text-base whitespace-nowrap">
               <FileSearch className={isLight ? 'text-purple-600' : 'text-purple-500'} size={20} /> 
               <span className="hidden md:inline">ANÁLISE DE ERROS E DÚVIDAS</span>
               <span className="md:hidden">ANÁLISE</span>
@@ -710,34 +703,35 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
         </header>
 
         <main id="analysis-scroll-area" className="flex-1 overflow-y-auto p-4 md:p-10 rk-hide-scroll flex flex-col items-center scroll-smooth">
-
           <div className="w-full max-w-[800px] flex flex-col gap-6 md:gap-8 pb-20 animate-in fade-in slide-in-from-bottom-4 my-auto">
             
-            <div className={`p-5 md:p-6 rounded-2xl flex items-start gap-3 md:gap-4 transition-colors border ${isLight ? 'bg-purple-50 border-purple-200' : 'bg-purple-500/10 border-purple-500/30'}`}>
-               <FileSearch size={32} className={`shrink-0 transition-colors hidden md:block ${isLight ? 'text-purple-600' : 'text-purple-400'}`} />
+            <div className={`rk-an-banner p-5 md:p-6 rounded-2xl flex items-start gap-3 md:gap-4 transition-colors border ${isLight ? 'bg-purple-50 border-purple-200' : 'bg-purple-500/10 border-purple-500/30'}`}>
+               <FileSearch size={30} className={`rk-an-banner-icon shrink-0 transition-colors hidden md:block ${isLight ? 'text-purple-600' : 'text-purple-400'}`} />
                <div>
-                 <h2 className={`text-lg md:text-xl font-bold mb-1 transition-colors ${isLight ? 'text-purple-900' : 'text-white'}`}>Gabarito e Comentários</h2>
-                 <p className={`text-xs md:text-sm transition-colors ${isLight ? 'text-purple-700' : 'text-purple-300/80'}`}>Mostrando os itens que requerem revisão ({allReviewItems.length} no total).</p>
+                 <h2 className={`rk-an-banner-title text-lg md:text-xl font-black mb-1 transition-colors ${isLight ? 'text-purple-900' : 'text-white'}`}>Gabarito e Comentários</h2>
+                 <p className={`rk-an-banner-sub text-xs md:text-sm transition-colors ${isLight ? 'text-purple-700' : 'text-purple-300/80'}`}>Mostrando os itens que requerem revisão ({allReviewItems.length} no total).</p>
                </div>
             </div>
 
-            {/* PAGINAÇÃO: INÍCIO (TOPO) */}
             {renderPagination()}
 
             {allReviewItems.length === 0 ? (
-              <div className="text-center py-20 text-opaco font-bold text-lg md:text-xl transition-colors">Você acertou tudo! Parabéns.</div>
+              <div className={`rk-card rk-res-card rounded-[2rem] border p-12 text-center font-black text-lg md:text-xl text-texto transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
+                Você acertou tudo! Parabéns.
+              </div>
             ) : (
               currentReviewItems.map(({ item, index, response }) => {
                 const isQ = item.type !== 'flashcard';
+                const statusKey = !response ? 'skipped' : response.status === 'duvida' ? 'doubt' : 'wrong';
                 return (
-                  <div key={item.id} className={`rounded-[2rem] border overflow-hidden transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5 shadow-lg'}`}>
-                    <div className={`p-4 md:p-6 border-b flex justify-between items-center transition-colors ${isLight ? 'bg-fundo/50 border-borda' : 'bg-[#0f171e]/50 border-white/5'}`}>
-                       <span className={`px-2 md:px-3 py-1 rounded font-bold text-[10px] md:text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors shadow-sm ${isQ ? (isLight ? 'bg-sky-50 text-sky-700 border border-sky-100' : 'bg-[#00a8e1]/10 text-[#00a8e1]') : (isLight ? 'bg-orange-50 text-orange-700 border border-orange-100' : 'bg-orange-500/10 text-orange-500')}`}>
+                  <div key={item.id} className={`rk-card rk-an-item-card rounded-[2rem] border overflow-hidden transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5 shadow-lg'}`}>
+                    <div className={`rk-an-item-head p-4 md:p-6 border-b flex justify-between items-center gap-2 transition-colors ${isLight ? 'bg-fundo/50 border-borda' : 'bg-[#0f171e]/50 border-white/5'}`}>
+                       <span className={`rk-an-item-tag px-2.5 md:px-3 py-1 rounded-lg font-bold text-[10px] md:text-xs uppercase tracking-wider flex items-center gap-1.5 transition-colors shadow-sm ${isQ ? (isLight ? 'bg-sky-50 text-sky-700 border border-sky-100' : 'bg-[#00a8e1]/10 text-[#00a8e1]') : (isLight ? 'bg-orange-50 text-orange-700 border border-orange-100' : 'bg-orange-500/10 text-orange-500')}`}>
                          {isQ ? <Target size={12} className="md:w-[14px] md:h-[14px]"/> : <Zap size={12} className="md:w-[14px] md:h-[14px]"/>} 
                          <span className="hidden md:inline">Item Original</span> {index + 1}
                        </span>
-                       <span className={`font-bold text-[10px] md:text-xs uppercase px-2.5 md:px-3 py-1 rounded-full border transition-colors shadow-sm ${!response ? (isLight ? 'bg-fundo text-opaco border-borda' : 'bg-white/5 text-[#8197a4] border-white/10') : response.status === 'duvida' ? (isLight ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20') : (isLight ? 'bg-red-50 text-red-600 border-red-200' : 'bg-red-500/10 text-red-500 border-red-500/20')}`}>
-                         {!response ? 'Não Respondida' : response.status === 'duvida' ? 'Dúvida' : 'Errou'}
+                       <span data-status={statusKey} className={`rk-an-status-pill font-bold text-[10px] md:text-xs uppercase px-2.5 md:px-3 py-1 rounded-full border transition-colors shadow-sm ${statusKey === 'skipped' ? (isLight ? 'bg-fundo text-opaco border-borda' : 'bg-white/5 text-[#8197a4] border-white/10') : statusKey === 'doubt' ? (isLight ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20') : (isLight ? 'bg-red-50 text-red-600 border-red-200' : 'bg-red-500/10 text-red-500 border-red-500/20')}`}>
+                         {statusKey === 'skipped' ? 'Não Respondida' : statusKey === 'doubt' ? 'Dúvida' : 'Errou'}
                        </span>
                     </div>
 
@@ -749,39 +743,40 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                                {(item?.content?.options || []).map((opt: any) => {
                                  const isCorrect = item?.content?.correct_answer?.[0] === opt.id;
                                  const isSelected = response?.option === opt.id;
+                                 const optState = isCorrect ? 'correct' : (isSelected && !isCorrect) ? 'wrong' : 'neutral';
                                  
                                  let bgClass = isLight ? "bg-fundo border-borda opacity-60" : "bg-[#0f171e] border-white/5 opacity-50";
                                  if (isCorrect) bgClass = isLight ? "bg-emerald-50 border-emerald-500 opacity-100 shadow-md" : "bg-green-500/10 border-green-500 opacity-100 shadow-[0_0_15px_rgba(34,197,94,0.1)]";
                                  else if (isSelected && !isCorrect) bgClass = isLight ? "bg-red-50 border-red-500 opacity-100 shadow-sm" : "bg-red-500/10 border-red-500 opacity-100";
                                  
                                  return (
-                                   <div key={opt.id} className={`p-3 md:p-4 border rounded-2xl flex items-start gap-3 md:gap-4 transition-colors ${bgClass}`}>
-                                      <div className={`w-6 h-6 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-xs md:text-sm border mt-0.5 md:mt-0 transition-colors ${isCorrect ? (isLight ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-green-500 border-green-500 text-white') : isSelected && !isCorrect ? (isLight ? 'bg-red-500 border-red-500 text-white' : 'bg-red-500 border-red-500 text-white') : (isLight ? 'bg-white border-borda text-opaco shadow-sm' : 'border-white/10 text-[#8197a4]')}`}>
+                                   <div key={opt.id} data-state={optState} className={`rk-an-opt p-3 md:p-4 border rounded-2xl flex items-start gap-3 md:gap-4 transition-colors ${bgClass}`}>
+                                      <div data-state={optState} className={`rk-an-opt-badge w-6 h-6 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-xs md:text-sm border mt-0.5 md:mt-0 transition-colors ${isCorrect ? (isLight ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-green-500 border-green-500 text-white') : isSelected && !isCorrect ? (isLight ? 'bg-red-500 border-red-500 text-white' : 'bg-red-500 border-red-500 text-white') : (isLight ? 'bg-white border-borda text-opaco shadow-sm' : 'border-white/10 text-[#8197a4]')}`}>
                                         {isCorrect ? <CheckCircle2 size={14} className="md:w-4 md:h-4"/> : isSelected && !isCorrect ? <XCircle size={14} className="md:w-4 md:h-4"/> : opt.id}
                                       </div>
                                       <div className="flex-1 min-w-0 flex items-center min-h-[24px] md:min-h-[32px]">
                                         <span className={`question-option-text text-sm md:text-base leading-relaxed block break-words transition-colors ${isCorrect ? (isLight ? 'text-emerald-700 font-bold' : 'text-green-400 font-medium') : isSelected && !isCorrect ? (isLight ? 'text-red-700' : 'text-red-400') : (isLight ? 'text-texto' : 'text-[#8197a4]')}`} dangerouslySetInnerHTML={{ __html: opt.text }} />
                                       </div>
                                    </div>
-                                 )
+                                 );
                                })}
                             </div>
                             {item.content.explanation && (
-                              <div className={`mt-2 md:mt-4 p-5 md:p-6 rounded-2xl border transition-colors ${isLight ? 'bg-fundo border-borda shadow-inner' : 'bg-[#0f171e] border-white/5'}`}>
-                                <h4 className={`text-[11px] md:text-sm font-bold uppercase tracking-wider mb-3 md:mb-4 flex items-center gap-1.5 md:gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-[#8197a4]'}`}><Target size={14} className="md:w-4 md:h-4"/> Comentário da Questão</h4>
-                                <div className="text-xs md:text-sm leading-relaxed break-words   question-explanation transition-colors" dangerouslySetInnerHTML={{ __html: item.content.explanation }} />
+                              <div className={`rk-an-exp-box mt-2 md:mt-4 p-5 md:p-6 rounded-2xl border transition-colors ${isLight ? 'bg-fundo border-borda shadow-inner' : 'bg-[#0f171e] border-white/5'}`}>
+                                <h4 className={`rk-st-kicker text-[11px] md:text-sm font-bold uppercase tracking-wider mb-3 md:mb-4 flex items-center gap-1.5 md:gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-[#8197a4]'}`}><Target size={14} className="md:w-4 md:h-4"/> Comentário da Questão</h4>
+                                <div className="text-xs md:text-sm leading-relaxed break-words question-explanation transition-colors" dangerouslySetInnerHTML={{ __html: item.content.explanation }} />
                               </div>
                             )}
                          </div>
                        ) : (
                          <div className="flex flex-col gap-4 md:gap-6">
-                            <div className={`p-5 md:p-6 rounded-2xl border text-center transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                            <div className={`rk-an-fc-front p-5 md:p-6 rounded-2xl border text-center transition-colors shadow-sm ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
                               <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-2 md:mb-3 block transition-colors">Frente (Pergunta)</span>
-                              <div className="text-base md:text-lg font-bold leading-relaxed break-words   question-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.front }} />
+                              <div className="text-base md:text-lg font-bold leading-relaxed break-words flashcard-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.front }} />
                             </div>
-                            <div className={`p-5 md:p-6 rounded-2xl border text-center relative overflow-hidden transition-colors shadow-sm ${isLight ? 'bg-orange-50 border-orange-200' : 'bg-orange-500/5 border-orange-500/20'}`}>
+                            <div className={`rk-an-fc-back p-5 md:p-6 rounded-2xl border text-center relative overflow-hidden transition-colors shadow-sm ${isLight ? 'bg-orange-50 border-orange-200' : 'bg-orange-500/5 border-orange-500/20'}`}>
                               <span className={`text-[10px] font-bold uppercase tracking-widest mb-2 md:mb-3 block transition-colors ${isLight ? 'text-orange-700' : 'text-orange-500'}`}>Verso (Resposta Oculta)</span>
-                              <div className="text-base md:text-lg font-medium leading-relaxed break-words   question-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.back }} />
+                              <div className="text-base md:text-lg font-medium leading-relaxed break-words flashcard-content transition-colors" dangerouslySetInnerHTML={{ __html: item.content.back }} />
                             </div>
                          </div>
                        )}
@@ -791,25 +786,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
               })
             )}
 
-            {totalPages > 1 && (
-              <div className={`flex flex-wrap items-center justify-between border p-3 md:p-4 rounded-2xl gap-3 md:gap-4 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
-                 <button onClick={() => { setAnalysisPage(p => Math.max(1, p - 1)); document.getElementById('analysis-scroll-area')?.scrollTo({ top: 0, behavior: 'smooth' }); }} disabled={analysisPage === 1} className={`p-2.5 md:p-3 rounded-xl disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer ${isLight ? 'bg-fundo hover:bg-hover text-texto' : 'bg-white/5 hover:bg-white/10 text-white'}`}>
-                   <ChevronLeft size={18} className="md:w-5 md:h-5"/>
-                 </button>
-                 
-                 <div className="flex items-center gap-1.5 md:gap-2 flex-1 justify-center overflow-x-auto hide-scrollbar">
-                    {Array.from({ length: totalPages }).map((_, i) => (
-                       <button key={i} onClick={() => { setAnalysisPage(i + 1); document.getElementById('analysis-scroll-area')?.scrollTo({ top: 0, behavior: 'smooth' }); }} className={`w-8 h-8 md:w-10 md:h-10 rounded-lg md:rounded-xl font-bold text-xs md:text-sm flex items-center justify-center transition-all shrink-0 cursor-pointer ${analysisPage === i + 1 ? (isLight ? 'bg-purple-600 text-white shadow-md' : 'bg-purple-500 text-white shadow-[0_0_15px_rgba(168,85,247,0.4)]') : (isLight ? 'bg-fundo text-opaco hover:bg-hover hover:text-texto' : 'bg-white/5 text-[#8197a4] hover:bg-white/10 hover:text-white')}`}>
-                         {i + 1}
-                       </button>
-                    ))}
-                 </div>
-
-                 <button onClick={() => { setAnalysisPage(p => Math.min(totalPages, p + 1)); document.getElementById('analysis-scroll-area')?.scrollTo({ top: 0, behavior: 'smooth' }); }} disabled={analysisPage === totalPages} className={`p-2.5 md:p-3 rounded-xl disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer ${isLight ? 'bg-fundo hover:bg-hover text-texto' : 'bg-white/5 hover:bg-white/10 text-white'}`}>
-                   <ChevronRight size={18} className="md:w-5 md:h-5"/>
-                 </button>
-              </div>
-            )}
+            {renderPagination()}
           </div>
         </main>
       </div>
@@ -823,17 +800,17 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     const timeSpent = Date.now() - startTime;
 
     return (
-      <div className={`rk-player-root h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
+      <div className={`rk-player-root h-[100dvh] w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
         <style dangerouslySetInnerHTML={{__html: `.hide-scrollbar::-webkit-scrollbar { display: none; } .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }`}} />
         
         <header className={`rk-player-header grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
           <div className="flex justify-start">
-            <button onClick={handleSafeClose} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
+            <button type="button" onClick={handleSafeClose} className="rk-res-back-btn flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
               <ArrowLeft size={20} /> <span className="hidden md:inline">Abandonar Simulado</span>
             </button>
           </div>
           <div className="flex justify-center">
-            <span className="font-black tracking-wider flex items-center gap-2 transition-colors text-texto text-sm md:text-base whitespace-nowrap">
+            <span className="rk-res-header-title font-black tracking-wider flex items-center gap-2 transition-colors text-texto text-sm md:text-base whitespace-nowrap">
               {isMarkingPlanner ? <Loader2 size={16} className={`animate-spin ${isLight ? 'text-purple-600' : 'text-purple-500'}`} /> : <BarChart className={isLight ? 'text-purple-600' : 'text-purple-500'} size={20} />} 
               RESULTADO
             </span>
@@ -841,16 +818,16 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
           <div className="flex justify-end"></div>
         </header>
 
-        <main className="flex-1 overflow-y-auto flex flex-col items-center p-4 md:p-10 hide-scrollbar">
+        <main className="flex-1 overflow-y-auto flex flex-col items-center p-4 md:p-10 rk-hide-scroll">
           <div className="w-full max-w-[900px] flex flex-col gap-4 md:gap-6 animate-in zoom-in-95 pb-10 my-auto">
              
-             <div className={`rounded-[2rem] border p-6 md:p-8 flex flex-col md:flex-row items-center justify-between shadow-xl gap-4 md:gap-6 transition-colors ${isLight ? 'bg-superficie border-borda shadow-[0_20px_60px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] border-white/5'}`}>
+             <div className={`rk-card rk-res-card rounded-[2rem] border p-6 md:p-8 flex flex-col md:flex-row items-center justify-between shadow-xl gap-4 md:gap-6 transition-colors ${isLight ? 'bg-superficie border-borda shadow-[0_20px_60px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] border-white/5'}`}>
                 <div className="text-center md:text-left">
                   <h2 className="text-2xl md:text-3xl font-black mb-1 md:mb-2 transition-colors text-texto">Sessão Concluída</h2>
                   <p className="text-opaco text-xs md:text-sm transition-colors">Resumo do seu desempenho na extração mista.</p>
-                  {!isMarkingPlanner && <p className={`font-bold text-[10px] md:text-xs mt-2 uppercase tracking-widest inline-block px-3 py-1 rounded transition-colors ${isLight ? 'text-emerald-700 bg-emerald-100' : 'text-green-500 bg-green-500/10'}`}>Desempenho e Agenda Salvos!</p>}
+                  {!isMarkingPlanner && <p className={`rk-res-status-badge font-bold text-[10px] md:text-xs mt-2.5 uppercase tracking-widest inline-block px-3 py-1 rounded-lg transition-colors ${isLight ? 'text-emerald-700 bg-emerald-100' : 'text-green-500 bg-green-500/10'}`}>Desempenho e Agenda Salvos!</p>}
                 </div>
-                <div className={`rk-sim-result-time w-full md:w-auto flex justify-center items-center gap-2 md:gap-3 py-3 px-5 rounded-2xl border font-semibold text-xs md:text-sm shadow-inner transition-colors ${isLight ? 'bg-white border-borda text-texto' : 'bg-[#0f171e] border-white/5 text-[#8197a4]'}`}>
+                <div className={`rk-sim-result-time rk-res-time-box w-full md:w-auto flex justify-center items-center gap-2 md:gap-3 py-3 px-5 rounded-2xl border font-semibold text-xs md:text-sm shadow-inner transition-colors ${isLight ? 'bg-white border-borda text-texto' : 'bg-[#0f171e] border-white/5 text-[#8197a4]'}`}>
                   <Clock size={16} className="rk-sim-result-time-icon text-opaco md:w-[18px] md:h-[18px] shrink-0"/> Tempo Total: <strong className="rk-sim-result-time-val text-sm md:text-base font-black tabular-nums transition-colors text-texto">{formatTime(timeSpent)}</strong>
                 </div>
              </div>
@@ -858,32 +835,32 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
              <div className="flex flex-col md:flex-row gap-4 md:gap-6">
                 
                 {qItems.length > 0 && (
-                  <div className={`flex-1 rounded-[2rem] border p-6 md:p-8 relative overflow-hidden shadow-xl flex flex-col transition-colors ${isLight ? 'bg-superficie border-borda' : 'bg-[#19222c] border-white/5'}`}>
-                     <div className={`absolute top-0 left-0 w-full h-1 transition-colors ${isLight ? 'bg-sky-600' : 'bg-[#00a8e1]'}`}></div>
+                  <div className={`rk-card rk-res-card flex-1 rounded-[2rem] border p-6 md:p-8 relative overflow-hidden shadow-xl flex flex-col transition-colors ${isLight ? 'bg-superficie border-borda' : 'bg-[#19222c] border-white/5'}`}>
+                     <div className={`absolute top-0 left-0 w-full h-1.5 transition-colors ${isLight ? 'bg-sky-600' : 'bg-[#00a8e1]'}`}></div>
                      <div className="flex items-center gap-3 mb-6 md:mb-8">
-                       <div className={`w-8 h-8 md:w-10 md:h-10 rounded-xl flex items-center justify-center transition-colors ${isLight ? 'bg-sky-100 text-sky-600' : 'bg-[#00a8e1]/10 text-[#00a8e1]'}`}><Target size={16} className="md:w-5 md:h-5"/></div>
+                       <div className={`rk-res-section-icon w-9 h-9 md:w-10 md:h-10 rounded-xl flex items-center justify-center transition-colors ${isLight ? 'bg-sky-100 text-sky-600' : 'bg-[#00a8e1]/10 text-[#00a8e1]'}`}><Target size={17} className="md:w-5 md:h-5"/></div>
                        <div>
-                         <h3 className="font-bold uppercase tracking-widest text-[10px] md:text-xs transition-colors text-texto">Questões</h3>
+                         <h3 className="font-black uppercase tracking-widest text-[10px] md:text-xs transition-colors text-texto">Questões</h3>
                          <span className="text-opaco text-[10px] md:text-xs transition-colors">{qItems.length} itens extraídos</span>
                        </div>
                      </div>
 
                      <div className="flex items-end gap-3 md:gap-4 mb-6 md:mb-8">
-                        <span className="text-4xl md:text-5xl font-black transition-colors text-texto">{qAccuracy}%</span>
+                        <span className="text-4xl md:text-5xl font-black tabular-nums transition-colors text-texto">{qAccuracy}%</span>
                         <span className="text-opaco text-[10px] md:text-sm font-bold uppercase tracking-wider mb-1 transition-colors">Aproveitamento</span>
                      </div>
 
                      <div className="flex gap-2 md:gap-3 mt-auto">
-                        <div className={`flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
-                           <span className={`text-xl md:text-2xl font-black transition-colors ${isLight ? 'text-emerald-600' : 'text-green-500'}`}>{qCorrect}</span>
+                        <div className={`rk-res-kpi flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                           <span className={`text-xl md:text-2xl font-black tabular-nums transition-colors ${isLight ? 'text-emerald-600' : 'text-green-500'}`}>{qCorrect}</span>
                            <span className="text-[9px] md:text-[10px] uppercase font-bold text-opaco tracking-widest mt-1 transition-colors">Acertos</span>
                         </div>
-                        <div className={`flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
-                           <span className={`text-xl md:text-2xl font-black transition-colors ${isLight ? 'text-red-600' : 'text-red-500'}`}>{qWrong}</span>
+                        <div className={`rk-res-kpi flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                           <span className={`text-xl md:text-2xl font-black tabular-nums transition-colors ${isLight ? 'text-red-600' : 'text-red-500'}`}>{qWrong}</span>
                            <span className="text-[9px] md:text-[10px] uppercase font-bold text-opaco tracking-widest mt-1 transition-colors">Erros</span>
                         </div>
-                        <div className={`flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
-                           <span className="text-xl md:text-2xl font-black text-opaco transition-colors">{qSkipped}</span>
+                        <div className={`rk-res-kpi flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                           <span className="text-xl md:text-2xl font-black tabular-nums text-opaco transition-colors">{qSkipped}</span>
                            <span className="text-[9px] md:text-[10px] uppercase font-bold text-opaco tracking-widest mt-1 text-center transition-colors">Branco</span>
                         </div>
                      </div>
@@ -891,34 +868,34 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                 )}
 
                 {fItems.length > 0 && (
-                  <div className={`flex-1 rounded-[2rem] border p-6 md:p-8 relative overflow-hidden shadow-xl flex flex-col transition-colors ${isLight ? 'bg-superficie border-borda' : 'bg-[#19222c] border-white/5'}`}>
-                     <div className={`absolute top-0 left-0 w-full h-1 transition-colors ${isLight ? 'bg-orange-600' : 'bg-orange-500'}`}></div>
+                  <div className={`rk-card rk-res-card flex-1 rounded-[2rem] border p-6 md:p-8 relative overflow-hidden shadow-xl flex flex-col transition-colors ${isLight ? 'bg-superficie border-borda' : 'bg-[#19222c] border-white/5'}`}>
+                     <div className={`absolute top-0 left-0 w-full h-1.5 transition-colors ${isLight ? 'bg-orange-600' : 'bg-orange-500'}`}></div>
                      <div className="flex items-center gap-3 mb-6 md:mb-8">
-                       <div className={`w-8 h-8 md:w-10 md:h-10 rounded-xl flex items-center justify-center transition-colors ${isLight ? 'bg-orange-100 text-orange-600' : 'bg-orange-500/10 text-orange-500'}`}><Zap size={16} className="md:w-5 md:h-5"/></div>
+                       <div className={`rk-res-section-icon w-9 h-9 md:w-10 md:h-10 rounded-xl flex items-center justify-center transition-colors ${isLight ? 'bg-orange-100 text-orange-600' : 'bg-orange-500/10 text-orange-500'}`}><Zap size={17} className="md:w-5 md:h-5"/></div>
                        <div>
-                         <h3 className="font-bold uppercase tracking-widest text-[10px] md:text-xs transition-colors text-texto">Flashcards</h3>
+                         <h3 className="font-black uppercase tracking-widest text-[10px] md:text-xs transition-colors text-texto">Flashcards</h3>
                          <span className="text-opaco text-[10px] md:text-xs transition-colors">{fItems.length} itens extraídos</span>
                        </div>
                      </div>
 
                      <div className="flex flex-col gap-2 md:gap-3 mt-auto">
                        <div className="flex gap-2 md:gap-3">
-                          <div className={`flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
-                             <span className={`text-xl md:text-2xl font-black transition-colors ${isLight ? 'text-emerald-600' : 'text-green-500'}`}>{fAcertou}</span>
+                          <div className={`rk-res-kpi flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                             <span className={`text-xl md:text-2xl font-black tabular-nums transition-colors ${isLight ? 'text-emerald-600' : 'text-green-500'}`}>{fAcertou}</span>
                              <span className="text-[9px] md:text-[10px] uppercase font-bold text-opaco tracking-widest mt-1 transition-colors">Acertei</span>
                           </div>
-                          <div className={`flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
-                             <span className={`text-xl md:text-2xl font-black transition-colors ${isLight ? 'text-amber-500' : 'text-yellow-500'}`}>{fDuvida}</span>
+                          <div className={`rk-res-kpi flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                             <span className={`text-xl md:text-2xl font-black tabular-nums transition-colors ${isLight ? 'text-amber-500' : 'text-yellow-500'}`}>{fDuvida}</span>
                              <span className="text-[9px] md:text-[10px] uppercase font-bold text-opaco tracking-widest mt-1 transition-colors">Dúvida</span>
                           </div>
                        </div>
                        <div className="flex gap-2 md:gap-3">
-                          <div className={`flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
-                             <span className={`text-xl md:text-2xl font-black transition-colors ${isLight ? 'text-red-600' : 'text-red-500'}`}>{fErrou}</span>
+                          <div className={`rk-res-kpi flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                             <span className={`text-xl md:text-2xl font-black tabular-nums transition-colors ${isLight ? 'text-red-600' : 'text-red-500'}`}>{fErrou}</span>
                              <span className="text-[9px] md:text-[10px] uppercase font-bold text-opaco tracking-widest mt-1 transition-colors">Errei</span>
                           </div>
-                          <div className={`flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
-                             <span className="text-xl md:text-2xl font-black text-opaco transition-colors">{fSkipped}</span>
+                          <div className={`rk-res-kpi flex-1 rounded-2xl p-3 md:p-4 border flex flex-col items-center transition-colors shadow-sm ${isLight ? 'bg-white border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                             <span className="text-xl md:text-2xl font-black tabular-nums text-opaco transition-colors">{fSkipped}</span>
                              <span className="text-[9px] md:text-[10px] uppercase font-bold text-opaco tracking-widest mt-1 transition-colors">Branco</span>
                           </div>
                        </div>
@@ -927,16 +904,16 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                 )}
              </div>
 
-             <div className={`rounded-[2rem] border p-4 md:p-6 flex flex-col md:flex-row items-center gap-3 md:gap-4 shadow-xl mt-2 transition-colors ${isLight ? 'bg-superficie border-borda' : 'bg-[#19222c] border-white/5'}`}>
-                <button onClick={handleRestart} className={`w-full md:w-auto py-3.5 md:py-3 px-6 border font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 text-sm shadow-sm ${isLight ? 'bg-white text-opaco border-borda hover:bg-hover hover:text-texto' : 'bg-[#0f171e] text-[#8197a4] hover:text-white border-white/5 hover:bg-white/5'}`}>
+             <div className={`rk-card rk-res-card rounded-[2rem] border p-4 md:p-6 flex flex-col md:flex-row items-center gap-3 md:gap-4 shadow-xl mt-2 transition-colors ${isLight ? 'bg-superficie border-borda' : 'bg-[#19222c] border-white/5'}`}>
+                <button type="button" onClick={handleRestart} className={`rk-res-btn-sec w-full md:w-auto py-3.5 px-6 border font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 text-sm shadow-sm ${isLight ? 'bg-white text-opaco border-borda hover:bg-hover hover:text-texto' : 'bg-[#0f171e] text-[#8197a4] hover:text-white border-white/5 hover:bg-white/5'}`}>
                   <RotateCcw size={16}/> Refazer
                 </button>
                 
-                <button onClick={() => setIsAnalyzing(true)} className={`flex-1 w-full py-3.5 md:py-3 border font-bold rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer text-sm shadow-sm ${isLight ? 'bg-white text-texto border-borda hover:border-purple-300 hover:text-purple-600' : 'bg-[#0f171e] border-white/10 text-white hover:text-purple-400 hover:border-purple-500/30 hover:bg-purple-500/5'}`}>
+                <button type="button" onClick={() => setIsAnalyzing(true)} className={`rk-res-btn-sec flex-1 w-full py-3.5 border font-bold rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer text-sm shadow-sm ${isLight ? 'bg-white text-texto border-borda hover:border-purple-300 hover:text-purple-600' : 'bg-[#0f171e] border-white/10 text-white hover:text-purple-400 hover:border-purple-500/30 hover:bg-purple-500/5'}`}>
                   <FileSearch size={16} className={isLight ? 'text-purple-600' : 'text-purple-400'}/> Análise Detalhada
                 </button>
 
-                <button onClick={handleSafeClose} className={`w-full md:w-auto py-3.5 md:py-3 px-10 text-white font-bold rounded-xl transition-all cursor-pointer text-sm shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_4px_15px_rgba(0,168,225,0.3)]'}`}>
+                <button type="button" onClick={handleSafeClose} className={`rk-res-btn-primary w-full md:w-auto py-3.5 px-10 text-white font-black rounded-xl transition-all cursor-pointer text-sm shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_4px_15px_rgba(0,168,225,0.3)]'}`}>
                   Concluir
                 </button>
              </div>
@@ -1209,8 +1186,11 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                            
                            {/* Textos bloqueados ao toque direto para evitar seleção que trava o card */}
                            <div className="absolute inset-0 pt-20 pb-16 px-6 flex flex-col overflow-hidden" style={{ touchAction: 'none' }}>
-                              <div className="m-auto w-full py-2 pointer-events-none">
-                                <h2 className="text-lg md:text-2xl font-bold leading-relaxed   break-words question-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.front }} />
+                              <div className="m-auto w-full text-center w-full py-2 pointer-events-none">
+                                <h2
+  className="rk-sim-flashcard-text text-xl md:text-2xl font-bold leading-relaxed whitespace-pre-wrap break-words text-center flashcard-content transition-colors w-full"
+  dangerouslySetInnerHTML={{ __html: currentItem.content.front }}
+/>
                               </div>
                            </div>
 

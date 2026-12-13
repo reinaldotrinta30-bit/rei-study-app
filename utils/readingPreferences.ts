@@ -1,3 +1,5 @@
+import { markPreferenceDirty } from './cloudPreferences';
+
 export type FontFamilyKey = 'system' | 'editorial' | 'clean' | 'legible';
 export type ItemsBoxStyle = 'card' | 'minimal' | 'clean';
 export type TextAlignOption = 'left' | 'justify';
@@ -31,8 +33,8 @@ export const DEFAULT_READING_PREFS: ReadingPreferences = {
 };
 
 export const READING_PRESETS: Record<
-  string,
-  { label: string; description: string; prefs: ReadingPreferences }
+ string,
+ { label: string; description: string; prefs: ReadingPreferences }
 > = {
   qconcursos: {
     label: 'Padrão QConcursos',
@@ -129,12 +131,14 @@ export function applyReadingPreferences(prefs: ReadingPreferences) {
 }
 
 export function saveAndApplyReadingPreferences(prefs: ReadingPreferences) {
-  applyReadingPreferences(prefs);
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-    } catch {}
-  }
+ applyReadingPreferences(prefs);
+
+ if (typeof window !== 'undefined') {
+  try {
+   localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+   markPreferenceDirty('reading');
+  } catch {}
+ }
 }
 
 export function initReadingPreferences() {

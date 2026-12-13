@@ -1,3 +1,4 @@
+import { markPreferenceDirty } from './cloudPreferences';
 export type PlayerSkinId =
   | 'auto'
   | 'default'
@@ -171,13 +172,14 @@ export function syncPlayerSkinWithSystemTheme(systemThemeId: string) {
 }
 
 export function saveAndApplyPlayerSkinPreferences(prefs: PlayerSkinPreferences) {
-  applyPlayerSkinPreferences(prefs);
-  if (typeof window !== 'undefined') {
-    try {
-      localStorage.setItem(PLAYER_SKIN_STORAGE_KEY, JSON.stringify(prefs));
-      window.dispatchEvent(new CustomEvent('reino_player_skin_updated', { detail: prefs }));
-    } catch {}
-  }
+ applyPlayerSkinPreferences(prefs);
+ if (typeof window !== 'undefined') {
+ try {
+ localStorage.setItem(PLAYER_SKIN_STORAGE_KEY, JSON.stringify(prefs));
+ window.dispatchEvent(new CustomEvent('reino_player_skin_updated', { detail: prefs }));
+ markPreferenceDirty('playerSkin');
+ } catch {}
+ }
 }
 
 export function initPlayerSkinPreferences(): PlayerSkinPreferences {

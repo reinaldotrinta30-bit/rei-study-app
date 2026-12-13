@@ -68,6 +68,16 @@ export default function NotebookPerformancePanel({ isOpen, onClose, notebookId, 
   }, [isOpen]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleThemeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ basePolarity?: 'dark' | 'light' }>).detail;
+      if (detail?.basePolarity) setTheme(detail.basePolarity);
+    };
+    window.addEventListener('reino_system_theme_updated', handleThemeEvent);
+    return () => window.removeEventListener('reino_system_theme_updated', handleThemeEvent);
+  }, []);
+
+  useEffect(() => {
     if (!isOpen) return;
     document.body.classList.add('global-modal-open');
     const handlePopState = () => handleSafeClose();
@@ -340,26 +350,37 @@ export default function NotebookPerformancePanel({ isOpen, onClose, notebookId, 
   return (
     <div className="fixed inset-0 z-[9999] flex justify-center items-end md:items-center">
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300" onClick={handleSafeClose} />
-      
-      <div className="rk-modal-shell relative w-full h-[100dvh] md:h-[85vh] md:max-w-[900px] bg-superficie shadow-[0_20px_60px_rgba(0,0,0,0.4)] md:border border-borda rounded-none md:rounded-3xl flex flex-col animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 overflow-hidden transition-colors">
-        
+
+      <div className="rk-modal-shell rk-gm-shell rk-pf-modal relative w-full h-[100dvh] md:h-[85vh] md:max-w-[900px] bg-superficie shadow-[0_20px_60px_rgba(0,0,0,0.4)] md:border border-borda rounded-none md:rounded-3xl flex flex-col animate-in slide-in-from-bottom md:slide-in-from-bottom-0 md:zoom-in-95 duration-300 overflow-hidden transition-colors">
+
         {/* HEADER */}
-        <div className={`rk-modal-header p-6 md:px-8 border-b flex items-center justify-between shrink-0 transition-colors ${theme === 'light' ? 'bg-gradient-to-r from-purple-100/80 to-transparent border-purple-200/60' : 'bg-gradient-to-r from-purple-600/10 to-transparent border-borda'}`}>
-          <div className="flex items-center gap-4">
-            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-colors ${theme === 'light' ? 'bg-white text-purple-600 border border-purple-100 shadow-md' : 'bg-[#0f171e] text-purple-400 border border-white/5 hidden md:flex'}`}>
-              <BarChart2 size={24} />
+        <div className={`rk-modal-header rk-gm-header p-5 md:px-8 md:py-5 border-b flex items-center justify-between gap-3 shrink-0 transition-colors ${theme === 'light' ? 'bg-gradient-to-r from-purple-100/80 to-transparent border-purple-200/60' : 'bg-gradient-to-r from-purple-600/10 to-transparent border-borda'}`}>
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className={`rk-gm-header-icon w-10 h-10 md:w-11 md:h-11 rounded-2xl flex items-center justify-center shrink-0 transition-colors border ${theme === 'light' ? 'bg-white text-purple-600 border-purple-100 shadow-sm' : 'bg-[#0f171e] text-purple-400 border-white/10'}`}>
+              <BarChart2 size={21} />
             </div>
-            <div className="min-w-0 pr-4">
-              <h2 className="text-xl md:text-2xl font-black text-texto tracking-wide transition-colors truncate">{notebookName}</h2>
-              <p className="text-opaco text-xs md:text-sm font-medium transition-colors">Aproveitamento profundo e histórico em tempo real.</p>
+            <div className="min-w-0">
+              <h2 className="rk-gm-header-title text-lg md:text-2xl font-black text-texto tracking-wide transition-colors truncate">
+                {notebookName}
+              </h2>
+              <p className="rk-gm-header-sub text-opaco text-xs md:text-sm font-medium transition-colors line-clamp-1">
+                Aproveitamento profundo e histórico em tempo real.
+              </p>
             </div>
           </div>
-          <button onClick={handleSafeClose} className="rk-modal-close text-opaco hover:text-texto transition cursor-pointer bg-hover hover:bg-borda p-2 rounded-full shrink-0"><X size={20} /></button>
+          <button
+            type="button"
+            onClick={handleSafeClose}
+            className="rk-modal-close rk-gm-close w-9 h-9 rounded-xl text-opaco hover:text-texto transition-all cursor-pointer bg-hover hover:bg-borda flex items-center justify-center shrink-0"
+            aria-label="Fechar"
+          >
+            <X size={20} />
+          </button>
         </div>
 
         {/* BODY */}
-        <div className="rk-modal-body flex-1 overflow-y-auto p-6 md:p-8 custom-scrollbar flex flex-col gap-8 bg-superficie transition-colors">
-          
+        <div className="rk-modal-body rk-gm-body rk-gm-scroll flex-1 overflow-y-auto p-5 md:p-8 flex flex-col gap-7 bg-superficie transition-colors">
+
           {loading ? (
             <div className={`flex flex-col items-center justify-center py-24 gap-4 transition-colors ${theme === 'light' ? 'text-purple-600' : 'text-purple-400'}`}>
               <Loader2 size={40} className="animate-spin" />
@@ -368,249 +389,247 @@ export default function NotebookPerformancePanel({ isOpen, onClose, notebookId, 
           ) : (
             <>
               {/* CARDS GLOBAIS */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className={`rk-card p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 md:gap-4">
+                <div className={`rk-card rk-pf-kpi-card p-4 md:p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
                   <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-1 transition-colors">Volume Atual</span>
-                  <span className="text-3xl font-black text-texto transition-colors">{stats.total}</span>
+                  <span className="text-3xl font-black text-texto tabular-nums transition-colors">{stats.total}</span>
                 </div>
-                <div className={`rk-card p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
+                <div className={`rk-card rk-pf-kpi-card p-4 md:p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
                   <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-1 transition-colors">Estudados / Vistos</span>
-                  <span className={`text-3xl font-black transition-colors ${theme === 'light' ? 'text-emerald-600' : 'text-green-400'}`}>{stats.studied}</span>
+                  <span className={`text-3xl font-black tabular-nums transition-colors ${theme === 'light' ? 'text-emerald-600' : 'text-green-400'}`}>{stats.studied}</span>
                 </div>
-                <div className={`rk-card p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
+                <div className={`rk-card rk-pf-kpi-card p-4 md:p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
                   <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-1 transition-colors">Pendentes</span>
-                  <span className="text-3xl font-black text-opaco transition-colors">{stats.pending}</span>
+                  <span className="text-3xl font-black text-opaco tabular-nums transition-colors">{stats.pending}</span>
                 </div>
-                <div className={`rk-card p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
-                  <span className={`text-[10px] font-bold uppercase tracking-widest mb-1 transition-colors ${theme === 'light' ? 'text-red-500' : 'text-red-500'}`}>Pontos Cegos (Erros)</span>
-                  <span className={`text-3xl font-black transition-colors ${theme === 'light' ? 'text-red-600' : 'text-red-500'}`}>{stats.errorProne}</span>
+                <div className={`rk-card rk-pf-kpi-card p-4 md:p-5 rounded-2xl border flex flex-col transition-colors ${theme === 'light' ? 'bg-white shadow-sm border-borda' : 'bg-fundo border-borda'}`}>
+                  <span className="text-[10px] font-bold uppercase tracking-widest mb-1 text-red-500 transition-colors">Pontos Cegos (Erros)</span>
+                  <span className={`text-3xl font-black tabular-nums transition-colors ${theme === 'light' ? 'text-red-600' : 'text-red-500'}`}>{stats.errorProne}</span>
                 </div>
               </div>
 
               {/* RANKING */}
               {foldersReport.length > 1 && foldersReport[0].isFolderGroup && (
-                <div className="flex flex-col mt-4 animate-in fade-in">
-                  <button onClick={() => setIsRankingExpanded(!isRankingExpanded)} className="flex items-center justify-between w-full group cursor-pointer mb-2">
-                    <h3 className="text-xs font-bold text-opaco group-hover:text-texto uppercase tracking-widest flex items-center gap-2 transition-colors">
-                      <Crown size={16} className={theme === 'light' ? 'text-purple-600' : 'text-purple-400'}/> Ranking Deste Nível
+                <div className="flex flex-col animate-in fade-in">
+                  <button type="button" onClick={() => setIsRankingExpanded(!isRankingExpanded)} className="rk-pf-section-btn flex items-center justify-between w-full group cursor-pointer mb-2">
+                    <h3 className="rk-st-kicker text-xs font-black text-opaco group-hover:text-texto uppercase tracking-widest flex items-center gap-2 transition-colors">
+                      <Crown size={16} className={`rk-st-accent-icon ${theme === 'light' ? 'text-purple-600' : 'text-purple-400'}`}/> Ranking Deste Nível
                     </h3>
-                    <div className={`p-1 rounded-md transition-colors ${theme === 'light' ? 'text-opaco group-hover:text-purple-600 group-hover:bg-purple-50' : 'text-opaco group-hover:text-purple-400 group-hover:bg-purple-500/10'}`}>
+                    <div className={`rk-pf-chevron p-1.5 rounded-lg transition-colors ${theme === 'light' ? 'text-opaco group-hover:text-purple-600 group-hover:bg-purple-50' : 'text-opaco group-hover:text-purple-400 group-hover:bg-purple-500/10'}`}>
                       <ChevronDown size={16} className={`transition-transform duration-300 ${isRankingExpanded ? 'rotate-180' : ''}`} />
                     </div>
                   </button>
+
                   <div className={`transition-all duration-500 ease-in-out ${isRankingExpanded ? 'max-h-[5000px] opacity-100 mt-2' : 'max-h-0 opacity-0 overflow-hidden'}`}>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4 pb-2">
-                    {foldersReport.map((nb, index) => {
-                      const isTop = index === 0;
-                      return (
-                        <div key={nb.id} className={`p-4 md:p-5 rounded-2xl border flex flex-col gap-4 transition-colors shadow-sm ${theme === 'light' ? 'bg-white border-borda hover:border-purple-300 hover:shadow-md' : 'bg-superficie border-borda hover:border-purple-500/50 hover:shadow-lg'}`}>
-                          <div className="flex items-center gap-3 flex-1 min-w-0 pr-2">
-                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-lg transition-colors shrink-0 ${isTop ? (theme === 'light' ? 'bg-amber-100 text-amber-600' : 'bg-yellow-500/10 text-yellow-500') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-[#0f171e] text-[#8197a4] border border-white/5')}`}>
-                              #{index + 1}
-                            </div>
-                            <div className="flex flex-col flex-1 min-w-0 pr-2">
-                              <h4 className="font-bold text-sm text-texto transition-colors truncate">{nb.name}</h4>
-                              <div className="flex items-center gap-2 mt-1">
-                                <div className="w-full h-1.5 bg-borda rounded-full overflow-hidden">
-                                  <div className={`h-full transition-all ${theme === 'light' ? 'bg-purple-600' : 'bg-purple-500'}`} style={{ width: `${nb.progress}%` }} />
+                      {foldersReport.map((nb, index) => {
+                        const isTop = index === 0;
+                        return (
+                          <div key={nb.id} className={`rk-pf-rank-card p-4 md:p-5 rounded-2xl border flex flex-col gap-4 transition-all shadow-sm ${theme === 'light' ? 'bg-white border-borda hover:border-purple-300 hover:shadow-md' : 'bg-superficie border-borda hover:border-purple-500/50 hover:shadow-lg'}`}>
+                            <div className="flex items-center gap-3 flex-1 min-w-0">
+                              <div data-top={isTop ? 'true' : 'false'} className={`rk-pf-rank-num w-10 h-10 rounded-xl flex items-center justify-center font-black text-base transition-colors shrink-0 ${isTop ? (theme === 'light' ? 'bg-amber-100 text-amber-600' : 'bg-yellow-500/10 text-yellow-500') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-[#0f171e] text-[#8197a4] border border-white/5')}`}>
+                                #{index + 1}
+                              </div>
+                              <div className="flex flex-col flex-1 min-w-0">
+                                <h4 className="font-bold text-sm text-texto transition-colors truncate">{nb.name}</h4>
+                                <div className="flex items-center gap-2 mt-1.5">
+                                  <div className="rk-pf-progress-track w-full h-1.5 bg-borda rounded-full overflow-hidden">
+                                    <div className={`rk-pf-progress-fill h-full transition-all ${theme === 'light' ? 'bg-purple-600' : 'bg-purple-500'}`} style={{ width: `${nb.progress}%` }} />
+                                  </div>
+                                  <span className="text-[10px] font-bold text-opaco uppercase whitespace-nowrap tabular-nums">{nb.progress}%</span>
                                 </div>
-                                <span className="text-[10px] font-bold text-opaco uppercase whitespace-nowrap">{nb.progress}%</span>
                               </div>
                             </div>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                             <div className={`border px-2.5 py-1.5 rounded-lg text-[10px] md:text-xs font-bold flex items-center gap-1.5 transition-colors ${theme === 'light' ? 'bg-purple-50 border-purple-200 text-purple-700' : 'bg-fundo border-borda text-opaco'}`}>
-                               <Target size={12} className={theme === 'light' ? 'text-purple-600' : 'text-purple-400'}/> {nb.studied} <span className="text-opaco">/ {nb.total}</span>
-                             </div>
-                             {nb.errors > 0 && (
-                               <div className={`border px-2.5 py-1.5 rounded-lg text-[10px] md:text-xs font-bold flex items-center gap-1.5 transition-colors ${theme === 'light' ? 'bg-red-50 border-red-200 text-red-600' : 'bg-red-500/10 border-red-500/30 text-red-400'}`}>
-                                 <ShieldAlert size={12}/> {nb.errors} Erros
-                               </div>
-                             )}
-                             
-                             {/* BOTÃO PLAY NA RAIZ DO RANKING */}
-                             {nb.type !== 'custom_list' && (
-                               <button 
-                                 onClick={(e) => {
-                                   e.stopPropagation();
-                                   if (!onQuickStart) return alert("Roteador indisponível.");
-                                   if (!nb.qfItemIds || nb.qfItemIds.length === 0) return alert("Não há Questões/Flashcards nesta pasta.");
-                                   
-                                   const payload = JSON.stringify({ currentIndex: 0, queue: [{ isAvulso: true, itemIds: nb.qfItemIds.join(','), discName: nb.name }] });
-                                   onQuickStart('simulado_misto', 'smart_mix', payload);
-                                 }}
-                                 className={`w-7 h-7 md:w-8 md:h-8 rounded-lg flex items-center justify-center shadow-sm transition-colors cursor-pointer ml-1 shrink-0 ${theme === 'light' ? 'bg-purple-600 text-white hover:bg-purple-700' : 'bg-purple-500 text-white hover:bg-purple-400'}`}
-                                 title="Estudar Pasta (Apenas Questões e Flashcards)"
-                               >
-                                 <Play size={12} className="fill-current ml-0.5" />
-                               </button>
-                             )}
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                              <div className={`rk-pf-pill border px-2.5 py-1.5 rounded-lg text-[10px] md:text-xs font-bold flex items-center gap-1.5 transition-colors ${theme === 'light' ? 'bg-purple-50 border-purple-200 text-purple-700' : 'bg-fundo border-borda text-opaco'}`}>
+                                <Target size={12} className={`rk-st-accent-icon ${theme === 'light' ? 'text-purple-600' : 'text-purple-400'}`}/> {nb.studied} <span className="text-opaco">/ {nb.total}</span>
+                              </div>
+                              {nb.errors > 0 && (
+                                <div className={`rk-pf-pill-err border px-2.5 py-1.5 rounded-lg text-[10px] md:text-xs font-bold flex items-center gap-1.5 transition-colors ${theme === 'light' ? 'bg-red-50 border-red-200 text-red-600' : 'bg-red-500/10 border-red-500/30 text-red-400'}`}>
+                                  <ShieldAlert size={12}/> {nb.errors} Erros
+                                </div>
+                              )}
 
+                              {nb.type !== 'custom_list' && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!onQuickStart) return alert("Roteador indisponível.");
+                                    if (!nb.qfItemIds || nb.qfItemIds.length === 0) return alert("Não há Questões/Flashcards nesta pasta.");
+
+                                    const payload = JSON.stringify({ currentIndex: 0, queue: [{ isAvulso: true, itemIds: nb.qfItemIds.join(','), discName: nb.name }] });
+                                    onQuickStart('simulado_misto', 'smart_mix', payload);
+                                  }}
+                                  className={`rk-pf-play-btn w-8 h-8 rounded-xl flex items-center justify-center shadow-sm transition-all cursor-pointer ml-auto shrink-0 ${theme === 'light' ? 'bg-purple-600 text-white hover:bg-purple-700' : 'bg-purple-500 text-white hover:bg-purple-400'}`}
+                                  title="Estudar Pasta (Apenas Questões e Flashcards)"
+                                >
+                                  <Play size={12} className="fill-current ml-0.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      )
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               )}
 
-              {/* MATRIZ DE RECORRÊNCIA (SANFONA DINÂMICA) */}
-              <div className="flex flex-col mt-4">
-                <button onClick={() => setIsDetailedExpanded(!isDetailedExpanded)} className="flex items-center justify-between w-full group cursor-pointer mb-2">
-                  <h3 className="text-xs font-bold text-opaco group-hover:text-texto uppercase tracking-widest flex items-center gap-2 transition-colors">
-                    <BookOpen size={16} className={theme === 'light' ? 'text-purple-600' : 'text-purple-400'}/> Desempenho Detalhado
+              {/* MATRIZ DE RECORRÊNCIA (DESEMPENHO DETALHADO) */}
+              <div className="flex flex-col">
+                <button type="button" onClick={() => setIsDetailedExpanded(!isDetailedExpanded)} className="rk-pf-section-btn flex items-center justify-between w-full group cursor-pointer mb-2">
+                  <h3 className="rk-st-kicker text-xs font-black text-opaco group-hover:text-texto uppercase tracking-widest flex items-center gap-2 transition-colors">
+                    <BookOpen size={16} className={`rk-st-accent-icon ${theme === 'light' ? 'text-purple-600' : 'text-purple-400'}`}/> Desempenho Detalhado
                   </h3>
-                  <div className={`p-1 rounded-md transition-colors ${theme === 'light' ? 'text-opaco group-hover:text-purple-600 group-hover:bg-purple-50' : 'text-opaco group-hover:text-purple-400 group-hover:bg-purple-500/10'}`}>
+                  <div className={`rk-pf-chevron p-1.5 rounded-lg transition-colors ${theme === 'light' ? 'text-opaco group-hover:text-purple-600 group-hover:bg-purple-50' : 'text-opaco group-hover:text-purple-400 group-hover:bg-purple-500/10'}`}>
                     <ChevronDown size={16} className={`transition-transform duration-300 ${isDetailedExpanded ? 'rotate-180' : ''}`} />
                   </div>
                 </button>
 
                 <div className={`transition-all duration-500 ease-in-out ${isDetailedExpanded ? 'max-h-[10000px] opacity-100 mt-2' : 'max-h-0 opacity-0 overflow-hidden'}`}>
                   {foldersReport.length === 0 ? (
-                  <div className={`text-center py-12 text-sm rounded-3xl border border-dashed flex flex-col items-center gap-4 transition-colors ${theme === 'light' ? 'bg-white border-borda text-opaco' : 'bg-fundo border-borda text-opaco'}`}>
-                    <FolderOpen size={40} className="opacity-20" />
-                    Nenhum arquivo ou subpasta encontrado neste nível.
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-4">
-                    {foldersReport.map((group) => {
-                      const isExpanded = expandedGroups[group.id];
-                      const coveredCount = group.studied;
-                      const totalCount = group.total;
-                      const progress = group.progress;
-                      const isFolderGroup = group.isFolderGroup;
+                    <div className={`rk-pf-group-card text-center py-12 text-sm rounded-3xl border border-dashed flex flex-col items-center gap-4 transition-colors ${theme === 'light' ? 'bg-white border-borda text-opaco' : 'bg-fundo border-borda text-opaco'}`}>
+                      <FolderOpen size={40} className="opacity-20" />
+                      Nenhum arquivo ou subpasta encontrado neste nível.
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-4">
+                      {foldersReport.map((group) => {
+                        const isExpanded = expandedGroups[group.id];
+                        const coveredCount = group.studied;
+                        const totalCount = group.total;
+                        const progress = group.progress;
+                        const isFolderGroup = group.isFolderGroup;
 
-                      return (
-                        <div key={group.id} className={`rounded-2xl overflow-hidden transition-all duration-300 shadow-md border ${isExpanded ? (theme === 'light' ? 'bg-white border-purple-300 shadow-[0_10px_30px_rgba(168,85,247,0.1)]' : 'bg-superficie border-purple-500/40 shadow-[0_10px_30px_rgba(168,85,247,0.1)]') : (theme === 'light' ? 'bg-white border-borda hover:border-purple-300 hover:shadow-lg' : 'bg-superficie border-borda hover:border-borda-forte hover:shadow-lg')}`}>
-                          
-                          <div
-                            onClick={() => toggleGroup(group.id)}
-                            className={`w-full flex items-center justify-between p-5 transition-all cursor-pointer relative overflow-hidden ${isExpanded ? (theme === 'light' ? 'bg-purple-50/50 border-b border-purple-100' : 'bg-gradient-to-r from-purple-500/10 to-transparent border-b border-purple-500/20') : 'bg-transparent hover:bg-hover'}`}
-                          >
-                            <div className="flex items-center gap-3 md:gap-5 relative z-10 flex-1 min-w-0 pr-2">
-                              <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${isExpanded ? (theme === 'light' ? 'bg-purple-600 text-white shadow-[0_0_20px_rgba(168,85,247,0.3)] scale-110' : 'bg-purple-500 text-white shadow-[0_0_20px_rgba(168,85,247,0.4)] scale-110') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-fundo text-opaco border border-borda')}`}>
-                                {isFolderGroup ? <Folder size={20} /> : <FileText size={20} />}
-                              </div>
-                              <div className="flex flex-col items-start text-left min-w-0 flex-1">
-                                <span className={`font-black text-lg tracking-wide drop-shadow-sm transition-colors truncate w-full ${theme === 'light' ? (isExpanded ? 'text-purple-800' : 'text-texto') : 'text-texto'}`}>
-                                  {group.name}
-                                </span>
-                                <div className="flex items-center gap-2 mt-1 w-full">
-                                  <div className="w-24 h-1.5 bg-borda rounded-full overflow-hidden border border-transparent shrink-0">
-                                    <div className={`h-full transition-all duration-500 ${theme === 'light' ? 'bg-purple-600' : 'bg-purple-500'}`} style={{ width: `${progress}%` }} />
+                        return (
+                          <div key={group.id} data-expanded={isExpanded ? 'true' : 'false'} className={`rk-pf-group-card rounded-2xl overflow-hidden transition-all duration-300 shadow-md border ${isExpanded ? (theme === 'light' ? 'bg-white border-purple-300 shadow-[0_10px_30px_rgba(168,85,247,0.1)]' : 'bg-superficie border-purple-500/40 shadow-[0_10px_30px_rgba(168,85,247,0.1)]') : (theme === 'light' ? 'bg-white border-borda hover:border-purple-300 hover:shadow-lg' : 'bg-superficie border-borda hover:border-borda-forte hover:shadow-lg')}`}>
+
+                            <div
+                              onClick={() => toggleGroup(group.id)}
+                              className={`rk-pf-group-head w-full flex items-center justify-between p-4 md:p-5 transition-all cursor-pointer relative overflow-hidden ${isExpanded ? (theme === 'light' ? 'bg-purple-50/50 border-b border-purple-100' : 'bg-gradient-to-r from-purple-500/10 to-transparent border-b border-purple-500/20') : 'bg-transparent hover:bg-hover'}`}
+                            >
+                              <div className="flex items-center gap-3 md:gap-4 relative z-10 flex-1 min-w-0 pr-2">
+                                <div data-expanded={isExpanded ? 'true' : 'false'} className={`rk-pf-group-icon w-11 h-11 md:w-12 md:h-12 rounded-xl flex items-center justify-center shrink-0 transition-all duration-300 ${isExpanded ? (theme === 'light' ? 'bg-purple-600 text-white shadow-[0_0_20px_rgba(168,85,247,0.3)]' : 'bg-purple-500 text-white shadow-[0_0_20px_rgba(168,85,247,0.4)]') : 'bg-fundo text-opaco border border-borda'}`}>
+                                  {isFolderGroup ? <Folder size={20} /> : <FileText size={20} />}
+                                </div>
+                                <div className="flex flex-col items-start text-left min-w-0 flex-1">
+                                  <span className={`font-black text-base md:text-lg tracking-wide transition-colors truncate w-full ${theme === 'light' ? (isExpanded ? 'text-purple-800' : 'text-texto') : 'text-texto'}`}>
+                                    {group.name}
+                                  </span>
+                                  <div className="flex items-center gap-2 mt-1 w-full">
+                                    <div className="rk-pf-progress-track w-24 h-1.5 bg-borda rounded-full overflow-hidden shrink-0">
+                                      <div className={`rk-pf-progress-fill h-full transition-all duration-500 ${theme === 'light' ? 'bg-purple-600' : 'bg-purple-500'}`} style={{ width: `${progress}%` }} />
+                                    </div>
+                                    <span className="text-[10px] font-bold text-opaco uppercase tracking-widest transition-colors whitespace-nowrap truncate">{progress}% Concluído</span>
                                   </div>
-                                  <span className="text-[10px] font-bold text-opaco uppercase tracking-widest transition-colors whitespace-nowrap truncate">{progress}% Concluído</span>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2.5 md:gap-4 relative z-10 shrink-0 pl-2">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!onQuickStart) return alert("Roteador indisponível.");
+
+                                    if (group.type === 'custom_list') {
+                                      const qfIds = group.subItems.filter((s: any) => s.type !== 'note' && s.type !== 'mindmap').map((s: any) => s.id);
+                                      if (qfIds.length === 0) return alert("Não há Questões/Flashcards aqui.");
+                                      onQuickStart('simulado_misto', 'custom_list', qfIds.join(','));
+                                    } else {
+                                      if (!group.qfItemIds || group.qfItemIds.length === 0) return alert("Não há Questões/Flashcards nesta pasta.");
+                                      const payload = JSON.stringify({ currentIndex: 0, queue: [{ isAvulso: true, itemIds: group.qfItemIds.join(','), discName: group.name }] });
+                                      onQuickStart('simulado_misto', 'smart_mix', payload);
+                                    }
+                                  }}
+                                  className={`rk-pf-play-btn w-8 h-8 md:w-9 md:h-9 rounded-xl flex items-center justify-center shadow-sm transition-all cursor-pointer shrink-0 ${theme === 'light' ? 'bg-purple-600 text-white hover:bg-purple-700' : 'bg-purple-500 text-white hover:bg-purple-400'}`}
+                                  title="Estudar Pasta (Apenas Questões e Flashcards)"
+                                >
+                                  <Play size={14} className="fill-current ml-0.5" />
+                                </button>
+
+                                <div className="flex-col items-end hidden md:flex shrink-0">
+                                  <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-0.5 transition-colors">Progresso</span>
+                                  <span className={`rk-st-accent-text text-sm font-black tabular-nums transition-colors ${coveredCount === totalCount && totalCount > 0 ? (theme === 'light' ? 'text-emerald-600' : 'text-green-400') : (theme === 'light' ? 'text-purple-600' : 'text-purple-400')}`}>
+                                    {coveredCount} <span className="text-opaco font-medium text-xs">/ {totalCount}</span>
+                                  </span>
+                                </div>
+                                <div className={`rk-pf-chevron p-2 rounded-xl transition-all duration-300 flex items-center justify-center shrink-0 ${isExpanded ? (theme === 'light' ? 'bg-purple-100 rotate-180' : 'bg-borda rotate-180') : 'bg-fundo border border-borda'}`}>
+                                  <ChevronDown size={18} className={isExpanded ? (theme === 'light' ? 'text-purple-600' : 'text-texto') : 'text-opaco'} />
                                 </div>
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-3 md:gap-5 relative z-10 shrink-0 pl-2">
-                              
-                              {/* BOTÃO PLAY NO ACORDEÃO PRINCIPAL */}
-                              <button 
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (!onQuickStart) return alert("Roteador indisponível.");
-                                  
-                                  if (group.type === 'custom_list') {
-                                     const qfIds = group.subItems.filter((s: any) => s.type !== 'note' && s.type !== 'mindmap').map((s: any) => s.id);
-                                     if (qfIds.length === 0) return alert("Não há Questões/Flashcards aqui.");
-                                     onQuickStart('simulado_misto', 'custom_list', qfIds.join(','));
-                                  } else {
-                                     if (!group.qfItemIds || group.qfItemIds.length === 0) return alert("Não há Questões/Flashcards nesta pasta.");
-                                     const payload = JSON.stringify({ currentIndex: 0, queue: [{ isAvulso: true, itemIds: group.qfItemIds.join(','), discName: group.name }] });
-                                     onQuickStart('simulado_misto', 'smart_mix', payload);
-                                  }
-                                }}
-                                className={`w-8 h-8 md:w-9 md:h-9 rounded-lg flex items-center justify-center shadow-sm transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'bg-purple-600 text-white hover:bg-purple-700' : 'bg-purple-500 text-white hover:bg-purple-400'}`}
-                                title="Estudar Pasta (Apenas Questões e Flashcards)"
-                              >
-                                <Play size={14} className="fill-current ml-0.5" />
-                              </button>
+                            <div className={`transition-all duration-500 ease-in-out ${isExpanded ? 'max-h-[5000px] opacity-100' : 'max-h-0 opacity-0'}`}>
+                              <div className={`rk-pf-sub-list p-4 md:p-5 flex flex-col gap-3 transition-colors ${theme === 'light' ? 'bg-fundo/40' : 'bg-[#0f171e]/80'}`}>
+                                {group.subItems.map((sub: any) => {
+                                  const isCovered = sub.isFolder ? (sub.timesStudied === sub.total && sub.total > 0) : sub.studied > 0;
+                                  const hasErrors = sub.isFolder ? sub.errors >= 2 : sub.errors >= 1;
 
-                              <div className="flex flex-col items-end hidden md:flex shrink-0">
-                                <span className="text-[10px] font-bold text-opaco uppercase tracking-widest mb-0.5 transition-colors">Progresso</span>
-                                <span className={`text-sm font-black transition-colors ${coveredCount === totalCount && totalCount > 0 ? (theme === 'light' ? 'text-emerald-600' : 'text-green-400') : (theme === 'light' ? 'text-purple-600' : 'text-purple-400')}`}>
-                                  {coveredCount} <span className="text-opaco font-medium text-xs">/ {totalCount}</span>
-                                </span>
-                              </div>
-                              <div className={`p-2.5 rounded-xl transition-all duration-300 flex items-center justify-center shrink-0 ${isExpanded ? (theme === 'light' ? 'bg-purple-100 rotate-180' : 'bg-borda rotate-180') : 'bg-fundo border border-borda'}`}>
-                                <ChevronDown size={18} className={isExpanded ? (theme === 'light' ? 'text-purple-600' : 'text-texto') : 'text-opaco'} />
-                              </div>
-                            </div>
-                          </div>
+                                  return (
+                                    <div key={sub.id} className={`rk-pf-sub-card group relative border p-3.5 md:p-4 rounded-xl flex flex-row items-center justify-between gap-3 md:gap-4 transition-all hover:shadow-md ml-2 md:ml-5 ${theme === 'light' ? 'bg-white border-borda hover:border-purple-300' : 'bg-superficie border-borda hover:border-borda-forte'}`}>
 
-                          <div className={`transition-all duration-500 ease-in-out ${isExpanded ? 'max-h-[5000px] opacity-100' : 'max-h-0 opacity-0'}`}>
-                            <div className={`p-5 flex flex-col gap-3 transition-colors ${theme === 'light' ? 'bg-fundo/40' : 'bg-[#0f171e]/80'}`}>
-                              {group.subItems.map((sub: any) => {
-                                const isCovered = sub.isFolder ? (sub.timesStudied === sub.total && sub.total > 0) : sub.studied > 0;
-                                const hasErrors = sub.isFolder ? sub.errors >= 2 : sub.errors >= 1; 
+                                      <div className={`absolute -left-3.5 top-1/2 -translate-y-1/2 w-1.5 h-8 rounded-r-full transition-colors ${isCovered ? (theme === 'light' ? 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.4)]' : 'bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]') : 'bg-borda'}`} />
 
-                                return (
-                                  <div key={sub.id} className={`group relative border p-4 rounded-xl flex flex-row items-center justify-between gap-3 md:gap-4 transition-all hover:shadow-md ml-2 md:ml-6 ${theme === 'light' ? 'bg-white border-borda hover:border-purple-300' : 'bg-superficie border-borda hover:border-borda-forte'}`}>
-                                    
-                                    <div className={`absolute -left-4 top-1/2 -translate-y-1/2 w-1.5 h-8 rounded-r-full transition-colors ${isCovered ? (theme === 'light' ? 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.4)]' : 'bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]') : 'bg-borda'}`}></div>
-
-                                    <div className="flex flex-col gap-1 min-w-0 flex-1 pl-2">
-                                      <div className="flex items-center gap-2">
-                                         {sub.isFolder ? <Folder size={14} className="text-opaco shrink-0"/> : getIconForType(sub.type)}
-                                         <h4 className={`font-bold text-sm truncate transition-colors text-texto ${theme === 'light' ? 'group-hover:text-purple-600' : 'group-hover:text-purple-400'}`}>{sub.name}</h4>
-                                      </div>
-                                      <span className="text-[10px] text-opaco uppercase tracking-wider font-bold ml-6 truncate">
-                                        {sub.isFolder ? 'Subpasta' : getLabelForType(sub.type)}
-                                      </span>
-                                    </div>
-
-                                    <div className="flex items-center gap-2 md:gap-3 shrink-0 ml-2">
-                                      <div className={`hidden md:flex border px-3 py-1.5 rounded-lg text-xs font-bold items-center gap-2 shadow-sm transition-colors ${theme === 'light' ? 'bg-purple-50 border-purple-200 text-purple-700' : 'bg-fundo border-borda text-opaco'}`}>
-                                        <Clock size={14} className={theme === 'light' ? 'text-purple-600' : 'text-purple-400'}/> 
-                                        {sub.isFolder ? `Vistos: ${sub.timesStudied}/${sub.total}` : `Estudado: ${sub.studied}x`}
-                                      </div>
-
-                                      {hasErrors && (
-                                        <div className={`hidden md:flex border px-3 py-1.5 rounded-lg text-xs font-bold items-center gap-2 transition-colors ${theme === 'light' ? 'bg-red-50 border-red-200 text-red-600 shadow-[0_0_10px_rgba(220,38,38,0.1)]' : 'bg-red-500/10 border-red-500/30 text-red-400 shadow-[0_0_15px_rgba(239,68,68,0.15)]'}`} title="Erros acumulados neste item">
-                                          <ShieldAlert size={14}/> {sub.isFolder ? `Ponto Cego (${sub.errors})` : `Erros: ${sub.errors}`}
+                                      <div className="flex flex-col gap-1 min-w-0 flex-1 pl-1">
+                                        <div className="flex items-center gap-2">
+                                          {sub.isFolder ? <Folder size={14} className="text-opaco shrink-0"/> : getIconForType(sub.type)}
+                                          <h4 className={`font-bold text-sm truncate transition-colors text-texto ${theme === 'light' ? 'group-hover:text-purple-600' : 'group-hover:text-purple-400'}`}>{sub.name}</h4>
                                         </div>
-                                      )}
+                                        <span className="text-[10px] text-opaco uppercase tracking-wider font-bold ml-6 truncate">
+                                          {sub.isFolder ? 'Subpasta' : getLabelForType(sub.type)}
+                                        </span>
+                                      </div>
 
-                                      <span className={`px-3 py-1.5 rounded-lg text-[10px] md:text-xs font-bold uppercase tracking-wider transition-colors shadow-sm ${isCovered ? (theme === 'light' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-green-500/10 text-green-400 border border-green-500/20') : (theme === 'light' ? 'bg-fundo text-opaco border border-borda' : 'bg-fundo text-opaco border border-borda')}`}>
-                                        {isCovered ? 'Visto' : 'Não Visto'}
-                                      </span>
+                                      <div className="flex items-center gap-2 md:gap-2.5 shrink-0 ml-2">
+                                        <div className={`rk-pf-pill hidden md:flex border px-3 py-1.5 rounded-lg text-xs font-bold items-center gap-2 shadow-sm transition-colors ${theme === 'light' ? 'bg-purple-50 border-purple-200 text-purple-700' : 'bg-fundo border-borda text-opaco'}`}>
+                                          <Clock size={14} className={`rk-st-accent-icon ${theme === 'light' ? 'text-purple-600' : 'text-purple-400'}`}/>
+                                          {sub.isFolder ? `Vistos: ${sub.timesStudied}/${sub.total}` : `Estudado: ${sub.studied}x`}
+                                        </div>
 
-                                      {/* BOTÃO DE PLAY NAS SUBPASTAS E ARQUIVOS INDIVIDUAIS */}
-                                      <button 
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          if (!onQuickStart) return alert("Roteador indisponível.");
-                                          
-                                          if (sub.isFolder) {
-                                            if (!sub.qfItemIds || sub.qfItemIds.length === 0) return alert("Não há Questões/Flashcards nesta pasta.");
-                                            const payload = JSON.stringify({ currentIndex: 0, queue: [{ isAvulso: true, itemIds: sub.qfItemIds.join(','), discName: sub.name }] });
-                                            onQuickStart('simulado_misto', 'smart_mix', payload);
-                                          } else {
-                                            const targetModule = sub.type === 'flashcard' ? 'flashcards' : sub.type === 'mindmap' ? 'mindmap_viewer' : sub.type === 'note' ? 'notes_viewer' : 'questions';
-                                            onQuickStart(targetModule, 'file', sub.id);
-                                          }
-                                        }}
-                                        className={`w-8 h-8 md:w-9 md:h-9 rounded-lg flex items-center justify-center shadow-sm transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'bg-purple-600 text-white hover:bg-purple-700' : 'bg-purple-500 text-white hover:bg-purple-400'}`}
-                                        title={sub.isFolder ? 'Estudar Pasta (Questões e Flashcards)' : 'Abrir Item'}
-                                      >
-                                        <Play size={14} className="fill-current ml-0.5" />
-                                      </button>
+                                        {hasErrors && (
+                                          <div className={`rk-pf-pill-err hidden md:flex border px-3 py-1.5 rounded-lg text-xs font-bold items-center gap-2 transition-colors ${theme === 'light' ? 'bg-red-50 border-red-200 text-red-600' : 'bg-red-500/10 border-red-500/30 text-red-400'}`} title="Erros acumulados neste item">
+                                            <ShieldAlert size={14}/> {sub.isFolder ? `Ponto Cego (${sub.errors})` : `Erros: ${sub.errors}`}
+                                          </div>
+                                        )}
 
+                                        <span data-covered={isCovered ? 'true' : 'false'} className={`rk-pf-status-pill px-2.5 py-1.5 rounded-lg text-[10px] md:text-xs font-bold uppercase tracking-wider transition-colors shadow-sm ${isCovered ? (theme === 'light' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-green-500/10 text-green-400 border border-green-500/20') : 'bg-fundo text-opaco border border-borda'}`}>
+                                          {isCovered ? 'Visto' : 'Não Visto'}
+                                        </span>
+
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (!onQuickStart) return alert("Roteador indisponível.");
+
+                                            if (sub.isFolder) {
+                                              if (!sub.qfItemIds || sub.qfItemIds.length === 0) return alert("Não há Questões/Flashcards nesta pasta.");
+                                              const payload = JSON.stringify({ currentIndex: 0, queue: [{ isAvulso: true, itemIds: sub.qfItemIds.join(','), discName: sub.name }] });
+                                              onQuickStart('simulado_misto', 'smart_mix', payload);
+                                            } else {
+                                              const targetModule = sub.type === 'flashcard' ? 'flashcards' : sub.type === 'mindmap' ? 'mindmap_viewer' : sub.type === 'note' ? 'notes_viewer' : 'questions';
+                                              onQuickStart(targetModule, 'file', sub.id);
+                                            }
+                                          }}
+                                          className={`rk-pf-play-btn w-8 h-8 md:w-9 md:h-9 rounded-xl flex items-center justify-center shadow-sm transition-all cursor-pointer shrink-0 ${theme === 'light' ? 'bg-purple-600 text-white hover:bg-purple-700' : 'bg-purple-500 text-white hover:bg-purple-400'}`}
+                                          title={sub.isFolder ? 'Estudar Pasta (Questões e Flashcards)' : 'Abrir Item'}
+                                        >
+                                          <Play size={14} className="fill-current ml-0.5" />
+                                        </button>
+                                      </div>
                                     </div>
-                                  </div>
-                                );
-                              })}
+                                  );
+                                })}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             </>
           )}
@@ -618,8 +637,12 @@ export default function NotebookPerformancePanel({ isOpen, onClose, notebookId, 
         </div>
 
         {/* FOOTER */}
-        <div className={`p-6 border-t flex justify-end shrink-0 transition-colors ${theme === 'light' ? 'bg-fundo/40 border-borda' : 'bg-fundo border-borda'}`}>
-          <button onClick={handleSafeClose} className={`px-6 py-2.5 rounded-xl font-bold text-sm transition cursor-pointer shadow-sm ${theme === 'light' ? 'bg-white border border-borda text-opaco hover:text-texto hover:bg-hover' : 'bg-hover hover:bg-borda text-texto'}`}>
+        <div className={`rk-modal-footer rk-gm-footer p-4 md:p-5 border-t flex justify-end shrink-0 transition-colors ${theme === 'light' ? 'bg-fundo/40 border-borda' : 'bg-fundo border-borda'}`}>
+          <button
+            type="button"
+            onClick={handleSafeClose}
+            className={`rk-gm-btn-ghost px-6 py-2.5 rounded-xl font-bold text-sm transition-all cursor-pointer shadow-sm ${theme === 'light' ? 'bg-white border border-borda text-opaco hover:text-texto hover:bg-hover' : 'bg-hover hover:bg-borda text-texto'}`}
+          >
             Fechar Painel
           </button>
         </div>

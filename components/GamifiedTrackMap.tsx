@@ -160,6 +160,15 @@ export default function GamifiedTrackMap({
       window.removeEventListener('reino_system_theme_updated', handleSystemThemeEvent);
   }, []);
 
+  useEffect(() => {
+    const handleMapBgEvent = (e: Event) => {
+      const enabled = Boolean((e as CustomEvent<boolean>).detail);
+      setFollowThemeMapBg(enabled);
+    };
+    window.addEventListener('reino_map_bg_follow_updated', handleMapBgEvent);
+    return () => window.removeEventListener('reino_map_bg_follow_updated', handleMapBgEvent);
+  }, []);
+
   const handleToggleFollowThemeMapBg = useCallback((enabled: boolean) => {
     setFollowThemeMapBg(enabled);
     saveMapBgFollowTheme(enabled);

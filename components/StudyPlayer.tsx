@@ -678,12 +678,12 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
         
         <header className={`rk-player-header grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
           <div className="flex justify-start">
-            <button onClick={handleSafeClose} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
+            <button type="button" onClick={handleSafeClose} className="rk-res-back-btn flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
               <ArrowLeft size={20} /> <span className="hidden md:inline">Voltar ao Painel</span>
             </button>
           </div>
           <div className="flex justify-center">
-            <span className="font-black tracking-wider flex items-center gap-2 transition-colors text-texto text-sm md:text-base whitespace-nowrap">
+            <span className="rk-res-header-title font-black tracking-wider flex items-center gap-2 transition-colors text-texto text-sm md:text-base whitespace-nowrap">
               {isMarkingPlanner ? <Loader2 size={16} className={`animate-spin ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}/> : <BarChart className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={20} />} 
               RESULTADO
             </span>
@@ -692,43 +692,43 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
         </header>
 
         <main className="flex-1 overflow-y-auto flex flex-col items-center p-4 md:p-6 rk-hide-scroll">
-          <div className={`rk-card w-full max-w-[800px] my-auto p-6 md:p-10 rounded-[2rem] border shadow-xl animate-in zoom-in-95 transition-colors ${isLight ? 'bg-superficie border-borda shadow-[0_20px_60px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] border-white/5 shadow-2xl'}`}>
+          <div className={`rk-card rk-res-card w-full max-w-[800px] my-auto p-6 md:p-10 rounded-[2rem] border shadow-xl animate-in zoom-in-95 transition-colors ${isLight ? 'bg-superficie border-borda shadow-[0_20px_60px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] border-white/5 shadow-2xl'}`}>
             <div className="text-center mb-8 md:mb-10">
               <h2 className="text-2xl md:text-4xl font-black mb-2 transition-colors text-texto">Sessão Concluída!</h2>
               <p className="text-sm md:text-base text-opaco transition-colors">Aqui está o resumo do seu desempenho nesta rodada.</p>
-              {!isMarkingPlanner && <p className={`font-bold text-[10px] md:text-xs mt-3 uppercase tracking-widest inline-block px-3 py-1 rounded transition-colors ${isLight ? 'text-emerald-700 bg-emerald-100' : 'text-green-500 bg-green-500/10'}`}>Agenda do Dia Atualizada</p>}
+              {!isMarkingPlanner && <p className={`rk-res-status-badge font-bold text-[10px] md:text-xs mt-3 uppercase tracking-widest inline-block px-3 py-1 rounded-lg transition-colors ${isLight ? 'text-emerald-700 bg-emerald-100' : 'text-green-500 bg-green-500/10'}`}>Agenda do Dia Atualizada</p>}
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-8 md:mb-10">
-              <div className={`p-4 md:p-6 rounded-2xl border flex flex-col items-center justify-center transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#0f171e] border-white/5'}`}>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6 md:mb-8">
+              <div className={`rk-res-kpi p-4 md:p-6 rounded-2xl border flex flex-col items-center justify-center transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#0f171e] border-white/5'}`}>
                 <Target size={24} className={`mb-1 md:mb-2 transition-colors md:w-8 md:h-8 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
-                <span className={`text-2xl md:text-4xl font-black transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>{accuracy}%</span>
+                <span className={`text-2xl md:text-4xl font-black tabular-nums transition-colors ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>{accuracy}%</span>
                 <span className="text-[9px] md:text-xs uppercase font-bold text-opaco tracking-widest mt-1 md:mt-2 transition-colors">Acerto</span>
               </div>
-              <div className={`p-4 md:p-6 rounded-2xl border flex flex-col items-center justify-center transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#0f171e] border-white/5'}`}>
+              <div className={`rk-res-kpi p-4 md:p-6 rounded-2xl border flex flex-col items-center justify-center transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#0f171e] border-white/5'}`}>
                 <CheckCircle2 size={24} className={`mb-1 md:mb-2 transition-colors md:w-8 md:h-8 ${isLight ? 'text-emerald-600' : 'text-green-500'}`} />
-                <span className={`text-2xl md:text-4xl font-black transition-colors ${isLight ? 'text-emerald-600' : 'text-green-500'}`}>{correctCount}</span>
+                <span className={`text-2xl md:text-4xl font-black tabular-nums transition-colors ${isLight ? 'text-emerald-600' : 'text-green-500'}`}>{correctCount}</span>
                 <span className="text-[9px] md:text-xs uppercase font-bold text-opaco tracking-widest mt-1 md:mt-2 transition-colors">Acertos</span>
               </div>
-              <div className={`p-4 md:p-6 rounded-2xl border flex flex-col items-center justify-center transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#0f171e] border-white/5'}`}>
+              <div className={`rk-res-kpi p-4 md:p-6 rounded-2xl border flex flex-col items-center justify-center transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#0f171e] border-white/5'}`}>
                 <XCircle size={24} className={`mb-1 md:mb-2 transition-colors md:w-8 md:h-8 ${isLight ? 'text-red-600' : 'text-red-500'}`} />
-                <span className={`text-2xl md:text-4xl font-black transition-colors ${isLight ? 'text-red-600' : 'text-red-500'}`}>{wrongCount}</span>
+                <span className={`text-2xl md:text-4xl font-black tabular-nums transition-colors ${isLight ? 'text-red-600' : 'text-red-500'}`}>{wrongCount}</span>
                 <span className="text-[9px] md:text-xs uppercase font-bold text-opaco tracking-widest mt-1 md:mt-2 transition-colors">Erros</span>
               </div>
-              <div className={`p-4 md:p-6 rounded-2xl border flex flex-col items-center justify-center transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#0f171e] border-white/5'}`}>
+              <div className={`rk-res-kpi p-4 md:p-6 rounded-2xl border flex flex-col items-center justify-center transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#0f171e] border-white/5'}`}>
                 <SkipForward size={24} className={`mb-1 md:mb-2 transition-colors md:w-8 md:h-8 ${isLight ? 'text-amber-500' : 'text-yellow-500'}`} />
-                <span className={`text-2xl md:text-4xl font-black transition-colors ${isLight ? 'text-amber-600' : 'text-yellow-500'}`}>{skippedCount}</span>
+                <span className={`text-2xl md:text-4xl font-black tabular-nums transition-colors ${isLight ? 'text-amber-600' : 'text-yellow-500'}`}>{skippedCount}</span>
                 <span className="text-[9px] md:text-xs uppercase font-bold text-opaco tracking-widest mt-1 md:mt-2 transition-colors">Puladas</span>
               </div>
             </div>
 
-            <div className={`flex items-center justify-center gap-2 md:gap-3 py-3 md:py-4 rounded-xl border mb-8 md:mb-10 font-medium text-sm md:text-base transition-colors ${isLight ? 'bg-white border-borda text-texto shadow-sm' : 'bg-[#0f171e] border-white/5 text-[#8197a4]'}`}>
-              <Clock size={18} className="text-opaco md:w-5 md:h-5" /> Tempo de Estudo: <strong className="text-base md:text-lg transition-colors text-texto">{formatTime(timeSpent)}</strong>
+            <div className={`rk-res-time-box flex items-center justify-center gap-2 md:gap-3 py-3 md:py-4 rounded-xl border mb-6 md:mb-8 font-semibold text-sm md:text-base transition-colors ${isLight ? 'bg-white border-borda text-texto shadow-sm' : 'bg-[#0f171e] border-white/5 text-[#8197a4]'}`}>
+              <Clock size={18} className="text-opaco md:w-5 md:h-5" /> Tempo de Estudo: <strong className="text-base md:text-lg font-black tabular-nums transition-colors text-texto">{formatTime(timeSpent)}</strong>
             </div>
 
             <div className="flex flex-col md:flex-row gap-3 md:gap-4">
-              <button onClick={handleRestart} className={`w-full md:flex-1 py-3.5 md:py-4 font-bold rounded-xl text-sm md:text-base transition-all cursor-pointer shadow-sm border ${isLight ? 'bg-white text-opaco hover:text-texto hover:bg-hover border-borda' : 'bg-white/5 text-white hover:bg-white/10 border-transparent'}`}>Fazer Novamente</button>
-              <button onClick={handleSafeClose} className={`w-full md:flex-1 py-3.5 md:py-4 font-black rounded-xl text-sm md:text-base transition-all cursor-pointer text-white shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}>Concluir Estudo</button>
+              <button type="button" onClick={handleRestart} className={`rk-res-btn-sec w-full md:flex-1 py-3.5 md:py-4 font-bold rounded-xl text-sm md:text-base transition-all cursor-pointer shadow-sm border ${isLight ? 'bg-white text-opaco hover:text-texto hover:bg-hover border-borda' : 'bg-white/5 text-white hover:bg-white/10 border-transparent'}`}>Fazer Novamente</button>
+              <button type="button" onClick={handleSafeClose} className={`rk-res-btn-primary w-full md:flex-1 py-3.5 md:py-4 font-black rounded-xl text-sm md:text-base transition-all cursor-pointer text-white shadow-md ${isLight ? 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' : 'bg-[#00a8e1] hover:bg-sky-400 shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}>Concluir Estudo</button>
             </div>
           </div>
         </main>

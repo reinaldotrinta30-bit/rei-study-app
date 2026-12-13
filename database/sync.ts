@@ -3,6 +3,7 @@ import { database } from './index';
 import { supabase } from '../lib/supabase';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
+import { syncCloudPreferences } from '../utils/cloudPreferences';
 
 // === O CADEADO DE SEGURANÇA GLOBAL ===
 let isSyncing = false;
@@ -419,6 +420,7 @@ export async function syncDatabase() {
 
   try {
     await runSynchronize({ forceFullPull: false });
+    await syncCloudPreferences();
   } catch (error) {
     console.error('Erro interno no processo de Sincronização:', error);
     throw error;
@@ -442,6 +444,7 @@ export async function forceFullPullFromCloud() {
 
   try {
     await runSynchronize({ forceFullPull: true });
+    await syncCloudPreferences({ forcePull: true });
     console.log('Ressincronização completa concluída!');
   } catch (error) {
     console.error('Erro na Ressincronização Completa:', error);
@@ -483,8 +486,8 @@ export async function forcePushAllLocalToCloud() {
       if (rows.length === 0) continue;
       if (rootTable === 'notebooks') await upsertHierarchical(rootTable, rows, true);
       else await upsertInChunks(rootTable, rows, 80, true);
-      totalUploaded += rows.length;
-      console.log(`[RESGATE] ${rootTable}: ${rows.length} registros enviados.`);
+       totalUploaded += rows.length;
+       console.log(`[RESGATE] ${rootTable}: ${rows.length} registros enviados.`);
     }
 
     // 3. Carrega IDs válidos de tracks e notebooks na nuvem (para filtrar órfãos com precisão)
@@ -599,6 +602,8 @@ export async function forcePushAllLocalToCloud() {
       totalUploaded += rows.length;
       console.log(`[RESGATE] ${histTable}: ${rows.length} registros enviados.`);
     }
+
+    await syncCloudPreferences({ forcePush: true });
 
     console.log(`🎉 [RESGATE] Concluído! Total enviado: ${totalUploaded} registros.`);
     return totalUploaded;

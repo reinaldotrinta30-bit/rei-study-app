@@ -943,8 +943,10 @@ export default function HomePerformanceDashboard({
         {orderedTracks.length > 0 && (
           <div className="rk-control flex items-center p-1 rounded-xl border border-borda bg-superficie shadow-sm w-full sm:w-fit">
             <button
-              onClick={handleSelectPrimaryTrackScope}
-              className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer max-w-[220px] ${
+ type="button"
+ data-active={isPrimaryOnlyScope ? 'true' : 'false'}
+ onClick={handleSelectPrimaryTrackScope}
+ className={`rk-hp-seg-btn flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer max-w-[220px] ${
                 isPrimaryOnlyScope
                   ? isLight
                     ? 'bg-sky-600 text-white shadow-sm'
@@ -957,8 +959,10 @@ export default function HomePerformanceDashboard({
               <span className="truncate">{primaryTrackName}</span>
             </button>
             <button
-              onClick={handleSelectAllTracksScope}
-              className={`flex-1 sm:flex-none px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+ type="button"
+ data-active={isAllTracksScope ? 'true' : 'false'}
+ onClick={handleSelectAllTracksScope}
+ className={`rk-hp-seg-btn flex-1 sm:flex-none px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 isAllTracksScope
                   ? isLight
                     ? 'bg-sky-600 text-white shadow-sm'
@@ -982,9 +986,11 @@ export default function HomePerformanceDashboard({
             const active = period === pKey;
             return (
               <button
-                key={pKey}
-                onClick={() => setPeriod(pKey)}
-                className={`px-3 md:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+ key={pKey}
+ type="button"
+ data-active={active ? 'true' : 'false'}
+ onClick={() => setPeriod(pKey)}
+ className={`rk-hp-seg-btn px-3 md:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   active
                     ? isLight
                       ? 'bg-sky-600 text-white shadow-sm'
@@ -1031,12 +1037,13 @@ export default function HomePerformanceDashboard({
 
           {(!isPrimaryOnlyScope || questionTypeFilter !== 'all') && (
             <button
-              onClick={handleResetFilters}
-              className="p-2.5 rounded-2xl border border-borda bg-superficie text-opaco hover:text-texto hover:bg-hover transition-colors cursor-pointer shadow-sm"
-              title="Restaurar filtro padrão"
-            >
-              <RotateCcw size={15} />
-            </button>
+ type="button"
+ onClick={handleResetFilters}
+ className="rk-control p-2.5 rounded-2xl border border-borda bg-superficie text-opaco hover:text-texto hover:bg-hover transition-colors cursor-pointer shadow-sm"
+ title="Restaurar filtro padrão"
+>
+ <RotateCcw size={15} />
+</button>
           )}
         </div>
       </div>
@@ -1126,11 +1133,11 @@ export default function HomePerformanceDashboard({
       {/* CAIXA DE FILTROS AVANÇADOS (EXPANSÍVEL)                   */}
       {/* ========================================================= */}
       {isFilterOpen && (
-        <div className="rk-card mb-6 rounded-2xl border border-borda bg-superficie shadow-lg overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+        <div className="rk-card rk-hp-filter-box mb-6 rounded-2xl border border-borda bg-superficie shadow-lg overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
           {/* Topo do Filtro: Tipo de Questão + Ações */}
-          <div className="px-4 py-3 md:px-5 border-b border-borda bg-fundo/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="rk-hp-filter-top px-4 py-3 md:px-5 border-b border-borda bg-fundo/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-black uppercase tracking-widest text-opaco mr-1">Tipo:</span>
+              <span className="rk-st-kicker text-[10px] font-black uppercase tracking-widest text-opaco mr-1">Tipo:</span>
               {(
                 [
                   { id: 'all', label: 'Todas' },
@@ -1140,8 +1147,10 @@ export default function HomePerformanceDashboard({
               ).map((t) => (
                 <button
                   key={t.id}
+                  type="button"
+                  data-active={questionTypeFilter === t.id ? 'true' : 'false'}
                   onClick={() => setQuestionTypeFilter(t.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                  className={`rk-hp-seg-btn rk-hp-type-pill px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                     questionTypeFilter === t.id
                       ? isLight
                         ? 'bg-sky-600 text-white border-sky-600'
@@ -1156,14 +1165,16 @@ export default function HomePerformanceDashboard({
 
             <div className="flex items-center gap-3 text-xs">
               <button
+                type="button"
                 onClick={handleSelectAllTracksScope}
                 className="font-bold text-opaco hover:text-texto transition-colors cursor-pointer"
               >
                 Limpar tudo
               </button>
               <button
+                type="button"
                 onClick={() => setIsFilterOpen(false)}
-                className={`px-3 py-1.5 rounded-lg font-bold text-white cursor-pointer transition-colors ${
+                className={`rk-gm-btn-primary px-3.5 py-1.5 rounded-lg font-bold text-white cursor-pointer transition-all ${
                   isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'
                 }`}
               >
@@ -1173,7 +1184,7 @@ export default function HomePerformanceDashboard({
           </div>
 
           {/* Abas Mobile dentro da caixa de filtros */}
-          <div className="grid grid-cols-3 md:hidden border-b border-borda bg-fundo/40 p-1.5 gap-1">
+          <div className="rk-hp-filter-mtabs grid grid-cols-3 md:hidden border-b border-borda bg-fundo/40 p-1.5 gap-1">
             {(
               [
                 { id: 'tracks', label: `Trilhas (${selectedTrackIds.length || 'Todas'})` },
@@ -1183,8 +1194,10 @@ export default function HomePerformanceDashboard({
             ).map((tab) => (
               <button
                 key={tab.id}
+                type="button"
+                data-active={mobileFilterTab === tab.id ? 'true' : 'false'}
                 onClick={() => setMobileFilterTab(tab.id)}
-                className={`py-2 px-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer truncate ${
+                className={`rk-hp-seg-btn py-2 px-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer truncate ${
                   mobileFilterTab === tab.id
                     ? isLight
                       ? 'bg-white text-sky-700 shadow-sm border border-borda'
@@ -1198,15 +1211,16 @@ export default function HomePerformanceDashboard({
           </div>
 
           {/* Matriz de 3 colunas no Desktop / Aba ativa no Mobile */}
-          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-borda">
+          <div className="rk-hp-filter-cols grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-borda">
             {/* COLUNA 1: TRILHAS */}
             <div className={`p-4 flex flex-col gap-2.5 ${mobileFilterTab !== 'tracks' ? 'hidden md:flex' : 'flex'}`}>
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black uppercase tracking-wider text-opaco flex items-center gap-1.5">
+                <span className="rk-st-kicker text-[11px] font-black uppercase tracking-wider text-opaco flex items-center gap-1.5">
                   <Crown size={13} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} /> Trilhas
                 </span>
                 {selectedTrackIds.length > 0 && (
                   <button
+                    type="button"
                     onClick={() => {
                       setHasUserTouchedTrackFilter(true);
                       setSelectedTrackIds([]);
@@ -1218,10 +1232,13 @@ export default function HomePerformanceDashboard({
                 )}
               </div>
 
-              <div className="flex flex-col gap-1.5 max-h-[220px] overflow-y-auto custom-scrollbar pr-1">
+              <div className="flex flex-col gap-2 max-h-[220px] overflow-y-auto rk-gm-scroll pr-1">
                 <button
+                  type="button"
+                  data-active={selectedTrackIds.length === 0 ? 'true' : 'false'}
+                  data-tone="sky"
                   onClick={handleSelectAllTracksScope}
-                  className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between transition-all cursor-pointer ${
+                  className={`rk-hp-opt-btn w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between transition-all cursor-pointer ${
                     selectedTrackIds.length === 0
                       ? isLight
                         ? 'bg-sky-50 border-sky-400 text-sky-700 border-l-[3px] border-l-sky-600'
@@ -1238,8 +1255,11 @@ export default function HomePerformanceDashboard({
                   return (
                     <button
                       key={tr.id}
+                      type="button"
+                      data-active={active ? 'true' : 'false'}
+                      data-tone="sky"
                       onClick={() => toggleTrackFilter(tr.id)}
-                      className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                      className={`rk-hp-opt-btn w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between gap-2 transition-all cursor-pointer ${
                         active
                           ? isLight
                             ? 'bg-sky-50 border-sky-400 text-sky-700'
@@ -1249,7 +1269,9 @@ export default function HomePerformanceDashboard({
                     >
                       <span className="truncate">{tr.name}</span>
                       <span
-                        className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                        data-active={active ? 'true' : 'false'}
+                        data-tone="sky"
+                        className={`rk-hp-opt-check w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
                           active
                             ? isLight
                               ? 'bg-sky-600 border-sky-600 text-white'
@@ -1268,11 +1290,12 @@ export default function HomePerformanceDashboard({
             {/* COLUNA 2: DISCIPLINAS */}
             <div className={`p-4 flex flex-col gap-2.5 ${mobileFilterTab !== 'disciplines' ? 'hidden md:flex' : 'flex'}`}>
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black uppercase tracking-wider text-opaco flex items-center gap-1.5">
+                <span className="rk-st-kicker text-[11px] font-black uppercase tracking-wider text-opaco flex items-center gap-1.5">
                   <Folder size={13} className={isLight ? 'text-purple-600' : 'text-purple-400'} /> Disciplinas
                 </span>
                 {selectedDisciplineIds.length > 0 && (
                   <button
+                    type="button"
                     onClick={() => {
                       setSelectedDisciplineIds([]);
                       setSelectedTopicIds([]);
@@ -1291,10 +1314,11 @@ export default function HomePerformanceDashboard({
                   value={discSearch}
                   onChange={(e) => setDiscSearch(e.target.value)}
                   placeholder="Pesquisar disciplina..."
-                  className="w-full bg-fundo border border-borda rounded-xl pl-8 pr-7 py-2 text-xs text-texto focus:outline-none focus:border-[#00a8e1]"
+                  className="rk-gm-input w-full bg-fundo border border-borda rounded-xl pl-8 pr-7 py-2 text-xs text-texto focus:outline-none focus:border-[#00a8e1]"
                 />
                 {discSearch && (
                   <button
+                    type="button"
                     onClick={() => setDiscSearch('')}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-opaco hover:text-texto cursor-pointer"
                   >
@@ -1303,14 +1327,17 @@ export default function HomePerformanceDashboard({
                 )}
               </div>
 
-              <div className="flex flex-col gap-1.5 max-h-[185px] overflow-y-auto custom-scrollbar pr-1">
+              <div className="flex flex-col gap-2 max-h-[185px] overflow-y-auto rk-gm-scroll pr-1">
                 {!discSearch && (
                   <button
+                    type="button"
+                    data-active={selectedDisciplineIds.length === 0 ? 'true' : 'false'}
+                    data-tone="purple"
                     onClick={() => {
                       setSelectedDisciplineIds([]);
                       setSelectedTopicIds([]);
                     }}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between transition-all cursor-pointer ${
+                    className={`rk-hp-opt-btn w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between transition-all cursor-pointer ${
                       selectedDisciplineIds.length === 0
                         ? isLight
                           ? 'bg-purple-50 border-purple-300 text-purple-700 border-l-[3px] border-l-purple-600'
@@ -1331,8 +1358,11 @@ export default function HomePerformanceDashboard({
                     return (
                       <button
                         key={d.id}
+                        type="button"
+                        data-active={active ? 'true' : 'false'}
+                        data-tone="purple"
                         onClick={() => toggleDisciplineFilter(d.id)}
-                        className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                        className={`rk-hp-opt-btn w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between gap-2 transition-all cursor-pointer ${
                           active
                             ? isLight
                               ? 'bg-purple-50 border-purple-400 text-purple-800'
@@ -1342,7 +1372,9 @@ export default function HomePerformanceDashboard({
                       >
                         <span className="truncate">{d.name}</span>
                         <span
-                          className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                          data-active={active ? 'true' : 'false'}
+                          data-tone="purple"
+                          className={`rk-hp-opt-check w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
                             active
                               ? isLight
                                 ? 'bg-purple-600 border-purple-600 text-white'
@@ -1362,11 +1394,12 @@ export default function HomePerformanceDashboard({
             {/* COLUNA 3: TÓPICOS / ASSUNTOS */}
             <div className={`p-4 flex flex-col gap-2.5 ${mobileFilterTab !== 'topics' ? 'hidden md:flex' : 'flex'}`}>
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black uppercase tracking-wider text-opaco flex items-center gap-1.5">
+                <span className="rk-st-kicker text-[11px] font-black uppercase tracking-wider text-opaco flex items-center gap-1.5">
                   <FolderOpen size={13} className={isLight ? 'text-emerald-600' : 'text-emerald-400'} /> Tópicos / Assuntos
                 </span>
                 {selectedTopicIds.length > 0 && (
                   <button
+                    type="button"
                     onClick={() => setSelectedTopicIds([])}
                     className="text-[10px] font-bold text-opaco hover:text-texto cursor-pointer"
                   >
@@ -1382,10 +1415,11 @@ export default function HomePerformanceDashboard({
                   value={topicSearch}
                   onChange={(e) => setTopicSearch(e.target.value)}
                   placeholder="Pesquisar assunto..."
-                  className="w-full bg-fundo border border-borda rounded-xl pl-8 pr-7 py-2 text-xs text-texto focus:outline-none focus:border-[#00a8e1]"
+                  className="rk-gm-input w-full bg-fundo border border-borda rounded-xl pl-8 pr-7 py-2 text-xs text-texto focus:outline-none focus:border-[#00a8e1]"
                 />
                 {topicSearch && (
                   <button
+                    type="button"
                     onClick={() => setTopicSearch('')}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-opaco hover:text-texto cursor-pointer"
                   >
@@ -1394,11 +1428,14 @@ export default function HomePerformanceDashboard({
                 )}
               </div>
 
-              <div className="flex flex-col gap-1.5 max-h-[185px] overflow-y-auto custom-scrollbar pr-1">
+              <div className="flex flex-col gap-2 max-h-[185px] overflow-y-auto rk-gm-scroll pr-1">
                 {!topicSearch && (
                   <button
+                    type="button"
+                    data-active={selectedTopicIds.length === 0 ? 'true' : 'false'}
+                    data-tone="emerald"
                     onClick={() => setSelectedTopicIds([])}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between transition-all cursor-pointer ${
+                    className={`rk-hp-opt-btn w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between transition-all cursor-pointer ${
                       selectedTopicIds.length === 0
                         ? isLight
                           ? 'bg-emerald-50 border-emerald-300 text-emerald-700 border-l-[3px] border-l-emerald-600'
@@ -1420,8 +1457,11 @@ export default function HomePerformanceDashboard({
                     return (
                       <button
                         key={tp.id}
+                        type="button"
+                        data-active={active ? 'true' : 'false'}
+                        data-tone="emerald"
                         onClick={() => toggleTopicFilter(tp.id)}
-                        className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                        className={`rk-hp-opt-btn w-full text-left px-3 py-2 rounded-xl text-xs font-bold border flex items-center justify-between gap-2 transition-all cursor-pointer ${
                           active
                             ? isLight
                               ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
@@ -1436,7 +1476,9 @@ export default function HomePerformanceDashboard({
                           )}
                         </div>
                         <span
-                          className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                          data-active={active ? 'true' : 'false'}
+                          data-tone="emerald"
+                          className={`rk-hp-opt-check w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
                             active
                               ? isLight
                                 ? 'bg-emerald-600 border-emerald-600 text-white'
@@ -1698,7 +1740,7 @@ export default function HomePerformanceDashboard({
                           cy={areaChartCoords.correctPts[selectedBucketIdx].y}
                           r="4.5"
                           fill="#10b981"
-                          stroke={isLight ? '#ffffff' : '#19222c'}
+                          stroke="var(--color-superficie)"
                           strokeWidth="2"
                         />
                         <circle
@@ -1927,7 +1969,7 @@ export default function HomePerformanceDashboard({
               </div>
 
               {disciplineBreakdown.length > 1 && (
-                <div className="flex items-center gap-1.5 bg-fundo border border-borda p-1 rounded-xl w-fit">
+                <div className="rk-hp-sort-wrap flex items-center gap-1.5 bg-fundo border border-borda p-1 rounded-xl w-fit">
                   <ArrowUpDown size={12} className="text-opaco ml-1.5" />
                   {(
                     [
@@ -1938,8 +1980,10 @@ export default function HomePerformanceDashboard({
                   ).map((opt) => (
                     <button
                       key={opt.id}
+                      type="button"
+                      data-active={breakdownSort === opt.id ? 'true' : 'false'}
                       onClick={() => setBreakdownSort(opt.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      className={`rk-hp-seg-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                         breakdownSort === opt.id
                           ? isLight
                             ? 'bg-sky-600 text-white shadow-sm'
@@ -1961,7 +2005,7 @@ export default function HomePerformanceDashboard({
             ) : (
               <div className="divide-y divide-borda">
                 {/* Cabeçalho Desktop */}
-                <div className="hidden md:grid grid-cols-12 gap-3 px-6 py-2.5 bg-fundo/60 text-[10px] font-black uppercase tracking-wider text-opaco">
+                <div className="rk-hp-table-head hidden md:grid grid-cols-12 gap-3 px-6 py-2.5 bg-fundo/60 text-[10px] font-black uppercase tracking-wider text-opaco">
                   <div className="col-span-5">Disciplina</div>
                   <div className="col-span-2 text-center">Resolvidas</div>
                   <div className="col-span-1 text-center">Acertos</div>
@@ -2029,7 +2073,7 @@ export default function HomePerformanceDashboard({
                           <button
                             onClick={(e) => handleQuickPracticeFolder(e, 'discipline', disc.id)}
                             disabled={isLaunchingPlay === disc.id}
-                            className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                            className={`rk-hp-play-btn p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                               isLight
                                 ? 'bg-white border-borda text-opaco hover:text-sky-600 hover:border-sky-300'
                                 : 'bg-fundo border-borda text-opaco hover:text-[#00a8e1] hover:border-[#00a8e1]/40'
@@ -2047,11 +2091,11 @@ export default function HomePerformanceDashboard({
 
                       {/* Tópicos expandidos */}
                       {isExpanded && disc.topics.length > 0 && (
-                        <div className="bg-fundo/70 border-t border-borda px-4 md:px-6 py-2.5 flex flex-col gap-1.5 animate-in fade-in">
+                        <div className="rk-hp-topics-wrap bg-fundo/70 border-t border-borda px-4 md:px-6 py-2.5 flex flex-col gap-1.5 animate-in fade-in">
                           {disc.topics.map((tp) => (
                             <div
                               key={tp.id}
-                              className="flex items-center justify-between gap-3 py-2 px-3 rounded-xl bg-superficie border border-borda/70"
+                              className="rk-hp-topic-row flex items-center justify-between gap-3 py-2 px-3 rounded-xl bg-superficie border border-borda/70"
                             >
                               <div className="min-w-0 flex-1">
                                 <span className="text-xs font-semibold text-texto block truncate">{tp.name}</span>
@@ -2074,7 +2118,7 @@ export default function HomePerformanceDashboard({
                                   <button
                                     onClick={(e) => handleQuickPracticeFolder(e, 'topic', tp.id)}
                                     disabled={isLaunchingPlay === tp.id}
-                                    className="p-1.5 rounded-lg bg-fundo border border-borda text-opaco hover:text-[#00a8e1] transition-colors cursor-pointer"
+                                    className="rk-hp-play-btn p-1.5 rounded-lg bg-fundo border border-borda text-opaco hover:text-[#00a8e1] transition-colors cursor-pointer"
                                     title={`Praticar ${tp.name}`}
                                   >
                                     {isLaunchingPlay === tp.id ? (

@@ -140,7 +140,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
   };
 
   const ToolbarButtons = () => (
-    <div className="flex items-center gap-1.5 w-max shrink-0 px-1" onMouseDown={e => e.preventDefault()}>
+    <div className="rk-cr-toolbar-btns flex items-center gap-1.5 w-max shrink-0 px-1" onMouseDown={e => e.preventDefault()}>
       <button type="button" onClick={() => applyFormat('bold')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Negrito"><Bold size={16} /></button>
       <button type="button" onClick={() => applyFormat('italic')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Itálico"><Italic size={16} /></button>
       <button type="button" onClick={() => applyFormat('underline')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Sublinhado"><Underline size={16} /></button>
@@ -152,7 +152,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
       <div className="relative">
         <button type="button" onClick={() => {setShowColor(!showColor); setShowHighlight(false)}} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Cor do Texto"><Palette size={16} /></button>
         {showColor && (
-          <div className={`absolute top-full left-1/2 -translate-x-1/2 mt-2 flex gap-2 p-2 rounded-lg z-50 transition-colors border ${theme === 'light' ? 'bg-white border-borda shadow-lg' : 'bg-superficie border-borda shadow-xl'}`}>
+          <div className={`rk-cr-popover absolute top-full left-1/2 -translate-x-1/2 mt-2 flex gap-2 p-2 rounded-lg z-50 transition-colors border ${theme === 'light' ? 'bg-white border-borda shadow-lg' : 'bg-superficie border-borda shadow-xl'}`}>
             {['#0ea5e9', '#f97316', '#eab308', '#22c55e', '#ef4444', '#a855f7'].map((cLight, idx) => {
               const cDark = ['#00a8e1', '#f97316', '#eab308', '#22c55e', '#ef4444', '#a855f7'][idx];
               const color = theme === 'light' ? cLight : cDark;
@@ -167,7 +167,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
       <div className="relative">
         <button type="button" onClick={() => {setShowHighlight(!showHighlight); setShowColor(false)}} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Marca-texto"><Highlighter size={16} /></button>
         {showHighlight && (
-          <div className={`absolute top-full left-1/2 -translate-x-1/2 mt-2 flex gap-2 p-2 rounded-lg z-50 transition-colors border ${theme === 'light' ? 'bg-white border-borda shadow-lg' : 'bg-superficie border-borda shadow-xl'}`}>
+          <div className={`rk-cr-popover absolute top-full left-1/2 -translate-x-1/2 mt-2 flex gap-2 p-2 rounded-lg z-50 transition-colors border ${theme === 'light' ? 'bg-white border-borda shadow-lg' : 'bg-superficie border-borda shadow-xl'}`}>
             {[
               { bgDark: '#00a8e1', fgDark: '#ffffff', bgLight: '#38bdf8', fgLight: '#ffffff' }, 
               { bgDark: '#f97316', fgDark: '#ffffff', bgLight: '#f97316', fgLight: '#ffffff' }, 
@@ -224,7 +224,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
         
         {/* MENU MÁGICO DE IMAGEM (Aparece ao clicar numa imagem) */}
         {selectedImg && (
-          <div className={`absolute z-50 top-12 left-1/2 -translate-x-1/2 flex items-center gap-1.5 p-1.5 rounded-xl shadow-2xl border transition-colors ${theme === 'light' ? 'bg-white border-sky-200' : 'bg-[#19222c] border-[#00a8e1]/30'}`}>
+          <div className={`rk-cr-float-toolbar absolute z-50 top-12 left-1/2 -translate-x-1/2 flex items-center gap-1.5 p-1.5 rounded-xl shadow-2xl border transition-colors ${theme === 'light' ? 'bg-white border-sky-200' : 'bg-[#19222c] border-[#00a8e1]/30'}`}>
              <button type="button" onClick={() => { selectedImg.style.float = 'left'; selectedImg.style.margin = '0 1rem 1rem 0'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Esquerda"><AlignLeft size={16}/></button>
              <button type="button" onClick={() => { selectedImg.style.float = 'none'; selectedImg.style.display = 'block'; selectedImg.style.margin = '1rem auto'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Centralizar"><AlignCenter size={16}/></button>
              <button type="button" onClick={() => { selectedImg.style.float = 'right'; selectedImg.style.margin = '0 0 1rem 1rem'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Direita"><AlignRight size={16}/></button>
@@ -237,7 +237,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
           </div>
         )}
 
-        <div className={`flex items-center overflow-x-auto hide-scrollbar rounded-t-xl px-2 py-1.5 border-b opacity-50 group-focus-within:opacity-100 transition-opacity ${theme === 'light' ? 'bg-fundo border-borda' : 'bg-hover border-borda'}`}>
+        <div className={`rk-cr-toolbar-inline flex items-center overflow-x-auto hide-scrollbar rounded-t-xl px-2 py-1.5 border-b opacity-65 group-focus-within:opacity-100 transition-opacity ${theme === 'light' ? 'bg-fundo border-borda' : 'bg-hover border-borda'}`}>
           <ToolbarButtons />
         </div>
         <div
@@ -271,7 +271,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
       <div className="group relative flex flex-col w-full h-full pointer-events-auto">
         {modalUI}
         {imageMenuUI}
-        <div className={`absolute -top-[48px] left-1/2 -translate-x-1/2 backdrop-blur-md border rounded-xl shadow-lg px-2 py-1 z-[100] opacity-0 group-focus-within:opacity-100 transition-all duration-300 pointer-events-none group-focus-within:pointer-events-auto w-max ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/90 border-borda'}`}>
+        <div className={`rk-cr-float-toolbar absolute -top-[48px] left-1/2 -translate-x-1/2 backdrop-blur-md border rounded-xl shadow-lg px-2 py-1 z-[100] opacity-0 group-focus-within:opacity-100 transition-all duration-300 pointer-events-none group-focus-within:pointer-events-auto w-max ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/90 border-borda'}`}>
           <ToolbarButtons />
         </div>
         
@@ -295,7 +295,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
       <div className="group relative flex-1 flex flex-col justify-center min-w-0">
         {modalUI}
         {imageMenuUI}
-        <div className={`absolute -top-12 right-0 md:left-1/2 md:-translate-x-1/2 backdrop-blur-md border rounded-xl shadow-xl px-2 py-1 z-[100] opacity-0 group-focus-within:opacity-100 transition-all duration-300 pointer-events-none group-focus-within:pointer-events-auto w-max ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/90 border-borda'}`}>
+        <div className={`rk-cr-float-toolbar absolute -top-12 right-0 md:left-1/2 md:-translate-x-1/2 backdrop-blur-md border rounded-xl shadow-xl px-2 py-1 z-[100] opacity-0 group-focus-within:opacity-100 transition-all duration-300 pointer-events-none group-focus-within:pointer-events-auto w-max ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/90 border-borda'}`}>
           <ToolbarButtons />
         </div>
         <div
