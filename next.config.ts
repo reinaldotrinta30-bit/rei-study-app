@@ -5,7 +5,7 @@ const basePath = isGithubPages ? (process.env.NEXT_PUBLIC_BASE_PATH || "") : "";
 
 const nextConfig: NextConfig = {
   // Para gerar APK ou EXE localmente, descomente a linha abaixo e volte a comentar depois:
-  output: "export",
+  // output: "export",
   ...(isGithubPages
     ? {
         output: "export",
