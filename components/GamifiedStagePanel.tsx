@@ -41,12 +41,12 @@ export default function GamifiedStagePanel({
 }: GamifiedStagePanelProps) {
   if (!stage) {
     return (
-      <div className="rounded-[1.75rem] border border-white/10 bg-[#0b1524]/85 backdrop-blur-2xl p-6 flex flex-col items-center justify-center text-center min-h-[280px] text-white shadow-2xl">
-        <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-3">
+      <div className="rk-stage-card rk-stage-empty rounded-[1.75rem] border border-white/10 bg-[#0b1524]/85 backdrop-blur-2xl p-6 flex flex-col items-center justify-center text-center min-h-[280px] text-white shadow-2xl">
+        <div className="rk-stage-empty-icon w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-3">
           <Sparkles size={22} className="text-amber-300" />
         </div>
-        <p className="font-black text-sm">Selecione uma fase no mapa</p>
-        <p className="text-xs text-slate-400 mt-1 max-w-[230px]">
+        <p className="rk-stage-title font-black text-sm">Selecione uma fase no mapa</p>
+        <p className="rk-stage-meta-label text-xs text-slate-400 mt-1 max-w-[230px]">
           Toque em qualquer nó da jornada para visualizar metas, checkpoint e iniciar o desafio.
         </p>
       </div>
@@ -102,7 +102,7 @@ export default function GamifiedStagePanel({
 
   return (
     <div
-      className={`relative flex flex-col gap-4 border text-white overflow-hidden transition-all ${
+      className={`rk-stage-card relative flex flex-col gap-4 border text-white overflow-hidden transition-all ${
         isMobileDrawer
           ? 'bg-[#0b1422]/96 border-t border-white/15 rounded-t-[2rem] p-5 pb-8 shadow-[0_-20px_50px_rgba(0,0,0,0.65)] backdrop-blur-2xl'
           : 'bg-[#0b1422]/88 border-white/12 rounded-[1.75rem] p-5 md:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.5)] backdrop-blur-2xl'
@@ -110,7 +110,7 @@ export default function GamifiedStagePanel({
     >
       {/* Linha luminosa sutil no topo com a cor do bioma */}
       <div
-        className="absolute top-0 left-0 right-0 h-[2px] opacity-80"
+        className="rk-stage-top-glow absolute top-0 left-0 right-0 h-[2px] opacity-80"
         style={{
           background: `linear-gradient(90deg, transparent 0%, ${biome.primary} 50%, transparent 100%)`,
         }}
@@ -118,24 +118,24 @@ export default function GamifiedStagePanel({
 
       {/* Puxador no Mobile */}
       {isMobileDrawer && (
-        <div className="w-10 h-1 rounded-full bg-white/20 mx-auto -mt-1 mb-0.5" />
+        <div className="rk-stage-handle w-10 h-1 rounded-full bg-white/20 mx-auto -mt-1 mb-0.5" />
       )}
 
       {/* Badges + Fechar */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span
-            className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-sm ${statusBadge.cls}`}
+            className={`rk-stage-status-badge px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-sm ${statusBadge.cls}`}
           >
             {statusBadge.label}
           </span>
           {stage.isBoss && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/30 flex items-center gap-1">
+            <span className="rk-stage-boss-badge px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-400/30 flex items-center gap-1">
               <Trophy size={10} /> Boss
             </span>
           )}
           <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${difficultyLabel.cls}`}
+            className={`rk-stage-diff-badge px-2 py-0.5 rounded-full text-[10px] font-bold border ${difficultyLabel.cls}`}
           >
             {difficultyLabel.text}
           </span>
@@ -145,7 +145,7 @@ export default function GamifiedStagePanel({
           <button
             type="button"
             onClick={onCloseMobile}
-            className="p-1.5 rounded-full bg-white/10 text-slate-300 hover:text-white cursor-pointer"
+            className="rk-stage-close-btn p-1.5 rounded-full bg-white/10 text-slate-300 hover:text-white cursor-pointer"
           >
             <X size={16} />
           </button>
@@ -154,16 +154,16 @@ export default function GamifiedStagePanel({
 
       {/* Título da Fase */}
       <div>
-        <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400 block mb-1">
+        <span className="rk-stage-subtitle text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400 block mb-1">
           {stage.subtitle}
         </span>
-        <h3 className="text-lg md:text-xl font-black text-white leading-snug break-words">
+        <h3 className="rk-stage-title text-lg md:text-xl font-black text-white leading-snug break-words">
           {stage.title}
         </h3>
       </div>
 
       {/* Estrelas & Melhor Aproveitamento */}
-      <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-white/[0.04] border border-white/10">
+      <div className="rk-stage-score-box flex items-center justify-between px-4 py-3 rounded-2xl bg-white/[0.04] border border-white/10">
         <div className="flex items-center gap-1.5">
           {[1, 2, 3].map((n) => (
             <Star
@@ -171,8 +171,8 @@ export default function GamifiedStagePanel({
               size={19}
               className={
                 n <= stage.stars
-                  ? 'text-amber-400 fill-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.65)]'
-                  : 'text-white/15'
+                  ? 'rk-stage-star-filled text-amber-400 fill-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.65)]'
+                  : 'rk-stage-star-empty text-white/15'
               }
             />
           ))}
@@ -185,10 +185,10 @@ export default function GamifiedStagePanel({
         </div>
 
         <div className="text-right">
-          <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400 block">
+          <span className="rk-stage-meta-label text-[9px] font-bold uppercase tracking-widest text-slate-400 block">
             Melhor Nota
           </span>
-          <span className="text-sm font-black text-white">
+          <span className="rk-stage-score-val text-sm font-black text-white">
             {stage.bestAccuracy > 0 ? `${stage.bestAccuracy}%` : '—'}
           </span>
         </div>
@@ -196,15 +196,15 @@ export default function GamifiedStagePanel({
 
       {/* Contadores de Questões e Flashcards */}
       <div className="grid grid-cols-2 gap-2.5">
-        <div className="p-3 rounded-2xl bg-sky-500/10 border border-sky-400/20 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-sky-500/20 text-sky-300 flex items-center justify-center shrink-0">
+        <div className="rk-stage-stat-card rk-stage-stat-q p-3 rounded-2xl bg-sky-500/10 border border-sky-400/20 flex items-center gap-2.5">
+          <div className="rk-stage-stat-icon w-8 h-8 rounded-xl bg-sky-500/20 text-sky-300 flex items-center justify-center shrink-0">
             <Target size={15} />
           </div>
           <div className="min-w-0">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">
+            <span className="rk-stage-meta-label text-[9px] font-bold uppercase tracking-wider text-slate-400 block">
               Questões
             </span>
-            <span className="text-sm font-black text-white truncate block">
+            <span className="rk-stage-stat-val text-sm font-black text-white truncate block">
               {isInProgress && hasQ
                 ? `${stage.answeredQuestions}/${stage.totalQuestions}`
                 : `${stage.totalQuestions}`}
@@ -212,15 +212,15 @@ export default function GamifiedStagePanel({
           </div>
         </div>
 
-        <div className="p-3 rounded-2xl bg-orange-500/10 border border-orange-400/20 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-orange-500/20 text-orange-300 flex items-center justify-center shrink-0">
+        <div className="rk-stage-stat-card rk-stage-stat-f p-3 rounded-2xl bg-orange-500/10 border border-orange-400/20 flex items-center gap-2.5">
+          <div className="rk-stage-stat-icon w-8 h-8 rounded-xl bg-orange-500/20 text-orange-300 flex items-center justify-center shrink-0">
             <Zap size={15} />
           </div>
           <div className="min-w-0">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">
+            <span className="rk-stage-meta-label text-[9px] font-bold uppercase tracking-wider text-slate-400 block">
               Flashcards
             </span>
-            <span className="text-sm font-black text-white truncate block">
+            <span className="rk-stage-stat-val text-sm font-black text-white truncate block">
               {isInProgress && hasF
                 ? `${stage.reviewedFlashcards}/${stage.totalFlashcards}`
                 : `${stage.totalFlashcards}`}
@@ -231,20 +231,22 @@ export default function GamifiedStagePanel({
 
       {/* Checkpoint Parcial */}
       {isInProgress && (
-        <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-400/30">
+        <div className="rk-stage-checkpoint-box p-3.5 rounded-2xl bg-sky-500/10 border border-sky-400/30">
           <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-            <span className="text-sky-300 flex items-center gap-1.5">
+            <span className="rk-stage-checkpoint-title text-sky-300 flex items-center gap-1.5">
               <Flame size={13} /> Checkpoint salvo
             </span>
-            <span className="text-white font-black">{stage.progressPercent}%</span>
+            <span className="rk-stage-checkpoint-pct text-white font-black">
+              {stage.progressPercent}%
+            </span>
           </div>
-          <div className="w-full h-1.5 rounded-full bg-slate-950/60 overflow-hidden">
+          <div className="rk-stage-progress-track w-full h-1.5 rounded-full bg-slate-950/60 overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-500"
+              className="rk-stage-checkpoint-bar h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-500"
               style={{ width: `${stage.progressPercent}%` }}
             />
           </div>
-          <p className="text-[11px] text-slate-300 mt-2">
+          <p className="rk-stage-checkpoint-desc text-[11px] text-slate-300 mt-2">
             Faltam{' '}
             <strong className="text-white">
               {remainingQ > 0 ? `${remainingQ} questões` : ''}
@@ -257,22 +259,22 @@ export default function GamifiedStagePanel({
       )}
 
       {/* Progresso rumo a Especialista */}
-      <div className="p-3.5 rounded-2xl bg-amber-400/[0.06] border border-amber-400/20">
+      <div className="rk-stage-specialist-box p-3.5 rounded-2xl bg-amber-400/[0.06] border border-amber-400/20">
         <div className="flex items-center justify-between text-[10px] font-bold mb-1.5">
-          <span className="text-amber-300 flex items-center gap-1.5 uppercase tracking-wider">
+          <span className="rk-stage-specialist-title text-amber-300 flex items-center gap-1.5 uppercase tracking-wider">
             <Crown size={12} /> Rumo a Especialista
           </span>
-          <span className="text-white font-black">
+          <span className="rk-stage-specialist-count text-white font-black tabular-nums">
             {stage.perfectRuns}/{stage.specialistRunsRequired} (100%)
           </span>
         </div>
-        <div className="w-full h-1.5 rounded-full bg-slate-950/60 overflow-hidden">
+        <div className="rk-stage-progress-track w-full h-1.5 rounded-full bg-slate-950/60 overflow-hidden">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-500"
+            className="rk-stage-specialist-bar h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-500"
             style={{ width: `${specialistPct}%` }}
           />
         </div>
-        <p className="text-[11px] text-slate-300/85 mt-1.5 leading-relaxed">
+        <p className="rk-stage-specialist-desc text-[11px] text-slate-300/85 mt-2 leading-relaxed">
           {isSpecialist
             ? 'Domínio máximo conquistado neste lote!'
             : isCompleted
@@ -285,15 +287,16 @@ export default function GamifiedStagePanel({
 
       {/* Ações */}
       {isLocked ? (
-        <div className="w-full py-3.5 px-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center gap-2 font-bold text-xs text-slate-400">
+        <div className="rk-stage-locked-box w-full py-3.5 px-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center gap-2 font-bold text-xs text-slate-400">
           <Lock size={14} /> Conclua a fase anterior para desbloquear
         </div>
       ) : (
-        <div className="flex flex-col gap-2 pt-0.5">
+        <div className="flex flex-col gap-2.5 pt-0.5">
           <button
             type="button"
+            data-specialist={isSpecialist ? 'true' : 'false'}
             onClick={() => onLaunch(stage, primaryMode)}
-            className="w-full py-3.5 px-5 rounded-2xl font-black text-sm text-white flex items-center justify-center gap-2 cursor-pointer transition-all hover:brightness-110 active:scale-[0.98]"
+            className="rk-stage-primary-btn w-full py-3.5 px-5 rounded-2xl font-black text-sm text-white flex items-center justify-center gap-2 cursor-pointer transition-all hover:brightness-110 active:scale-[0.98]"
             style={{
               background: isSpecialist
                 ? 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)'
@@ -316,14 +319,14 @@ export default function GamifiedStagePanel({
               <button
                 type="button"
                 onClick={() => onLaunch(stage, 'questions')}
-                className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-sky-500/15 border border-white/10 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="rk-stage-sec-btn rk-stage-sec-q py-2.5 px-3 rounded-xl bg-white/5 hover:bg-sky-500/15 border border-white/10 text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
               >
                 <Target size={13} /> Questões ({remainingQ})
               </button>
               <button
                 type="button"
                 onClick={() => onLaunch(stage, 'flashcards')}
-                className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-orange-500/15 border border-white/10 text-orange-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="rk-stage-sec-btn rk-stage-sec-f py-2.5 px-3 rounded-xl bg-white/5 hover:bg-orange-500/15 border border-white/10 text-orange-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
               >
                 <Zap size={13} /> Cards ({remainingF})
               </button>
@@ -334,7 +337,7 @@ export default function GamifiedStagePanel({
             <button
               type="button"
               onClick={() => onResetCheckpoint(stage)}
-              className="mt-0.5 py-1.5 text-[11px] font-bold text-slate-400 hover:text-rose-400 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              className="rk-stage-reset-btn mt-0.5 py-1.5 text-[11px] font-bold text-slate-400 hover:text-rose-400 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <RotateCcw size={12} /> Reiniciar progresso desta rodada
             </button>
@@ -343,7 +346,7 @@ export default function GamifiedStagePanel({
       )}
 
       {stage.runsCompleted > 0 && (
-        <div className="flex items-center justify-center gap-1.5 text-[11px] text-emerald-400 font-bold pt-2 border-t border-white/10">
+        <div className="rk-stage-runs-footer flex items-center justify-center gap-1.5 text-[11px] text-emerald-400 font-bold pt-2 border-t border-white/10">
           <CheckCircle2 size={13} /> {stage.runsCompleted}{' '}
           {stage.runsCompleted === 1 ? 'rodada concluída' : 'rodadas concluídas'}
         </div>

@@ -650,7 +650,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     };
 
     return (
-      <div className={`h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
+      <div className={`rk-player-root h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
         <style dangerouslySetInnerHTML={{__html: `
           .hide-scrollbar::-webkit-scrollbar { display: none; } 
           .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; } 
@@ -672,18 +672,8 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
             max-width: 100%;
           }
 
-          /* Custom Scrollbar Slim Inteligente (Oculta no Mobile, Fina no PC) */
-          @media (max-width: 767px) {
-            .custom-scrollbar::-webkit-scrollbar { display: none; }
-            .custom-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-          }
-          @media (min-width: 768px) {
-            .custom-scrollbar::-webkit-scrollbar { display: block; width: 8px; height: 8px; }
-            .custom-scrollbar { -ms-overflow-style: auto; scrollbar-width: thin; scrollbar-color: ${isLight ? '#cbd5e1' : 'rgba(255,255,255,0.1)'} transparent; }
-            .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-            .custom-scrollbar::-webkit-scrollbar-thumb { background: ${isLight ? '#cbd5e1' : 'rgba(255,255,255,0.1)'}; border-radius: 10px; }
-            .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: ${isLight ? '#94a3b8' : 'rgba(255,255,255,0.2)'}; }
-          }
+          .custom-scrollbar::-webkit-scrollbar { display: none; }
+          .custom-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
           
           .perspective-1000 { perspective: 1000px; }
           .transform-style-3d { transform-style: preserve-3d; }
@@ -703,7 +693,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
           .question-content img, .question-explanation img, .flashcard-content img { margin: 1.5rem auto !important; }
         `}} />
         
-        <header className={`grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
+        <header className={`rk-player-header grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
           <div className="flex justify-start">
             <button onClick={() => setIsAnalyzing(false)} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
               <ArrowLeft size={20} /> <span className="hidden md:inline">Voltar ao Resumo</span>
@@ -719,7 +709,8 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
           <div className="flex justify-end"></div>
         </header>
 
-        <main id="analysis-scroll-area" className="flex-1 overflow-y-auto p-4 md:p-10 custom-scrollbar flex flex-col items-center scroll-smooth">
+        <main id="analysis-scroll-area" className="flex-1 overflow-y-auto p-4 md:p-10 rk-hide-scroll flex flex-col items-center scroll-smooth">
+
           <div className="w-full max-w-[800px] flex flex-col gap-6 md:gap-8 pb-20 animate-in fade-in slide-in-from-bottom-4 my-auto">
             
             <div className={`p-5 md:p-6 rounded-2xl flex items-start gap-3 md:gap-4 transition-colors border ${isLight ? 'bg-purple-50 border-purple-200' : 'bg-purple-500/10 border-purple-500/30'}`}>
@@ -832,10 +823,10 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     const timeSpent = Date.now() - startTime;
 
     return (
-      <div className={`h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
+      <div className={`rk-player-root h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
         <style dangerouslySetInnerHTML={{__html: `.hide-scrollbar::-webkit-scrollbar { display: none; } .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }`}} />
         
-        <header className={`grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
+        <header className={`rk-player-header grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
           <div className="flex justify-start">
             <button onClick={handleSafeClose} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
               <ArrowLeft size={20} /> <span className="hidden md:inline">Abandonar Simulado</span>
@@ -859,8 +850,8 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                   <p className="text-opaco text-xs md:text-sm transition-colors">Resumo do seu desempenho na extração mista.</p>
                   {!isMarkingPlanner && <p className={`font-bold text-[10px] md:text-xs mt-2 uppercase tracking-widest inline-block px-3 py-1 rounded transition-colors ${isLight ? 'text-emerald-700 bg-emerald-100' : 'text-green-500 bg-green-500/10'}`}>Desempenho e Agenda Salvos!</p>}
                 </div>
-                <div className={`w-full md:w-auto flex justify-center items-center gap-2 md:gap-3 py-3 px-6 rounded-2xl border font-medium text-xs md:text-sm shadow-inner transition-colors ${isLight ? 'bg-white border-borda text-texto' : 'bg-[#0f171e] border-white/5 text-[#8197a4]'}`}>
-                  <Clock size={16} className="text-opaco md:w-[18px] md:h-[18px]"/> Tempo Total: <strong className="text-sm md:text-base transition-colors text-texto">{formatTime(timeSpent)}</strong>
+                <div className={`rk-sim-result-time w-full md:w-auto flex justify-center items-center gap-2 md:gap-3 py-3 px-5 rounded-2xl border font-semibold text-xs md:text-sm shadow-inner transition-colors ${isLight ? 'bg-white border-borda text-texto' : 'bg-[#0f171e] border-white/5 text-[#8197a4]'}`}>
+                  <Clock size={16} className="rk-sim-result-time-icon text-opaco md:w-[18px] md:h-[18px] shrink-0"/> Tempo Total: <strong className="rk-sim-result-time-val text-sm md:text-base font-black tabular-nums transition-colors text-texto">{formatTime(timeSpent)}</strong>
                 </div>
              </div>
 
@@ -1003,28 +994,49 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
         .question-content img, .question-explanation img, .flashcard-content img { margin: 1.5rem auto !important; }
       `}} />
       
-      <header className={`rk-player-header flex justify-between items-center p-4 md:p-6 border-b z-30 shrink-0 transition-colors shadow-md ${isLight ? 'bg-white border-borda' : 'bg-[#19222c] border-white/5'}`}>
-        <button onClick={handleSafeClose} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
-          <ArrowLeft size={20} /> <span className="hidden md:inline">Abandonar Simulado</span>
-        </button>
-        <div className="flex flex-col items-center gap-1.5 md:gap-2 w-1/2 md:w-1/3 min-w-[150px]">
-           <div className={`w-full rounded-full h-2 overflow-hidden border transition-colors ${isLight ? 'bg-superficie border-borda' : 'bg-[#0f171e] border-white/5'}`}>
-             <div className={`h-full transition-all duration-300 ${isLight ? 'bg-purple-600' : 'bg-purple-500'}`} style={{ width: `${progress}%` }} />
-           </div>
-           <div className="flex items-center gap-2">
-             <span className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-widest transition-colors">Item {currentIndex + 1} de {items.length}</span>
-             {timeLeft !== null && (
-                <span className={`text-[10px] md:text-xs font-bold uppercase tracking-widest flex items-center gap-1 px-2 py-0.5 rounded-full border shadow-sm transition-colors ${timeLeft < 300 ? 'text-red-500 border-red-500/30 bg-red-500/10 animate-pulse' : (isLight ? 'text-purple-600 border-purple-200 bg-purple-50' : 'text-purple-400 border-purple-500/30 bg-purple-500/10')}`}>
-                  <Clock size={10} /> {formatCountdown(timeLeft)}
-                </span>
-             )}
-           </div>
+      <header className={`rk-player-header relative flex items-center justify-between gap-2 md:gap-4 px-3.5 pt-3 pb-3.5 md:px-6 md:py-5 z-30 shrink-0 transition-colors shadow-md ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
+        {/* Barra de Progresso na borda inferior (padrão StudyPlayer / FlashcardPlayer) */}
+        <div className={`rk-sim-progress-track absolute bottom-0 left-0 right-0 h-1 md:h-1.5 w-full overflow-hidden transition-colors ${isLight ? 'bg-superficie border-t border-borda' : 'bg-[#0f171e] border-t border-white/5'}`}>
+          <div className={`rk-sim-progress-fill h-full transition-all duration-300 ${isLight ? 'bg-purple-600' : 'bg-purple-500'}`} style={{ width: `${progress}%` }} />
         </div>
-        <div className="flex items-center justify-end w-[60px] md:w-[180px]">
+
+        {/* Esquerda: Voltar / Abandonar */}
+        <div className="flex items-center justify-start shrink-0 md:flex-1 min-w-0">
+          <button onClick={handleSafeClose} className="rk-sim-back-btn flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold p-1 -ml-1 md:p-0 md:ml-0">
+            <ArrowLeft size={20} /> <span className="hidden md:inline">Abandonar Simulado</span>
+          </button>
+        </div>
+
+        {/* Centro (Desktop) / Acompanhando o Voltar (Mobile): Contador limpo sem aperto */}
+        <div className="flex-1 flex items-center justify-start md:justify-center pl-1.5 md:pl-0 min-w-0">
+          <span className="rk-sim-counter text-[11px] md:text-xs font-black text-opaco uppercase tracking-widest whitespace-nowrap tabular-nums transition-colors">
+            <span className="hidden md:inline">Item {currentIndex + 1} de {items.length}</span>
+            <span className="md:hidden">Item {currentIndex + 1}/{items.length}</span>
+          </span>
+        </div>
+
+        {/* Direita: Cronômetro HUD + Botão de Atenção */}
+        <div className="flex items-center justify-end gap-2 md:gap-2.5 shrink-0 md:flex-1 min-w-0">
+           {timeLeft !== null && (
+             <span
+               data-urgent={timeLeft < 300 ? 'true' : 'false'}
+               className={`rk-sim-timer-pill h-8 md:h-9 px-2.5 md:px-3.5 rounded-full border text-[11px] md:text-xs font-black tracking-wide tabular-nums flex items-center gap-1.5 shrink-0 shadow-sm transition-colors ${
+                 timeLeft < 300
+                   ? 'text-red-500 border-red-500/40 bg-red-500/15 animate-pulse'
+                   : isLight
+                   ? 'text-slate-700 border-slate-200 bg-slate-100'
+                   : 'text-sky-300 border-white/12 bg-[#0f171e]/85'
+               }`}
+               title="Tempo restante do simulado"
+             >
+               <Clock size={13} className="shrink-0" />
+               <span>{formatCountdown(timeLeft)}</span>
+             </span>
+           )}
            {currentItem && (
              <button 
                onClick={toggleAttention}
-               className={`p-1.5 rounded-lg transition-colors cursor-pointer flex items-center justify-center shadow-sm border ${currentItem.is_attention ? (isLight ? 'text-red-600 bg-red-50 border-red-200' : 'text-red-500 bg-red-500/10 border-red-500/30 shadow-[0_0_15px_rgba(239,68,68,0.2)]') : (isLight ? 'text-opaco hover:text-red-600 hover:bg-hover border-transparent hover:border-borda' : 'text-[#8197a4] hover:text-red-400 hover:bg-white/5 border-transparent')}`}
+               className={`rk-sim-attention-btn w-8 h-8 md:w-9 md:h-9 rounded-full transition-colors cursor-pointer flex items-center justify-center shrink-0 shadow-sm border ${currentItem.is_attention ? (isLight ? 'text-red-600 bg-red-50 border-red-200' : 'text-red-500 bg-red-500/10 border-red-500/30 shadow-[0_0_15px_rgba(239,68,68,0.2)]') : (isLight ? 'text-opaco hover:text-red-600 hover:bg-hover border-transparent hover:border-borda' : 'text-[#8197a4] hover:text-red-400 hover:bg-white/5 border-transparent')}`}
                title={currentItem.is_attention ? 'Remover da Atenção' : 'Marcar como Atenção'}
              >
                <AlertCircle size={18} className={`md:w-5 md:h-5 ${currentItem.is_attention ? (isLight ? 'fill-red-100' : 'fill-red-500/20') : ''}`} />
@@ -1036,7 +1048,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
       <main className="flex-1 flex flex-col overflow-hidden relative z-10">
         
         {/* MÁGICA ANTI-TRAVAMENTO: overscroll-none mata o pull-to-refresh e isDraggingCard congela a tela! */}
-        <div className={`flex-1 custom-scrollbar flex flex-col items-center p-0 md:p-8 overscroll-none ${isDraggingCard ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}>
+        <div className={`flex-1 rk-hide-scroll flex flex-col items-center p-0 md:p-8 overscroll-none ${isDraggingCard ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}>
             
             {/* O min-h-full garante que estique no mobile evitando fundo vazado */}
             <div key={currentItem.id} className={`rk-player-shell w-full max-w-[800px] flex flex-col flex-1 md:flex-none animate-in fade-in zoom-in-[0.98] duration-300 transition-colors border-x-0 border-y-0 rounded-none min-h-full md:min-h-0 md:h-fit ${isQuestion ? (isLight ? 'bg-white md:border md:rounded-3xl md:border-borda md:shadow-[0_10px_40px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] md:border md:rounded-3xl md:border-white/5 md:shadow-2xl') : ''}`}>

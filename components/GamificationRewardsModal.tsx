@@ -122,25 +122,25 @@ export default function GamificationRewardsModal({
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
 
       <div
-        className={`rk-modal-shell relative z-10 w-full max-w-2xl max-h-[90dvh] flex flex-col border shadow-2xl overflow-hidden md:rounded-[2rem] max-md:rounded-t-3xl animate-in md:zoom-in-95 max-md:slide-in-from-bottom duration-200 ${
+        className={`rk-modal-shell rk-gm-shell relative z-10 w-full max-w-2xl max-h-[90dvh] flex flex-col border shadow-2xl overflow-hidden md:rounded-[2rem] max-md:rounded-t-3xl animate-in md:zoom-in-95 max-md:slide-in-from-bottom duration-200 ${
           isLight ? 'bg-white border-borda text-texto' : 'bg-[#121c27] border-white/10 text-white'
         }`}
       >
         {/* Cabeçalho */}
         <div
-          className={`p-5 md:p-6 border-b flex items-center justify-between gap-3 shrink-0 ${
+          className={`rk-modal-header rk-gm-header p-5 md:p-6 border-b flex items-center justify-between gap-3 shrink-0 ${
             isLight ? 'border-borda bg-white' : 'border-white/10 bg-[#0e1722]'
           }`}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-600 text-slate-950 flex items-center justify-center shrink-0 shadow-md">
+            <div className="rk-gm-header-icon w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-600 text-slate-950 flex items-center justify-center shrink-0 shadow-md">
               <Trophy size={20} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base md:text-lg font-black truncate">
+              <h3 className="rk-gm-header-title text-base md:text-lg font-black truncate">
                 Sala de Conquistas & Missões
               </h3>
-              <p className="text-xs text-opaco truncate">
+              <p className="rk-gm-header-sub text-xs text-opaco truncate">
                 Recompensas por domínio real e missões táticas de revisão
               </p>
             </div>
@@ -149,7 +149,8 @@ export default function GamificationRewardsModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full bg-hover text-opaco hover:text-texto cursor-pointer"
+            className="rk-modal-close rk-gm-close w-9 h-9 rounded-xl bg-hover text-opaco hover:text-texto flex items-center justify-center cursor-pointer shrink-0 transition-all"
+            aria-label="Fechar"
           >
             <X size={18} />
           </button>
@@ -157,20 +158,20 @@ export default function GamificationRewardsModal({
 
         {/* Painel de Indicadores Rápidos */}
         <div
-          className={`px-3 sm:px-5 py-3 border-b grid grid-cols-4 gap-1.5 sm:gap-2 shrink-0 ${
+          className={`rk-gm-kpi-bar px-3 sm:px-5 py-3 border-b grid grid-cols-4 gap-1.5 sm:gap-2 shrink-0 ${
             isLight ? 'bg-fundo/70 border-borda' : 'bg-[#0c141e] border-white/10'
           }`}
         >
-          <div className={`p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
+          <div className={`rk-gm-kpi-card p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
             <span className="flex items-center justify-center gap-1 text-sm sm:text-lg font-black text-orange-500 tabular-nums">
               <Flame size={14} className="fill-orange-500/30 shrink-0 sm:w-4 sm:h-4" /> {summary.studyStreakDays}d
             </span>
-            <span className="block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
+            <span className="rk-gm-kpi-label block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
               Sequência
             </span>
           </div>
 
-          <div className={`p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
+          <div className={`rk-gm-kpi-card p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
             <span
               className={`flex items-center justify-center gap-1 text-sm sm:text-lg font-black tabular-nums ${
                 isLight ? 'text-amber-600' : 'text-amber-400'
@@ -178,12 +179,12 @@ export default function GamificationRewardsModal({
             >
               <Award size={14} className="shrink-0 sm:w-4 sm:h-4" /> {unlockedCount}/{medals.length}
             </span>
-            <span className="block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
+            <span className="rk-gm-kpi-label block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
               Medalhas
             </span>
           </div>
 
-          <div className={`p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
+          <div className={`rk-gm-kpi-card p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
             <span
               className={`flex items-center justify-center gap-1 text-sm sm:text-lg font-black tabular-nums ${
                 isLight ? 'text-amber-700' : 'text-yellow-400'
@@ -191,49 +192,51 @@ export default function GamificationRewardsModal({
             >
               <Crown size={14} className="shrink-0 sm:w-4 sm:h-4" /> {summary.specialistStages}
             </span>
-            <span className="block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
+            <span className="rk-gm-kpi-label block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
               Especialista
             </span>
           </div>
 
-          <div className={`p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
+          <div className={`rk-gm-kpi-card p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
             <span
-              className={`flex items-center justify-center gap-1 text-sm sm:text-lg font-black tabular-nums ${
+              className={`rk-gm-kpi-elo flex items-center justify-center gap-1 text-sm sm:text-lg font-black tabular-nums ${
                 isLight ? 'text-sky-600' : 'text-cyan-400'
               }`}
             >
               {roundedElo}
             </span>
-            <span className="block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
+            <span className="rk-gm-kpi-label block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
               XP / ELO
             </span>
           </div>
         </div>
 
-        {/* Abas */}
+        {/* Abas (rolagem horizontal sem barra visível no mobile) */}
         <div
-          className={`px-5 pt-3 pb-2 border-b flex gap-2 shrink-0 ${
+          className={`rk-gm-tabs-bar rk-hide-scroll px-5 py-3 border-b flex items-center gap-2 overflow-x-auto touch-pan-x shrink-0 ${
             isLight ? 'border-borda' : 'border-white/10'
           }`}
         >
           <button
             type="button"
+            data-active={activeTab === 'medals' ? 'true' : 'false'}
             onClick={() => setActiveTab('medals')}
-            className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`rk-gm-tab px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition-all cursor-pointer flex items-center gap-1.5 border ${
               activeTab === 'medals'
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
-                : 'text-opaco hover:text-texto hover:bg-hover'
+                ? 'bg-amber-500 text-slate-950 border-amber-500 shadow-sm'
+                : 'border-transparent text-opaco hover:text-texto hover:bg-hover'
             }`}
           >
             <Award size={14} /> Medalhas ({unlockedCount}/{medals.length})
           </button>
           <button
             type="button"
+            data-active={activeTab === 'missions' ? 'true' : 'false'}
             onClick={() => setActiveTab('missions')}
-            className={`relative px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`rk-gm-tab relative px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 transition-all cursor-pointer flex items-center gap-1.5 border ${
               activeTab === 'missions'
-                ? 'bg-sky-600 text-white shadow-sm'
-                : 'text-opaco hover:text-texto hover:bg-hover'
+                ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                : 'border-transparent text-opaco hover:text-texto hover:bg-hover'
             }`}
           >
             <Sparkles size={14} /> Missões de Revisão ({reviewMissions.length})
@@ -243,8 +246,8 @@ export default function GamificationRewardsModal({
           </button>
         </div>
 
-        {/* Corpo */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 pb-8 custom-scrollbar">
+        {/* Corpo (scrollbar oculta no mobile, slim no desktop) */}
+        <div className="rk-modal-body rk-gm-body rk-gm-scroll flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 pb-8">
           {activeTab === 'medals' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {medals.map((medal) => {
@@ -254,7 +257,8 @@ export default function GamificationRewardsModal({
                 return (
                   <div
                     key={medal.id}
-                    className={`p-4 rounded-2xl border flex flex-col gap-3 transition-all ${
+                    data-unlocked={medal.unlocked ? 'true' : 'false'}
+                    className={`rk-gm-medal-card p-4 rounded-2xl border flex flex-col gap-3 transition-all ${
                       medal.unlocked
                         ? isLight
                           ? `bg-white ${style.border} shadow-md`
@@ -264,7 +268,8 @@ export default function GamificationRewardsModal({
                   >
                     <div className="flex items-start gap-3">
                       <div
-                        className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-md ${
+                        data-unlocked={medal.unlocked ? 'true' : 'false'}
+                        className={`rk-gm-medal-icon w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-md ${
                           medal.unlocked
                             ? `bg-gradient-to-br ${style.iconBg}`
                             : isLight
@@ -279,7 +284,7 @@ export default function GamificationRewardsModal({
                         <div className="flex items-center justify-between gap-1.5 mb-0.5">
                           <span className="font-black text-sm truncate">{medal.title}</span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 ${
+                            className={`rk-gm-medal-tier px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 ${
                               isLight ? style.badgeLight : style.badgeDark
                             }`}
                           >
@@ -301,17 +306,17 @@ export default function GamificationRewardsModal({
                             'Em progresso'
                           )}
                         </span>
-                        <span className="text-texto font-black">
+                        <span className="text-texto font-black tabular-nums">
                           {medal.current}/{medal.target}
                         </span>
                       </div>
                       <div
-                        className={`w-full h-1.5 rounded-full overflow-hidden ${
+                        className={`rk-gm-progress-track w-full h-1.5 rounded-full overflow-hidden ${
                           isLight ? 'bg-slate-200' : 'bg-white/10'
                         }`}
                       >
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ${
+                          className={`rk-gm-progress-bar h-full rounded-full transition-all duration-500 ${
                             medal.unlocked
                               ? 'bg-gradient-to-r from-emerald-400 to-amber-400'
                               : 'bg-sky-500/70'
@@ -327,7 +332,9 @@ export default function GamificationRewardsModal({
           ) : (
             <div className="flex flex-col gap-3">
               {reviewMissions.length === 0 ? (
-                <div className={`p-10 rounded-2xl border border-dashed text-center flex flex-col items-center gap-2 ${surfaceCls}`}>
+                <div
+                  className={`rk-gm-empty-card p-10 rounded-2xl border border-dashed text-center flex flex-col items-center gap-2 ${surfaceCls}`}
+                >
                   <CheckCircle2 size={34} className="text-emerald-500" />
                   <h4 className="font-black text-base">Tudo em dia nesta trilha!</h4>
                   <p className="text-xs text-opaco max-w-sm">
@@ -367,17 +374,17 @@ export default function GamificationRewardsModal({
                   return (
                     <div
                       key={mission.id}
-                      className={`p-4 md:p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${surfaceCls}`}
+                      className={`rk-gm-mission-card p-4 md:p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all ${surfaceCls}`}
                     >
                       <div className="flex items-start gap-3.5 min-w-0">
                         <div
-                          className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${accent.box} flex items-center justify-center shrink-0 shadow-md`}
+                          className={`rk-gm-mission-icon w-12 h-12 rounded-2xl bg-gradient-to-br ${accent.box} flex items-center justify-center shrink-0 shadow-md`}
                         >
                           {accent.icon}
                         </div>
                         <div className="min-w-0">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border mb-1 ${accent.badge}`}
+                            className={`rk-gm-mission-badge inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border mb-1 ${accent.badge}`}
                           >
                             {mission.badge}
                           </span>
@@ -392,7 +399,7 @@ export default function GamificationRewardsModal({
                           onClose();
                           onLaunchMission(mission);
                         }}
-                        className={`px-4 py-2.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md shrink-0 transition-transform active:scale-95 ${accent.btn}`}
+                        className={`rk-gm-mission-btn px-4 py-2.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md shrink-0 transition-all active:scale-95 ${accent.btn}`}
                       >
                         <Play size={14} className="fill-current" /> Iniciar Missão
                       </button>

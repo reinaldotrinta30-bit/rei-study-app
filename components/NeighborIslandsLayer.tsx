@@ -3,6 +3,7 @@
 import React, { useMemo } from 'react';
 import { Star, Crown } from 'lucide-react';
 import { ComputedWorld } from '../utils/gamificationEngine';
+import type { MapThemeBackdrop } from '../utils/systemThemes';
 import {
   detectIslandTheme,
   getIslandThemeById,
@@ -29,6 +30,7 @@ interface NeighborIslandsLayerProps {
   islandRx: number;
   islandRy: number;
   travelingWorldId: string | null;
+  themeBackdrop?: MapThemeBackdrop | null;
   didDragRef: React.MutableRefObject<boolean>;
   onSelectNeighbor: (world: ComputedWorld, pos: { x: number; y: number }) => void;
 }
@@ -247,6 +249,7 @@ function NeighborIslandsLayerInner({
   travelingWorldId,
   didDragRef,
   onSelectNeighbor,
+   themeBackdrop = null,
 }: NeighborIslandsLayerProps) {
   const placements = useMemo(
     () =>
@@ -285,7 +288,13 @@ function NeighborIslandsLayerInner({
               <path
                 d={`M ${item.coastAnchorX} ${item.coastAnchorY} Q ${ctrlX} ${ctrlY}, ${item.x} ${item.y}`}
                 fill="none"
-                stroke={isTarget ? item.theme.palette.primary : 'rgba(186, 230, 253, 0.38)'}
+                stroke={
+                  isTarget
+                    ? item.theme.palette.primary
+                    : themeBackdrop
+                    ? themeBackdrop.routeColor
+                    : 'rgba(186, 230, 253, 0.38)'
+                }
                 strokeWidth={isTarget ? 6 : 4}
                 strokeDasharray="14 16"
                 strokeLinecap="round"
@@ -295,7 +304,13 @@ function NeighborIslandsLayerInner({
                 cx={item.coastAnchorX}
                 cy={item.coastAnchorY}
                 r="7"
-                fill={isTarget ? item.theme.palette.primary : 'rgba(186, 230, 253, 0.55)'}
+                fill={
+                  isTarget
+                    ? item.theme.palette.primary
+                    : themeBackdrop
+                    ? themeBackdrop.routeDotColor
+                    : 'rgba(186, 230, 253, 0.55)'
+                }
               />
             </g>
           );

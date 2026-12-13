@@ -416,19 +416,19 @@ export default function SettingsModal({
         onClick={handleSafeClose}
       />
 
-      <div className="rk-modal-shell relative w-full h-[100dvh] md:h-[88vh] md:max-w-[1040px] bg-superficie shadow-[0_25px_70px_rgba(0,0,0,0.45)] md:border border-borda rounded-none md:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom md:zoom-in-95 duration-250 transition-colors">
+      <div className="rk-modal-shell rk-gm-shell rk-st-modal relative w-full h-[100dvh] md:h-[88vh] md:max-w-[1040px] bg-superficie shadow-[0_25px_70px_rgba(0,0,0,0.45)] md:border border-borda rounded-none md:rounded-3xl flex flex-col overflow-hidden animate-in slide-in-from-bottom md:zoom-in-95 duration-250 transition-colors">
 
         {/* HEADER */}
         <header
-          className={`rk-modal-header shrink-0 px-5 py-4 md:px-8 md:py-5 border-b flex items-center justify-between transition-colors ${
+          className={`rk-modal-header rk-gm-header shrink-0 px-5 py-4 md:px-8 md:py-5 border-b flex items-center justify-between gap-3 transition-colors ${
             isLight
               ? 'bg-gradient-to-r from-sky-100/70 to-transparent border-borda'
               : 'bg-gradient-to-r from-[#00a8e1]/10 to-transparent border-borda'
           }`}
         >
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-3.5 min-w-0">
             <div
-              className={`w-10 h-10 md:w-11 md:h-11 rounded-2xl flex items-center justify-center border transition-colors ${
+              className={`rk-gm-header-icon w-10 h-10 md:w-11 md:h-11 rounded-2xl flex items-center justify-center shrink-0 border transition-colors ${
                 isLight
                   ? 'bg-white text-sky-600 border-borda shadow-sm'
                   : 'bg-[#00a8e1]/10 text-[#00a8e1] border-[#00a8e1]/20'
@@ -436,33 +436,40 @@ export default function SettingsModal({
             >
               <Sliders size={20} />
             </div>
-            <div>
-              <h2 className="text-lg md:text-2xl font-black text-texto leading-tight">Configurações</h2>
-              <p className="text-xs text-opaco font-medium hidden sm:block">
+            <div className="min-w-0">
+              <h2 className="rk-gm-header-title text-lg md:text-2xl font-black text-texto leading-tight truncate">
+                Configurações
+              </h2>
+              <p className="rk-gm-header-sub text-xs text-opaco font-medium hidden sm:block truncate">
                 Personalize sua leitura, aparência e gerenciamento da base
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={handleSafeClose}
-            className="p-2 rounded-full bg-hover hover:bg-borda text-opaco hover:text-texto transition-colors cursor-pointer"
+            className="rk-modal-close rk-gm-close w-9 h-9 rounded-xl bg-hover hover:bg-borda text-opaco hover:text-texto flex items-center justify-center transition-all cursor-pointer shrink-0"
             title="Fechar"
+            aria-label="Fechar"
           >
             <X size={20} />
           </button>
         </header>
 
-        {/* ABAS MOBILE (Horizontal Segmentada) */}
-        <div className="md:hidden flex items-center gap-1.5 px-4 py-2.5 border-b border-borda bg-fundo overflow-x-auto hide-scrollbar shrink-0">
+        {/* ABAS MOBILE (Horizontal Segmentada sem scrollbar visível) */}
+        <div className="md:hidden rk-gm-tabs-bar rk-hide-scroll flex items-center gap-1.5 px-4 py-2.5 border-b border-borda bg-fundo overflow-x-auto touch-pan-x shrink-0">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                type="button"
+                data-active={active ? 'true' : 'false'}
+                data-danger={tab.danger ? 'true' : 'false'}
                 onClick={() => { setActiveTab(tab.id); setFeedback(null); }}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer border shrink-0 ${
+                className={`rk-gm-tab rk-st-mobile-tab flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer border shrink-0 ${
                   active
                     ? tab.danger
                       ? isLight
@@ -484,15 +491,18 @@ export default function SettingsModal({
         {/* CORPO PRINCIPAL: SIDEBAR DESKTOP + CONTEÚDO */}
         <div className="flex-1 flex overflow-hidden">
           {/* Sidebar Desktop */}
-          <aside className="rk-modal-sidebar hidden md:flex w-[240px] shrink-0 flex-col gap-1.5 p-4 border-r border-borda bg-fundo/60">
+          <aside className="rk-modal-sidebar rk-st-sidebar hidden md:flex w-[240px] shrink-0 flex-col gap-2 p-4 border-r border-borda bg-fundo/60">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
+                  type="button"
+                  data-active={active ? 'true' : 'false'}
+                  data-danger={tab.danger ? 'true' : 'false'}
                   onClick={() => { setActiveTab(tab.id); setFeedback(null); }}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all cursor-pointer text-left border ${
+                  className={`rk-st-nav-btn flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all cursor-pointer text-left border ${
                     active
                       ? tab.danger
                         ? isLight
@@ -511,8 +521,8 @@ export default function SettingsModal({
             })}
           </aside>
 
-          {/* Área de Conteúdo Rolável */}
-          <div className="rk-modal-body flex-1 overflow-y-auto p-5 md:p-8 custom-scrollbar bg-superficie">
+          {/* Área de Conteúdo Rolável (scrollbar invisível no mobile, slim no desktop) */}
+          <div className="rk-modal-body rk-gm-body rk-gm-scroll flex-1 overflow-y-auto p-5 md:p-8 bg-superficie">
             {/* ======================================================= */}
             {/* ABA 1: LEITURA & TIPOGRAFIA                             */}
             {/* ======================================================= */}
@@ -527,8 +537,9 @@ export default function SettingsModal({
                     </p>
                   </div>
                   <button
+                    type="button"
                     onClick={handleResetTypography}
-                    className={`w-fit flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                    className={`rk-gm-btn-ghost w-fit flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                       isLight
                         ? 'bg-white border-borda text-opaco hover:text-sky-600 hover:border-sky-300 shadow-sm'
                         : 'bg-fundo border-borda text-opaco hover:text-[#00a8e1] hover:border-[#00a8e1]/40'
@@ -539,10 +550,10 @@ export default function SettingsModal({
                 </div>
 
                 {/* PRÉVIA AO VIVO (WYSIWYG REAL) */}
-                <div className="rounded-2xl border border-borda bg-fundo p-4 md:p-5 shadow-inner">
-                  <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-borda">
+                <div className="rk-st-preview-box rounded-2xl border border-borda bg-fundo p-4 md:p-5 shadow-inner">
+                  <div className="rk-st-preview-head flex items-center justify-between mb-3 pb-2.5 border-b border-borda">
                     <span className="text-[10px] font-black uppercase tracking-widest text-opaco flex items-center gap-1.5">
-                      <Sparkles size={12} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                      <Sparkles size={12} className={`rk-st-accent-icon ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
                       Prévia em Tempo Real
                     </span>
                     <span className="text-[10px] font-bold text-opaco">
@@ -571,12 +582,12 @@ export default function SettingsModal({
                   {/* Alternativa de Exemplo */}
                   <div className="mt-3 flex flex-col gap-2">
                     <div
-                      className={`p-3 rounded-xl border flex items-start gap-3 ${
+                      className={`rk-st-preview-opt p-3 rounded-xl border flex items-start gap-3 ${
                         isLight ? 'bg-white border-borda' : 'bg-superficie border-borda'
                       }`}
                     >
                       <span
-                        className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 border ${
+                        className={`rk-st-preview-badge w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 border ${
                           isLight
                             ? 'bg-sky-600 text-white border-sky-600'
                             : 'bg-[#00a8e1] text-white border-[#00a8e1]'
@@ -591,16 +602,14 @@ export default function SettingsModal({
                   </div>
 
                   {/* Comentário de Exemplo */}
-                  <div
-                    className={`mt-3 pt-3 border-t border-borda question-explanation opacity-90`}
-                  >
+                  <div className="mt-3 pt-3 border-t border-borda question-explanation opacity-90">
                     <strong>Comentário:</strong> Ambos os itens reproduzem os princípios expressos no caput do art. 37.
                   </div>
                 </div>
 
                 {/* PRESETS RÁPIDOS */}
                 <div className="flex flex-col gap-2.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-opaco">
+                  <span className="rk-st-kicker text-[11px] font-bold uppercase tracking-wider text-opaco">
                     Perfis Rápidos
                   </span>
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -609,8 +618,10 @@ export default function SettingsModal({
                       return (
                         <button
                           key={key}
+                          type="button"
+                          data-active={active ? 'true' : 'false'}
                           onClick={() => applyPreset(key)}
-                          className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-1 ${
+                          className={`rk-st-choice p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-1 ${
                             active
                               ? isLight
                                 ? 'bg-sky-50 border-sky-500 shadow-sm'
@@ -625,7 +636,7 @@ export default function SettingsModal({
                             {active && (
                               <Check
                                 size={13}
-                                className={isLight ? 'text-sky-600 shrink-0' : 'text-[#00a8e1] shrink-0'}
+                                className={`rk-st-accent-icon shrink-0 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}
                               />
                             )}
                           </div>
@@ -637,8 +648,8 @@ export default function SettingsModal({
                 </div>
 
                 {/* FAMÍLIA DA FONTE */}
-                <div className="p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-3">
-                  <span className="text-xs font-bold uppercase tracking-wider text-opaco">Família da Fonte</span>
+                <div className="rk-st-card p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-3">
+                  <span className="rk-st-kicker text-xs font-bold uppercase tracking-wider text-opaco">Família da Fonte</span>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {(
                       [
@@ -652,8 +663,10 @@ export default function SettingsModal({
                       return (
                         <button
                           key={f.id}
+                          type="button"
+                          data-active={active ? 'true' : 'false'}
                           onClick={() => updatePref('fontFamily', f.id)}
-                          className={`p-3 rounded-xl border flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                          className={`rk-st-font-btn p-3 rounded-xl border flex flex-col items-center gap-1 transition-all cursor-pointer ${
                             active
                               ? isLight
                                 ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
@@ -674,14 +687,14 @@ export default function SettingsModal({
                 </div>
 
                 {/* ENUNCIADO */}
-                <div className="p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
-                  <span className="text-xs font-bold uppercase tracking-wider text-opaco">Enunciado da Questão</span>
+                <div className="rk-st-card p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
+                  <span className="rk-st-kicker text-xs font-bold uppercase tracking-wider text-opaco">Enunciado da Questão</span>
 
                   {/* Slider Tamanho */}
                   <div className="flex flex-col gap-2">
                     <div className="flex justify-between items-center text-xs">
                       <span className="font-semibold text-texto">Tamanho do texto</span>
-                      <span className={`font-black ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                      <span className={`rk-st-accent-text font-black tabular-nums ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
                         {prefs.promptSize}px
                       </span>
                     </div>
@@ -692,7 +705,7 @@ export default function SettingsModal({
                       step={1}
                       value={prefs.promptSize}
                       onChange={(e) => updatePref('promptSize', Number(e.target.value))}
-                      className={`w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
+                      className={`rk-st-range w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
                     />
                   </div>
 
@@ -700,7 +713,7 @@ export default function SettingsModal({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="flex flex-col gap-1.5">
                       <span className="text-[11px] font-semibold text-opaco">Peso da fonte</span>
-                      <div className="grid grid-cols-3 gap-1 bg-superficie p-1 rounded-xl border border-borda">
+                      <div className="rk-st-seg-wrap grid grid-cols-3 gap-1 bg-superficie p-1 rounded-xl border border-borda">
                         {(
                           [
                             { val: 400, label: 'Normal' },
@@ -710,8 +723,10 @@ export default function SettingsModal({
                         ).map((w) => (
                           <button
                             key={w.val}
+                            type="button"
+                            data-active={prefs.promptWeight === w.val ? 'true' : 'false'}
                             onClick={() => updatePref('promptWeight', w.val)}
-                            className={`py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            className={`rk-st-seg-btn py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                               prefs.promptWeight === w.val
                                 ? isLight
                                   ? 'bg-sky-600 text-white shadow-sm'
@@ -727,7 +742,7 @@ export default function SettingsModal({
 
                     <div className="flex flex-col gap-1.5">
                       <span className="text-[11px] font-semibold text-opaco">Entrelinha</span>
-                      <div className="grid grid-cols-3 gap-1 bg-superficie p-1 rounded-xl border border-borda">
+                      <div className="rk-st-seg-wrap grid grid-cols-3 gap-1 bg-superficie p-1 rounded-xl border border-borda">
                         {[
                           { val: 1.5, label: 'Compacta' },
                           { val: 1.75, label: 'Padrão' },
@@ -735,8 +750,10 @@ export default function SettingsModal({
                         ].map((lh) => (
                           <button
                             key={lh.val}
+                            type="button"
+                            data-active={prefs.promptLineHeight === lh.val ? 'true' : 'false'}
                             onClick={() => updatePref('promptLineHeight', lh.val)}
-                            className={`py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            className={`rk-st-seg-btn py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                               prefs.promptLineHeight === lh.val
                                 ? isLight
                                   ? 'bg-sky-600 text-white shadow-sm'
@@ -752,10 +769,12 @@ export default function SettingsModal({
 
                     <div className="flex flex-col gap-1.5">
                       <span className="text-[11px] font-semibold text-opaco">Alinhamento</span>
-                      <div className="grid grid-cols-2 gap-1 bg-superficie p-1 rounded-xl border border-borda">
+                      <div className="rk-st-seg-wrap grid grid-cols-2 gap-1 bg-superficie p-1 rounded-xl border border-borda">
                         <button
+                          type="button"
+                          data-active={prefs.promptAlign === 'left' ? 'true' : 'false'}
                           onClick={() => updatePref('promptAlign', 'left')}
-                          className={`py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                          className={`rk-st-seg-btn py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                             prefs.promptAlign === 'left'
                               ? isLight
                                 ? 'bg-sky-600 text-white shadow-sm'
@@ -766,8 +785,10 @@ export default function SettingsModal({
                           <AlignLeft size={13} /> Esquerda
                         </button>
                         <button
+                          type="button"
+                          data-active={prefs.promptAlign === 'justify' ? 'true' : 'false'}
                           onClick={() => updatePref('promptAlign', 'justify')}
-                          className={`py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                          className={`rk-st-seg-btn py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                             prefs.promptAlign === 'justify'
                               ? isLight
                                 ? 'bg-sky-600 text-white shadow-sm'
@@ -783,15 +804,15 @@ export default function SettingsModal({
                 </div>
 
                 {/* BLOCOS DE ITENS (I a V) */}
-                <div className="p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
-                  <span className="text-xs font-bold uppercase tracking-wider text-opaco">
+                <div className="rk-st-card p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
+                  <span className="rk-st-kicker text-xs font-bold uppercase tracking-wider text-opaco">
                     Blocos de Itens (I a V, V/F e Assertivas)
                   </span>
 
                   <div className="flex flex-col gap-2">
                     <div className="flex justify-between items-center text-xs">
                       <span className="font-semibold text-texto">Tamanho dos itens</span>
-                      <span className={`font-black ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                      <span className={`rk-st-accent-text font-black tabular-nums ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
                         {prefs.itemsSize}px
                       </span>
                     </div>
@@ -802,13 +823,13 @@ export default function SettingsModal({
                       step={1}
                       value={prefs.itemsSize}
                       onChange={(e) => updatePref('itemsSize', Number(e.target.value))}
-                      className={`w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
+                      className={`rk-st-range w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
                     />
                   </div>
 
                   <div className="flex flex-col gap-1.5">
                     <span className="text-[11px] font-semibold text-opaco">Estilo de destaque</span>
-                    <div className="grid grid-cols-3 gap-1.5 bg-superficie p-1 rounded-xl border border-borda">
+                    <div className="rk-st-seg-wrap grid grid-cols-3 gap-1.5 bg-superficie p-1 rounded-xl border border-borda">
                       {(
                         [
                           { id: 'card', label: 'Card Elegante' },
@@ -818,8 +839,10 @@ export default function SettingsModal({
                       ).map((st) => (
                         <button
                           key={st.id}
+                          type="button"
+                          data-active={prefs.itemsStyle === st.id ? 'true' : 'false'}
                           onClick={() => updatePref('itemsStyle', st.id)}
-                          className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          className={`rk-st-seg-btn py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                             prefs.itemsStyle === st.id
                               ? isLight
                                 ? 'bg-sky-600 text-white shadow-sm'
@@ -836,12 +859,12 @@ export default function SettingsModal({
 
                 {/* ALTERNATIVAS E COMENTÁRIOS */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
-                    <span className="text-xs font-bold uppercase tracking-wider text-opaco">Alternativas</span>
+                  <div className="rk-st-card p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
+                    <span className="rk-st-kicker text-xs font-bold uppercase tracking-wider text-opaco">Alternativas</span>
                     <div className="flex flex-col gap-2">
                       <div className="flex justify-between items-center text-xs">
                         <span className="font-semibold text-texto">Tamanho</span>
-                        <span className={`font-black ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                        <span className={`rk-st-accent-text font-black tabular-nums ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
                           {prefs.optionSize}px
                         </span>
                       </div>
@@ -852,12 +875,12 @@ export default function SettingsModal({
                         step={1}
                         value={prefs.optionSize}
                         onChange={(e) => updatePref('optionSize', Number(e.target.value))}
-                        className={`w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
+                        className={`rk-st-range w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
                       />
                     </div>
                     <div className="flex flex-col gap-1.5">
                       <span className="text-[11px] font-semibold text-opaco">Peso</span>
-                      <div className="grid grid-cols-3 gap-1 bg-superficie p-1 rounded-xl border border-borda">
+                      <div className="rk-st-seg-wrap grid grid-cols-3 gap-1 bg-superficie p-1 rounded-xl border border-borda">
                         {(
                           [
                             { val: 400, label: 'Normal' },
@@ -867,8 +890,10 @@ export default function SettingsModal({
                         ).map((w) => (
                           <button
                             key={w.val}
+                            type="button"
+                            data-active={prefs.optionWeight === w.val ? 'true' : 'false'}
                             onClick={() => updatePref('optionWeight', w.val)}
-                            className={`py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            className={`rk-st-seg-btn py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                               prefs.optionWeight === w.val
                                 ? isLight
                                   ? 'bg-sky-600 text-white shadow-sm'
@@ -883,14 +908,14 @@ export default function SettingsModal({
                     </div>
                   </div>
 
-                  <div className="p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
-                    <span className="text-xs font-bold uppercase tracking-wider text-opaco">
+                  <div className="rk-st-card p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
+                    <span className="rk-st-kicker text-xs font-bold uppercase tracking-wider text-opaco">
                       Comentários & Gabarito
                     </span>
                     <div className="flex flex-col gap-2">
                       <div className="flex justify-between items-center text-xs">
                         <span className="font-semibold text-texto">Tamanho</span>
-                        <span className={`font-black ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                        <span className={`rk-st-accent-text font-black tabular-nums ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
                           {prefs.explanationSize}px
                         </span>
                       </div>
@@ -901,7 +926,7 @@ export default function SettingsModal({
                         step={1}
                         value={prefs.explanationSize}
                         onChange={(e) => updatePref('explanationSize', Number(e.target.value))}
-                        className={`w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
+                        className={`rk-st-range w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
                       />
                     </div>
                     <p className="text-[11px] text-opaco leading-relaxed mt-auto">
@@ -920,7 +945,7 @@ export default function SettingsModal({
                 {/* GALERIA DE TEMAS GLOBAIS DO SISTEMA */}
                 <div>
                   <h3 className="text-base md:text-lg font-black text-texto flex items-center gap-2">
-                    <Palette size={20} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                    <Palette size={20} className={`rk-st-accent-icon ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
                     Tema Global do Sistema
                   </h3>
                   <p className="text-xs text-opaco mt-0.5">
@@ -934,8 +959,10 @@ export default function SettingsModal({
                     return (
                       <button
                         key={t.id}
+                        type="button"
+                        data-active={active ? 'true' : 'false'}
                         onClick={() => handlePickSystemTheme(t.id)}
-                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-2.5 ${
+                        className={`rk-st-choice p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-2.5 ${
                           active
                             ? isLight
                               ? 'bg-sky-50 border-sky-500 shadow-md'
@@ -945,7 +972,7 @@ export default function SettingsModal({
                       >
                         {/* Miniatura Sidebar + Palco + Cards */}
                         <div
-                          className="w-full h-14 rounded-xl border border-black/20 overflow-hidden flex"
+                          className="rk-st-mini-mockup w-full h-14 rounded-xl border border-black/20 overflow-hidden flex"
                           style={{ background: t.previewBg }}
                         >
                           <div
@@ -979,14 +1006,14 @@ export default function SettingsModal({
                             <span className="text-xs font-black text-texto truncate">{t.name}</span>
                             {active ? (
                               <span
-                                className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 ${
+                                className={`rk-st-active-pill text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 ${
                                   isLight ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white'
                                 }`}
                               >
                                 Ativo
                               </span>
                             ) : (
-                              <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-superficie border border-borda text-opaco shrink-0">
+                              <span className="rk-st-tag-pill text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-superficie border border-borda text-opaco shrink-0">
                                 {t.badge}
                               </span>
                             )}
@@ -1003,7 +1030,7 @@ export default function SettingsModal({
                 {/* SELETOR DE SKINS DOS PLAYERS */}
                 <div>
                   <h3 className="text-base md:text-lg font-black text-texto flex items-center gap-2">
-                    <Gamepad2 size={20} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                    <Gamepad2 size={20} className={`rk-st-accent-icon ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
                     Estilo dos Players (Questões & Simulados)
                   </h3>
                   <p className="text-xs text-opaco mt-0.5">
@@ -1018,8 +1045,10 @@ export default function SettingsModal({
                     return (
                       <button
                         key={skin.id}
+                        type="button"
+                        data-active={active ? 'true' : 'false'}
                         onClick={() => handleSelectPlayerSkin(skin.id)}
-                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-2.5 group ${
+                        className={`rk-st-choice p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-2.5 group ${
                           active
                             ? isLight
                               ? 'bg-sky-50 border-sky-500 shadow-md'
@@ -1029,7 +1058,7 @@ export default function SettingsModal({
                       >
                         {/* Mini Mockup da Paleta */}
                         <div
-                          className="w-full h-14 rounded-xl p-2 flex flex-col justify-between border border-black/15 overflow-hidden relative"
+                          className="rk-st-mini-mockup w-full h-14 rounded-xl p-2 flex flex-col justify-between border border-black/15 overflow-hidden relative"
                           style={{ background: skin.previewBg }}
                         >
                           <div className="flex items-center justify-between">
@@ -1060,10 +1089,10 @@ export default function SettingsModal({
                             {active ? (
                               <Check
                                 size={14}
-                                className={isLight ? 'text-sky-600 shrink-0' : 'text-[#00a8e1] shrink-0'}
+                                className={`rk-st-accent-icon shrink-0 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}
                               />
                             ) : (
-                              <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-superficie border border-borda text-opaco shrink-0">
+                              <span className="rk-st-tag-pill text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-superficie border border-borda text-opaco shrink-0">
                                 {skin.badge}
                               </span>
                             )}
@@ -1076,16 +1105,17 @@ export default function SettingsModal({
                 </div>
 
                 {/* PRÉVIA INTERATIVA AO VIVO DA SKIN SELECIONADA */}
-                <div className="rounded-2xl border border-borda overflow-hidden shadow-md">
-                  <div className="px-4 py-2.5 bg-fundo border-b border-borda flex items-center justify-between">
+                <div className="rk-st-live-frame rounded-2xl border border-borda overflow-hidden shadow-md">
+                  <div className="rk-st-live-head px-4 py-2.5 bg-fundo border-b border-borda flex items-center justify-between gap-2">
                     <span className="text-[10px] font-black uppercase tracking-widest text-opaco flex items-center gap-1.5">
-                      <Sparkles size={12} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                      <Sparkles size={12} className={`rk-st-accent-icon shrink-0 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
                       Prévia Interativa — clique em uma alternativa para testar
                     </span>
                     {previewPick && (
                       <button
+                        type="button"
                         onClick={() => setPreviewPick(null)}
-                        className="text-[10px] font-bold text-opaco hover:text-texto cursor-pointer"
+                        className="text-[10px] font-bold text-opaco hover:text-texto cursor-pointer shrink-0"
                       >
                         Resetar teste
                       </button>
@@ -1126,6 +1156,7 @@ export default function SettingsModal({
 
                     <div className="rk-options-grid rk-options-compact flex flex-col gap-2.5">
                       <button
+                        type="button"
                         onClick={() => {
                           setPreviewPick('A');
                           if (skinPrefs.soundEffects) playPlayerSound('correct', true);
@@ -1141,6 +1172,7 @@ export default function SettingsModal({
                       </button>
 
                       <button
+                        type="button"
                         onClick={() => {
                           setPreviewPick('B');
                           if (skinPrefs.soundEffects) playPlayerSound('wrong', true);
@@ -1161,9 +1193,11 @@ export default function SettingsModal({
                 {/* EXTRAS INTERATIVOS: COMPANHEIRO + SONS TÁTEIS */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
+                    type="button"
+                    data-active={skinPrefs.showCompanion && effectivePlayerSkin !== 'default' ? 'true' : 'false'}
                     onClick={handleToggleCompanion}
                     disabled={effectivePlayerSkin === 'default'}
-                    className={`p-4 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                    className={`rk-st-toggle-card p-4 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                       skinPrefs.showCompanion && effectivePlayerSkin !== 'default'
                         ? isLight
                           ? 'bg-sky-50 border-sky-400'
@@ -1178,7 +1212,8 @@ export default function SettingsModal({
                       </span>
                     </div>
                     <span
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase shrink-0 ${
+                      data-on={skinPrefs.showCompanion && effectivePlayerSkin !== 'default' ? 'true' : 'false'}
+                      className={`rk-gm-status-pill px-2.5 py-1 rounded-lg text-[10px] font-black uppercase shrink-0 ${
                         skinPrefs.showCompanion && effectivePlayerSkin !== 'default'
                           ? isLight
                             ? 'bg-sky-600 text-white'
@@ -1191,8 +1226,10 @@ export default function SettingsModal({
                   </button>
 
                   <button
+                    type="button"
+                    data-active={skinPrefs.soundEffects ? 'true' : 'false'}
                     onClick={handleToggleSounds}
-                    className={`p-4 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer ${
+                    className={`rk-st-toggle-card p-4 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer ${
                       skinPrefs.soundEffects
                         ? isLight
                           ? 'bg-sky-50 border-sky-400'
@@ -1203,7 +1240,7 @@ export default function SettingsModal({
                     <div className="flex items-start gap-2.5 min-w-0">
                       <div className="mt-0.5 text-opaco shrink-0">
                         {skinPrefs.soundEffects ? (
-                          <Volume2 size={16} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                          <Volume2 size={16} className={`rk-st-accent-icon ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
                         ) : (
                           <VolumeX size={16} />
                         )}
@@ -1216,7 +1253,8 @@ export default function SettingsModal({
                       </div>
                     </div>
                     <span
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase shrink-0 ${
+                      data-on={skinPrefs.soundEffects ? 'true' : 'false'}
+                      className={`rk-gm-status-pill px-2.5 py-1 rounded-lg text-[10px] font-black uppercase shrink-0 ${
                         skinPrefs.soundEffects
                           ? isLight
                             ? 'bg-sky-600 text-white'
@@ -1245,7 +1283,7 @@ export default function SettingsModal({
 
                 {feedback && (
                   <div
-                    className={`p-4 rounded-2xl border text-xs md:text-sm font-bold animate-in fade-in ${
+                    className={`rk-st-feedback p-4 rounded-2xl border text-xs md:text-sm font-bold animate-in fade-in ${
                       feedback.type === 'success'
                         ? isLight
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
@@ -1259,10 +1297,10 @@ export default function SettingsModal({
                   </div>
                 )}
 
-                <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="rk-st-card p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                      className={`rk-st-card-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                         isLight
                           ? 'bg-white border-borda text-sky-600 shadow-sm'
                           : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'
@@ -1278,9 +1316,10 @@ export default function SettingsModal({
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={handleNormalSync}
                     disabled={!!busyAction}
-                    className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 disabled:opacity-50 ${
+                    className={`rk-gm-btn-ghost w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 disabled:opacity-50 ${
                       isLight
                         ? 'bg-white border-borda text-texto hover:border-sky-400 hover:text-sky-600 shadow-sm'
                         : 'bg-superficie border-borda text-texto hover:border-[#00a8e1]/50 hover:text-[#00a8e1]'
@@ -1290,10 +1329,10 @@ export default function SettingsModal({
                   </button>
                 </div>
 
-                <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="rk-st-card p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                      className={`rk-st-card-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                         isLight
                           ? 'bg-white border-borda text-sky-600 shadow-sm'
                           : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'
@@ -1309,9 +1348,10 @@ export default function SettingsModal({
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={handleFullPull}
                     disabled={!!busyAction}
-                    className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 disabled:opacity-50 ${
+                    className={`rk-gm-btn-ghost w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 disabled:opacity-50 ${
                       isLight
                         ? 'bg-white border-borda text-texto hover:border-sky-400 hover:text-sky-600 shadow-sm'
                         : 'bg-superficie border-borda text-texto hover:border-[#00a8e1]/50 hover:text-[#00a8e1]'
@@ -1321,10 +1361,10 @@ export default function SettingsModal({
                   </button>
                 </div>
 
-                <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="rk-st-card p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                      className={`rk-st-card-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                         isLight
                           ? 'bg-white border-borda text-sky-600 shadow-sm'
                           : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'
@@ -1340,9 +1380,10 @@ export default function SettingsModal({
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={handleForcePush}
                     disabled={!!busyAction}
-                    className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 shadow-sm disabled:opacity-50 ${
+                    className={`rk-gm-btn-primary w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 shadow-sm disabled:opacity-50 ${
                       isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'
                     }`}
                   >
@@ -1366,7 +1407,7 @@ export default function SettingsModal({
 
                 <div>
                   <h3 className="text-base md:text-lg font-black text-texto flex items-center gap-2">
-                    <HardDrive size={18} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                    <HardDrive size={18} className={`rk-st-accent-icon ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
                     Backup Local (Arquivo Offline)
                   </h3>
                   <p className="text-xs text-opaco mt-0.5">
@@ -1376,10 +1417,10 @@ export default function SettingsModal({
 
                 {/* AÇÕES MANUAIS: EXPORTAR E IMPORTAR */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col justify-between gap-4">
+                  <div className="rk-st-card p-5 rounded-2xl border border-borda bg-fundo flex flex-col justify-between gap-4">
                     <div className="flex items-start gap-3">
                       <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                        className={`rk-st-card-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                           isLight
                             ? 'bg-white border-borda text-sky-600 shadow-sm'
                             : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'
@@ -1395,9 +1436,10 @@ export default function SettingsModal({
                       </div>
                     </div>
                     <button
+                      type="button"
                       onClick={handleExportLocalBackup}
                       disabled={!!busyAction}
-                      className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm disabled:opacity-50 ${
+                      className={`rk-gm-btn-primary w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm disabled:opacity-50 ${
                         isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'
                       }`}
                     >
@@ -1410,10 +1452,10 @@ export default function SettingsModal({
                     </button>
                   </div>
 
-                  <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col justify-between gap-4">
+                  <div className="rk-st-card p-5 rounded-2xl border border-borda bg-fundo flex flex-col justify-between gap-4">
                     <div className="flex items-start gap-3">
                       <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                        className={`rk-st-card-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                           isLight
                             ? 'bg-white border-borda text-sky-600 shadow-sm'
                             : 'bg-[#00a8e1]/10 border-[#00a8e1]/20 text-[#00a8e1]'
@@ -1429,9 +1471,10 @@ export default function SettingsModal({
                       </div>
                     </div>
                     <button
+                      type="button"
                       onClick={() => backupFileInputRef.current?.click()}
                       disabled={!!busyAction}
-                      className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold border flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 ${
+                      className={`rk-gm-btn-ghost w-full py-2.5 px-4 rounded-xl text-xs font-bold border flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 ${
                         isLight
                           ? 'bg-white border-borda text-texto hover:border-sky-400 hover:text-sky-600 shadow-sm'
                           : 'bg-superficie border-borda text-texto hover:border-[#00a8e1]/50 hover:text-[#00a8e1]'
@@ -1448,10 +1491,10 @@ export default function SettingsModal({
                 </div>
 
                 {/* AGENDAMENTO DE BACKUP AUTOMÁTICO */}
-                <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
+                <div className="rk-st-card p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <Clock size={16} className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} />
+                      <Clock size={16} className={`rk-st-accent-icon shrink-0 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
                       <div>
                         <h4 className="font-bold text-sm text-texto">Backup Automático Periódico</h4>
                         <p className="text-[11px] text-opaco">
@@ -1462,7 +1505,7 @@ export default function SettingsModal({
                   </div>
 
                   {/* Seletor de Frequência */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-superficie p-1.5 rounded-xl border border-borda">
+                  <div className="rk-st-seg-wrap grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-superficie p-1.5 rounded-xl border border-borda">
                     {(
                       [
                         { id: 'off', label: 'Desativado' },
@@ -1475,8 +1518,10 @@ export default function SettingsModal({
                       return (
                         <button
                           key={opt.id}
+                          type="button"
+                          data-active={active ? 'true' : 'false'}
                           onClick={() => handleUpdateBackupFrequency(opt.id)}
-                          className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          className={`rk-st-seg-btn py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                             active
                               ? isLight
                                 ? 'bg-sky-600 text-white shadow-sm'
@@ -1500,7 +1545,7 @@ export default function SettingsModal({
                         type="checkbox"
                         checked={backupCfg.autoDownloadFile}
                         onChange={handleToggleAutoDownload}
-                        className={`w-4 h-4 rounded shrink-0 cursor-pointer ${
+                        className={`rk-st-range w-4 h-4 rounded shrink-0 cursor-pointer ${
                           isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'
                         }`}
                       />
@@ -1525,9 +1570,10 @@ export default function SettingsModal({
 
                     {snapshotMeta && (
                       <button
+                        type="button"
                         onClick={handleDownloadLatestSnapshot}
                         disabled={!!busyAction}
-                        className={`w-fit text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                        className={`rk-st-accent-text w-fit text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
                           isLight ? 'text-sky-600 hover:text-sky-700' : 'text-[#00a8e1] hover:text-sky-300'
                         }`}
                       >
@@ -1551,9 +1597,9 @@ export default function SettingsModal({
                   </p>
                 </div>
 
-                <div className="p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="rk-st-card p-5 rounded-2xl border border-borda bg-fundo flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5">
-                    <div className="w-10 h-10 rounded-xl bg-superficie border border-borda text-opaco flex items-center justify-center shrink-0">
+                    <div className="rk-st-card-icon w-10 h-10 rounded-xl bg-superficie border border-borda text-opaco flex items-center justify-center shrink-0">
                       <RefreshCw size={18} />
                     </div>
                     <div>
@@ -1564,9 +1610,10 @@ export default function SettingsModal({
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={handleResetStats}
                     disabled={!!busyAction}
-                    className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 disabled:opacity-50 ${
+                    className={`rk-st-btn-danger-outline w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 disabled:opacity-50 ${
                       isLight
                         ? 'bg-white border-borda text-opaco hover:text-red-600 hover:border-red-200 hover:bg-red-50 shadow-sm'
                         : 'bg-superficie border-borda text-opaco hover:text-red-400 hover:border-red-500/30 hover:bg-red-500/10'
@@ -1577,7 +1624,7 @@ export default function SettingsModal({
                 </div>
 
                 <div
-                  className={`p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                  className={`rk-st-danger-card p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                     isLight
                       ? 'bg-red-50/60 border-red-200'
                       : 'bg-red-500/5 border-red-500/25'
@@ -1585,7 +1632,7 @@ export default function SettingsModal({
                 >
                   <div className="flex items-start gap-3.5">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                      className={`rk-st-danger-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                         isLight
                           ? 'bg-white border-red-200 text-red-600'
                           : 'bg-red-500/10 border-red-500/30 text-red-400'
@@ -1603,9 +1650,10 @@ export default function SettingsModal({
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={handleWipeSystem}
                     disabled={!!busyAction}
-                    className={`w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-white transition-all cursor-pointer shrink-0 shadow-sm disabled:opacity-50 ${
+                    className={`rk-st-btn-danger w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-white transition-all cursor-pointer shrink-0 shadow-sm disabled:opacity-50 ${
                       isLight ? 'bg-red-600 hover:bg-red-700' : 'bg-red-600/90 hover:bg-red-500'
                     }`}
                   >

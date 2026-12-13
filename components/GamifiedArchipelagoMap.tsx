@@ -22,11 +22,13 @@ import {
 import { ComputedWorld, BiomeMeta } from '../utils/gamificationEngine';
 import { detectIslandTheme, getIslandThemeById } from '../utils/islandThemes';
 import { MiniIslandSilhouetteSvg } from './NeighborIslandsLayer';
+import type { MapThemeBackdrop } from '../utils/systemThemes';
 
 interface GamifiedArchipelagoMapProps {
   worlds: ComputedWorld[];
   trackBiome: BiomeMeta;
   trackName?: string;
+  themeBackdrop?: MapThemeBackdrop | null;
   onSelectWorld: (disciplineId: string) => void;
 }
 
@@ -160,10 +162,11 @@ const CentralTrackHubSvg: React.FC<{
 );
 
 export default function GamifiedArchipelagoMap({
-  worlds,
-  trackBiome,
-  trackName,
-  onSelectWorld,
+ worlds,
+ trackBiome,
+ trackName,
+ onSelectWorld,
+ themeBackdrop = null,
 }: GamifiedArchipelagoMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const trackTheme = useMemo(
@@ -650,7 +653,9 @@ export default function GamifiedArchipelagoMap({
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
       style={{
-        background: `radial-gradient(ellipse at 50% 44%, ${trackTheme.palette.oceanShallow} 0%, ${trackTheme.palette.oceanDeep} 58%, #041020 100%)`,
+        background: themeBackdrop
+          ? themeBackdrop.background
+          : `radial-gradient(ellipse at 50% 44%, ${trackTheme.palette.oceanShallow} 0%, ${trackTheme.palette.oceanDeep} 58%, #041020 100%)`,
       }}
     >
       <style>{`
@@ -710,32 +715,32 @@ export default function GamifiedArchipelagoMap({
               rx={rg.rx}
               ry={rg.ry}
               fill="none"
-              stroke="rgba(186, 230, 253, 0.09)"
+              stroke={themeBackdrop ? themeBackdrop.ringColor : 'rgba(186, 230, 253, 0.09)'}
               strokeWidth="2"
               strokeDasharray="6 14"
             />
           ))}
 
           {/* Linhas sutis de latitude/longitude da bússola central */}
-          <line
-            x1={constellation.centerX - constellation.mapWidth * 0.42}
-            y1={constellation.centerY}
-            x2={constellation.centerX + constellation.mapWidth * 0.42}
-            y2={constellation.centerY}
-            stroke="rgba(186, 230, 253, 0.06)"
-            strokeWidth="1.5"
-          />
-          <line
-            x1={constellation.centerX}
-            y1={constellation.centerY - constellation.mapHeight * 0.42}
-            x2={constellation.centerX}
-            y2={constellation.centerY + constellation.mapHeight * 0.42}
-            stroke="rgba(186, 230, 253, 0.06)"
-            strokeWidth="1.5"
-          />
+<line
+ x1={constellation.centerX - constellation.mapWidth * 0.42}
+ y1={constellation.centerY}
+ x2={constellation.centerX + constellation.mapWidth * 0.42}
+ y2={constellation.centerY}
+ stroke={themeBackdrop ? themeBackdrop.ringColor : 'rgba(186, 230, 253, 0.06)'}
+ strokeWidth="1.5"
+/>
+<line
+ x1={constellation.centerX}
+ y1={constellation.centerY - constellation.mapHeight * 0.42}
+ x2={constellation.centerX}
+ y2={constellation.centerY + constellation.mapHeight * 0.42}
+ stroke={themeBackdrop ? themeBackdrop.ringColor : 'rgba(186, 230, 253, 0.06)'}
+ strokeWidth="1.5"
+/>
 
           {/* Ondas animadas no oceano */}
-          <g opacity="0.22">
+          <g opacity={themeBackdrop?.isLightBackdrop ? '0.48' : '0.22'}>
             {Array.from({ length: 16 }).map((_, i) => {
               const wx = 100 + ((i * 293) % Math.max(400, constellation.mapWidth - 220));
               const wy = 90 + ((i * 199) % Math.max(300, constellation.mapHeight - 180));
@@ -744,7 +749,7 @@ export default function GamifiedArchipelagoMap({
                   key={`wave-${i}`}
                   d={`M ${wx} ${wy} Q ${wx + 18} ${wy - 5}, ${wx + 36} ${wy} T ${wx + 72} ${wy}`}
                   fill="none"
-                  stroke="#bae6fd"
+                  stroke={themeBackdrop ? themeBackdrop.waveColor : '#bae6fd'}
                   strokeWidth="2"
                   strokeLinecap="round"
                   className="rk-ocean-wave"
@@ -785,7 +790,7 @@ export default function GamifiedArchipelagoMap({
                 <path
                   d={pathD}
                   fill="none"
-                  stroke="rgba(2, 8, 22, 0.45)"
+                  stroke={themeBackdrop?.isLightBackdrop ? 'rgba(15, 23, 42, 0.14)' : 'rgba(2, 8, 22, 0.45)'}
                   strokeWidth="9"
                   strokeLinecap="round"
                   transform="translate(0, 4)"
@@ -987,11 +992,12 @@ export default function GamifiedArchipelagoMap({
       )}
 
       {/* Controles de Zoom do Arquipélago */}
-      <div
-        data-map-control="true"
-        onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-4 right-4 z-30 flex items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl"
-      >
+<div
+ data-map-control="true"
+ data-map-hud="zoom-group"
+ onPointerDown={(e) => e.stopPropagation()}
+ className="absolute bottom-4 right-4 z-30 flex items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl"
+>
         <button
           type="button"
           onClick={() => handleZoomStep(-0.14)}
@@ -1018,9 +1024,12 @@ export default function GamifiedArchipelagoMap({
         </button>
       </div>
 
-      <div className="hidden sm:flex absolute bottom-4 left-4 z-30 items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#091526]/75 border border-white/10 text-[10px] font-bold text-slate-300/80 backdrop-blur-md pointer-events-none">
-        <Move size={12} className="text-cyan-400" /> Arraste o oceano para explorar • Clique em uma ilha para navegar
-      </div>
+      <div
+ data-map-hud="islands"
+ className="hidden sm:flex absolute bottom-4 left-4 z-30 items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#091526]/75 border border-white/10 text-[10px] font-bold text-slate-300/80 backdrop-blur-md pointer-events-none"
+>
+ <Move size={12} className="text-cyan-400" /> Arraste o oceano para explorar • Clique em uma ilha para navegar
+</div>
     </div>
   );
 }

@@ -641,7 +641,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
     const accuracy = totalAnswered > 0 ? Math.round((correctCount / totalAnswered) * 100) : 0;
 
     return (
-      <div className={`h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
+      <div className={`rk-player-root h-[100dvh] w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
         <style dangerouslySetInnerHTML={{__html: `
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -676,7 +676,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
         .question-content img, .question-explanation img { margin: 1.5rem auto !important; }
       `}} />
         
-        <header className={`grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
+        <header className={`rk-player-header grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
           <div className="flex justify-start">
             <button onClick={handleSafeClose} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
               <ArrowLeft size={20} /> <span className="hidden md:inline">Voltar ao Painel</span>
@@ -691,8 +691,8 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
           <div className="flex justify-end"></div>
         </header>
 
-        <main className="flex-1 overflow-y-auto flex flex-col items-center p-4 md:p-6 hide-scrollbar">
-          <div className={`w-full max-w-[800px] my-auto p-6 md:p-10 rounded-[2rem] border shadow-xl animate-in zoom-in-95 transition-colors ${isLight ? 'bg-superficie border-borda shadow-[0_20px_60px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] border-white/5 shadow-2xl'}`}>
+        <main className="flex-1 overflow-y-auto flex flex-col items-center p-4 md:p-6 rk-hide-scroll">
+          <div className={`rk-card w-full max-w-[800px] my-auto p-6 md:p-10 rounded-[2rem] border shadow-xl animate-in zoom-in-95 transition-colors ${isLight ? 'bg-superficie border-borda shadow-[0_20px_60px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] border-white/5 shadow-2xl'}`}>
             <div className="text-center mb-8 md:mb-10">
               <h2 className="text-2xl md:text-4xl font-black mb-2 transition-colors text-texto">Sessão Concluída!</h2>
               <p className="text-sm md:text-base text-opaco transition-colors">Aqui está o resumo do seu desempenho nesta rodada.</p>
@@ -863,7 +863,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
 
       {/* ÁREA DE CONTEÚDO (Scroll independente) */}
       <main className="flex-1 flex flex-col overflow-hidden relative z-10">
-        <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col items-center p-0 md:p-8">
+        <div className="flex-1 overflow-y-auto rk-hide-scroll flex flex-col items-center p-0 md:p-8">
             
             <div className={`rk-player-shell w-full max-w-[800px] flex flex-col flex-1 md:flex-none transition-colors border-x-0 border-y-0 rounded-none min-h-full md:min-h-0 md:border md:rounded-3xl md:h-fit ${isLight ? 'bg-white md:border-borda md:shadow-[0_10px_40px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] md:border-white/5 md:shadow-2xl'}`}>
               
@@ -1069,7 +1069,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
       {isNotebookModalOpen && (
         <div className="fixed inset-0 z-[1000] max-md:z-[90] flex items-center justify-center p-4 max-md:p-0 max-md:items-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity" onClick={() => setIsNotebookModalOpen(false)} />
-          <div className={`bg-superficie border-borda p-5 md:p-6 shadow-2xl z-10 w-full max-w-md md:rounded-[2rem] md:border max-md:rounded-t-3xl max-md:rounded-b-none max-md:pb-12 max-md:pt-5 max-md:border-t animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-200 transition-colors ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
+          <div className={`rk-modal-shell bg-superficie border-borda p-5 md:p-6 shadow-2xl z-10 w-full max-w-md md:rounded-[2rem] md:border max-md:rounded-t-3xl max-md:rounded-b-none max-md:pb-12 max-md:pt-5 max-md:border-t animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-200 transition-colors ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
             <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-5 shrink-0" />
             <div className="flex justify-between items-center mb-4">
               <h3 className={`text-lg md:text-xl font-bold flex items-center gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}>
@@ -1080,7 +1080,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
             
             <p className="text-[11px] md:text-sm text-opaco mb-4 transition-colors">Vincule esta questão a um ou mais cadernos personalizados da sua biblioteca.</p>
             
-            <div className="flex flex-col gap-2 max-h-[40vh] overflow-y-auto custom-scrollbar pr-1 mb-4">
+            <div className="flex flex-col gap-2 max-h-[40vh] overflow-y-auto rk-hide-scroll pr-1 mb-4">
               {availableNotebooks.length === 0 ? (
                  <div className="text-center p-6 border border-dashed border-borda rounded-xl text-opaco text-sm">Você ainda não tem nenhum caderno. Crie um na guia "Meus Cadernos" do seu Painel!</div>
               ) : (

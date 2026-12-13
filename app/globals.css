@@ -3396,7 +3396,7 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
 }
 
 /* ========================================================= */
-/* 8.17 MODO AVENTURA: CABEÇALHO E PAINEL LATERAL POR TEMA   */
+/* 8.17 MODO AVENTURA: CABEÇALHO, PAINEL, RADAR E HUD TEMA   */
 /* (Mantém o Tema Escuro 100% original em glassmorphism)     */
 /* ========================================================= */
 
@@ -3413,16 +3413,28 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
   border-bottom: 1px solid rgba(15, 23, 42, 0.25) !important;
 }
 
-/* Subtítulo da disciplina no cabeçalho com contraste nítido */
 [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-header span.text-slate-400 {
   color: var(--rk-header-subtext, rgba(255, 255, 255, 0.85)) !important;
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
-/* Pílula central de progresso no cabeçalho (contraste sólido) */
 [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-header .xl\:flex {
-  background: rgba(15, 23, 42, 0.32) !important;
+  background: rgba(15, 23, 42, 0.34) !important;
   border: 1.5px solid rgba(255, 255, 255, 0.22) !important;
+}
+
+/* Indicadores dourados no cabeçalho roxo do Palco Quiz Show */
+[data-system-theme="gameshow"] .rk-map-header .text-emerald-400,
+[data-system-theme="gameshow"] .rk-map-header .text-cyan-300,
+[data-system-theme="gameshow"] .rk-map-header .text-sky-300 {
+  color: #fde047 !important;
+}
+[data-system-theme="gameshow"] .rk-map-header .text-amber-300 {
+  color: #fef08a !important;
+}
+[data-system-theme="gameshow"] .rk-map-header [class*="bg-white/10"],
+[data-system-theme="gameshow"] .rk-map-header [class*="bg-slate-"] {
+  background-color: rgba(17, 24, 39, 0.38) !important;
 }
 
 /* Botões do cabeçalho nos temas 3D (Palco Quiz Show e Neo-Pop HQ) */
@@ -3434,41 +3446,27 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
   box-shadow: 0 3px 0 #111827 !important;
   transition: transform 0.12s ease, box-shadow 0.12s ease !important;
 }
-
 [data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400):hover,
 [data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400):hover {
   transform: translateY(-1px);
 }
-
 [data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400):active,
 [data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400):active {
   transform: translateY(2px);
   box-shadow: 0 1px 0 #111827 !important;
 }
 
-/* Ícones dos botões claros do cabeçalho (garante leitura nítida no branco) */
 [data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400) svg.text-cyan-300,
-[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) svg.text-cyan-300 {
-  color: #0284c7 !important;
-}
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) svg.text-cyan-300 { color: #0284c7 !important; }
 [data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400) svg.text-amber-300,
-[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) svg.text-amber-300 {
-  color: #d97706 !important;
-}
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) svg.text-amber-300 { color: #d97706 !important; }
 [data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400) svg.text-sky-300,
-[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) svg.text-sky-300 {
-  color: #6d28d9 !important;
-}
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) svg.text-sky-300 { color: #6d28d9 !important; }
 [data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400) span.text-slate-100,
-[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) span.text-slate-100 {
-  color: #111827 !important;
-}
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) span.text-slate-100 { color: #111827 !important; }
 [data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400) span.text-slate-400,
-[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) span.text-slate-400 {
-  color: #475569 !important;
-}
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) span.text-slate-400 { color: #475569 !important; }
 
-/* Botões do cabeçalho nos temas escuros estilizados (Duel e Cyber) */
 [data-system-theme="duel"] .rk-map-header button:not(.from-amber-400),
 [data-system-theme="cyber"] .rk-map-header button:not(.from-amber-400) {
   background: var(--rk-card-bg) !important;
@@ -3477,7 +3475,6 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
   box-shadow: var(--rk-pill-shadow) !important;
 }
 
-/* Botão "+ Jornada" acompanhando o FAB/Acento do tema */
 [data-system-theme="gameshow"] .rk-map-header button.from-amber-400,
 [data-system-theme="neopop"] .rk-map-header button.from-amber-400,
 [data-system-theme="duel"] .rk-map-header button.from-amber-400,
@@ -3488,7 +3485,10 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
   box-shadow: var(--rk-fab-shadow) !important;
 }
 
-/* 2. PAINEL LATERAL DIREITO (DESKTOP) & GAVETA MOBILE */
+/* ========================================================= */
+/* 2. PAINEL LATERAL DIREITO & GAVETA MOBILE (REDESIGN SÊNIOR) */
+/* ========================================================= */
+
 [data-system-theme]:not([data-system-theme="dark"]) .rk-map-aside {
   background: var(--rk-modal-sidebar-bg, var(--color-fundo)) !important;
   border-left: var(--rk-sidebar-border, 1px solid var(--color-borda)) !important;
@@ -3502,19 +3502,21 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
   color: #0f172a !important;
 }
 
+[data-system-theme="gameshow"] .rk-map-aside {
+  background: linear-gradient(180deg, #fef08a 0%, #fde047 100%) !important;
+  border-left: 3px solid #111827 !important;
+}
+
 [data-system-theme="duel"] .rk-map-aside,
 [data-system-theme="cyber"] .rk-map-aside {
   background: var(--rk-sidebar-bg) !important;
   border-left: var(--rk-sidebar-border) !important;
 }
 
-/* Card principal e legenda inferior nos temas de painel claro */
-[data-system-theme="light"] .rk-map-aside > div:first-child,
-[data-system-theme="gameshow"] .rk-map-aside > div:first-child,
-[data-system-theme="neopop"] .rk-map-aside > div:first-child,
-[data-system-theme="light"] .rk-map-drawer > div:first-child,
-[data-system-theme="gameshow"] .rk-map-drawer > div:first-child,
-[data-system-theme="neopop"] .rk-map-drawer > div:first-child,
+/* Card principal & Legenda inferior nos temas claros (Light, Palco Quiz Show, Neo-Pop) */
+[data-system-theme="light"] .rk-stage-card,
+[data-system-theme="gameshow"] .rk-stage-card,
+[data-system-theme="neopop"] .rk-stage-card,
 [data-system-theme="light"] .rk-map-aside > div:last-child,
 [data-system-theme="gameshow"] .rk-map-aside > div:last-child,
 [data-system-theme="neopop"] .rk-map-aside > div:last-child {
@@ -3522,148 +3524,2574 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
   border: var(--rk-card-border, 1px solid rgba(15, 23, 42, 0.12)) !important;
   box-shadow: var(--rk-card-shadow, 0 8px 24px rgba(15, 23, 42, 0.08)) !important;
   color: #0f172a !important;
+  backdrop-filter: none !important;
 }
 
-/* Subcards internos (Melhor Nota, Questões, Flashcards, Rumo a Especialista) */
-[data-system-theme="light"] .rk-map-aside [class*="bg-white/"],
-[data-system-theme="gameshow"] .rk-map-aside [class*="bg-white/"],
-[data-system-theme="neopop"] .rk-map-aside [class*="bg-white/"],
-[data-system-theme="light"] .rk-map-drawer [class*="bg-white/"],
-[data-system-theme="gameshow"] .rk-map-drawer [class*="bg-white/"],
-[data-system-theme="neopop"] .rk-map-drawer [class*="bg-white/"] {
-  background: #f8fafc !important;
-  border-color: rgba(15, 23, 42, 0.14) !important;
+/* Remove o filete neon superior nos temas 3D para a borda preta ficar impecável */
+[data-system-theme="gameshow"] .rk-stage-top-glow,
+[data-system-theme="neopop"] .rk-stage-top-glow {
+  display: none !important;
 }
 
-/* Bloco Rumo a Especialista (fundo âmbar suave + borda definida) */
-[data-system-theme="light"] .rk-map-aside [class*="bg-amber-"],
-[data-system-theme="gameshow"] .rk-map-aside [class*="bg-amber-"],
-[data-system-theme="neopop"] .rk-map-aside [class*="bg-amber-"],
-[data-system-theme="light"] .rk-map-drawer [class*="bg-amber-"],
-[data-system-theme="gameshow"] .rk-map-drawer [class*="bg-amber-"],
-[data-system-theme="neopop"] .rk-map-drawer [class*="bg-amber-"] {
-  background: #fef3c7 !important;
-  border-color: #f59e0b !important;
+[data-system-theme="light"] .rk-stage-handle,
+[data-system-theme="gameshow"] .rk-stage-handle,
+[data-system-theme="neopop"] .rk-stage-handle {
+  background: rgba(15, 23, 42, 0.25) !important;
 }
 
-/* Força a descrição de meta/liberação dentro do bloco a ficar preta nos temas claros */
-[data-system-theme="light"] .rk-map-aside [class*="bg-amber-"] p,
-[data-system-theme="gameshow"] .rk-map-aside [class*="bg-amber-"] p,
-[data-system-theme="neopop"] .rk-map-aside [class*="bg-amber-"] p,
-[data-system-theme="light"] .rk-map-drawer [class*="bg-amber-"] p,
-[data-system-theme="gameshow"] .rk-map-drawer [class*="bg-amber-"] p,
-[data-system-theme="neopop"] .rk-map-drawer [class*="bg-amber-"] p,
-[data-system-theme="light"] .rk-map-aside [class*="bg-amber-"] [class*="text-amber-"],
-[data-system-theme="gameshow"] .rk-map-aside [class*="bg-amber-"] [class*="text-amber-"],
-[data-system-theme="neopop"] .rk-map-aside [class*="bg-amber-"] [class*="text-amber-"],
-[data-system-theme="light"] .rk-map-drawer [class*="bg-amber-"] [class*="text-amber-"],
-[data-system-theme="gameshow"] .rk-map-drawer [class*="bg-amber-"] [class*="text-amber-"],
-[data-system-theme="neopop"] .rk-map-drawer [class*="bg-amber-"] [class*="text-amber-"] {
-  color: #111827 !important;
-}
-
-/* Contraste rigoroso de todos os textos claros dentro do painel nos temas claros */
-[data-system-theme="light"] .rk-map-aside .text-white:not(button):not(button *),
-[data-system-theme="gameshow"] .rk-map-aside .text-white:not(button):not(button *),
-[data-system-theme="neopop"] .rk-map-aside .text-white:not(button):not(button *),
-[data-system-theme="light"] .rk-map-drawer .text-white:not(button):not(button *),
-[data-system-theme="gameshow"] .rk-map-drawer .text-white:not(button):not(button *),
-[data-system-theme="neopop"] .rk-map-drawer .text-white:not(button):not(button *) {
+/* Tipografia & Badges da Fase (Temas Claros) */
+[data-system-theme="light"] .rk-stage-title,
+[data-system-theme="gameshow"] .rk-stage-title,
+[data-system-theme="neopop"] .rk-stage-title,
+[data-system-theme="light"] .rk-stage-score-val,
+[data-system-theme="gameshow"] .rk-stage-score-val,
+[data-system-theme="neopop"] .rk-stage-score-val,
+[data-system-theme="light"] .rk-stage-stat-val,
+[data-system-theme="gameshow"] .rk-stage-stat-val,
+[data-system-theme="neopop"] .rk-stage-stat-val {
   color: #0f172a !important;
 }
 
-[data-system-theme="light"] .rk-map-aside .text-slate-200,
-[data-system-theme="gameshow"] .rk-map-aside .text-slate-200,
-[data-system-theme="neopop"] .rk-map-aside .text-slate-200,
-[data-system-theme="light"] .rk-map-aside .text-slate-300,
-[data-system-theme="gameshow"] .rk-map-aside .text-slate-300,
-[data-system-theme="neopop"] .rk-map-aside .text-slate-300,
-[data-system-theme="light"] .rk-map-aside .text-slate-400,
-[data-system-theme="gameshow"] .rk-map-aside .text-slate-400,
-[data-system-theme="neopop"] .rk-map-aside .text-slate-400,
-[data-system-theme="light"] .rk-map-drawer .text-slate-200,
-[data-system-theme="gameshow"] .rk-map-drawer .text-slate-200,
-[data-system-theme="neopop"] .rk-map-drawer .text-slate-200,
-[data-system-theme="light"] .rk-map-drawer .text-slate-300,
-[data-system-theme="gameshow"] .rk-map-drawer .text-slate-300,
-[data-system-theme="neopop"] .rk-map-drawer .text-slate-300,
-[data-system-theme="light"] .rk-map-drawer .text-slate-400,
-[data-system-theme="gameshow"] .rk-map-drawer .text-slate-400,
-[data-system-theme="neopop"] .rk-map-drawer .text-slate-400 {
-  color: #334155 !important;
+[data-system-theme="light"] .rk-stage-subtitle,
+[data-system-theme="light"] .rk-stage-meta-label,
+[data-system-theme="neopop"] .rk-stage-meta-label {
+  color: #475569 !important;
 }
 
-/* Badges e rótulos coloridos (antes claros demais sobre fundo branco/creme) */
-[data-system-theme="light"] .rk-map-aside .text-sky-300,
-[data-system-theme="gameshow"] .rk-map-aside .text-sky-300,
-[data-system-theme="neopop"] .rk-map-aside .text-sky-300,
-[data-system-theme="light"] .rk-map-aside .text-cyan-300,
-[data-system-theme="gameshow"] .rk-map-aside .text-cyan-300,
-[data-system-theme="neopop"] .rk-map-aside .text-cyan-300,
-[data-system-theme="light"] .rk-map-drawer .text-sky-300,
-[data-system-theme="gameshow"] .rk-map-drawer .text-sky-300,
-[data-system-theme="neopop"] .rk-map-drawer .text-sky-300,
-[data-system-theme="light"] .rk-map-drawer .text-cyan-300,
-[data-system-theme="gameshow"] .rk-map-drawer .text-cyan-300,
-[data-system-theme="neopop"] .rk-map-drawer .text-cyan-300 {
+[data-system-theme="gameshow"] .rk-stage-subtitle {
+  color: #5b21b6 !important;
+  font-weight: 900 !important;
+}
+
+[data-system-theme="gameshow"] .rk-stage-meta-label {
+  color: #374151 !important;
+  font-weight: 800 !important;
+}
+
+[data-system-theme="gameshow"] .rk-stage-status-badge,
+[data-system-theme="neopop"] .rk-stage-status-badge {
+  border: 1.5px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+[data-system-theme="light"] .rk-stage-diff-badge {
+  background: #e0f2fe !important;
+  color: #0369a1 !important;
+  border-color: #7dd3fc !important;
+}
+
+[data-system-theme="gameshow"] .rk-stage-diff-badge,
+[data-system-theme="neopop"] .rk-stage-diff-badge {
+  background: #ede9fe !important;
+  color: #4c1d95 !important;
+  border: 1.5px solid #111827 !important;
+  font-weight: 800 !important;
+}
+
+[data-system-theme="light"] .rk-stage-close-btn,
+[data-system-theme="gameshow"] .rk-stage-close-btn,
+[data-system-theme="neopop"] .rk-stage-close-btn {
+  background: #f1f5f9 !important;
+  color: #111827 !important;
+  border: 1.5px solid rgba(17, 24, 39, 0.25) !important;
+}
+
+/* Caixa Melhor Nota & Estrelas */
+[data-system-theme="light"] .rk-stage-score-box {
+  background: #f8fafc !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+}
+
+[data-system-theme="gameshow"] .rk-stage-score-box,
+[data-system-theme="neopop"] .rk-stage-score-box {
+  background: #fefce8 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.16) !important;
+}
+
+[data-system-theme="neopop"] .rk-stage-score-box {
+  background: #f8fafc !important;
+}
+
+[data-system-theme="light"] .rk-stage-star-empty,
+[data-system-theme="gameshow"] .rk-stage-star-empty,
+[data-system-theme="neopop"] .rk-stage-star-empty {
+  color: #94a3b8 !important;
+}
+
+/* Contadores Questões & Flashcards */
+[data-system-theme="light"] .rk-stage-stat-q {
+  background: #f0f9ff !important;
+  border: 1px solid #bae6fd !important;
+}
+[data-system-theme="light"] .rk-stage-stat-q .rk-stage-stat-icon {
+  background: #e0f2fe !important;
+  color: #0284c7 !important;
+}
+[data-system-theme="light"] .rk-stage-stat-f {
+  background: #fff7ed !important;
+  border: 1px solid #fed7aa !important;
+}
+[data-system-theme="light"] .rk-stage-stat-f .rk-stage-stat-icon {
+  background: #ffedd5 !important;
+  color: #ea580c !important;
+}
+
+[data-system-theme="gameshow"] .rk-stage-stat-q,
+[data-system-theme="neopop"] .rk-stage-stat-q {
+  background: #f0f9ff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.14) !important;
+}
+[data-system-theme="gameshow"] .rk-stage-stat-q .rk-stage-stat-icon,
+[data-system-theme="neopop"] .rk-stage-stat-q .rk-stage-stat-icon {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-stage-stat-f,
+[data-system-theme="neopop"] .rk-stage-stat-f {
+  background: #fff7ed !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.14) !important;
+}
+[data-system-theme="gameshow"] .rk-stage-stat-f .rk-stage-stat-icon,
+[data-system-theme="neopop"] .rk-stage-stat-f .rk-stage-stat-icon {
+  background: #ea580c !important;
+  color: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+}
+
+/* Checkpoint Parcial (Temas Claros) */
+[data-system-theme="light"] .rk-stage-checkpoint-box,
+[data-system-theme="gameshow"] .rk-stage-checkpoint-box,
+[data-system-theme="neopop"] .rk-stage-checkpoint-box {
+  background: #eff6ff !important;
+  border: 2px solid #0284c7 !important;
+}
+[data-system-theme="gameshow"] .rk-stage-checkpoint-box,
+[data-system-theme="neopop"] .rk-stage-checkpoint-box {
+  border-color: #111827 !important;
+}
+[data-system-theme="light"] .rk-stage-checkpoint-title,
+[data-system-theme="gameshow"] .rk-stage-checkpoint-title,
+[data-system-theme="neopop"] .rk-stage-checkpoint-title {
   color: #0369a1 !important;
 }
-
-[data-system-theme="light"] .rk-map-aside .text-amber-200,
-[data-system-theme="gameshow"] .rk-map-aside .text-amber-200,
-[data-system-theme="neopop"] .rk-map-aside .text-amber-200,
-[data-system-theme="light"] .rk-map-aside .text-amber-300,
-[data-system-theme="gameshow"] .rk-map-aside .text-amber-300,
-[data-system-theme="neopop"] .rk-map-aside .text-amber-300,
-[data-system-theme="light"] .rk-map-aside .text-amber-100,
-[data-system-theme="gameshow"] .rk-map-aside .text-amber-100,
-[data-system-theme="neopop"] .rk-map-aside .text-amber-100,
-[data-system-theme="light"] .rk-map-drawer .text-amber-200,
-[data-system-theme="gameshow"] .rk-map-drawer .text-amber-200,
-[data-system-theme="neopop"] .rk-map-drawer .text-amber-200,
-[data-system-theme="light"] .rk-map-drawer .text-amber-300,
-[data-system-theme="gameshow"] .rk-map-drawer .text-amber-300,
-[data-system-theme="neopop"] .rk-map-drawer .text-amber-300 {
-  color: #92400e !important;
+[data-system-theme="light"] .rk-stage-checkpoint-pct,
+[data-system-theme="gameshow"] .rk-stage-checkpoint-pct,
+[data-system-theme="neopop"] .rk-stage-checkpoint-pct,
+[data-system-theme="light"] .rk-stage-checkpoint-desc,
+[data-system-theme="gameshow"] .rk-stage-checkpoint-desc,
+[data-system-theme="neopop"] .rk-stage-checkpoint-desc,
+[data-system-theme="light"] .rk-stage-checkpoint-desc strong,
+[data-system-theme="gameshow"] .rk-stage-checkpoint-desc strong,
+[data-system-theme="neopop"] .rk-stage-checkpoint-desc strong {
+  color: #0f172a !important;
 }
 
-[data-system-theme="light"] .rk-map-aside .text-emerald-300,
-[data-system-theme="gameshow"] .rk-map-aside .text-emerald-300,
-[data-system-theme="neopop"] .rk-map-aside .text-emerald-300,
-[data-system-theme="light"] .rk-map-drawer .text-emerald-300,
-[data-system-theme="gameshow"] .rk-map-drawer .text-emerald-300,
-[data-system-theme="neopop"] .rk-map-drawer .text-emerald-300 {
-  color: #047857 !important;
+/* Bloco Rumo a Especialista (Refinado por Tema) */
+[data-system-theme="light"] .rk-stage-specialist-box {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+  border: 1.5px solid #f59e0b !important;
+}
+[data-system-theme="light"] .rk-stage-specialist-title {
+  color: #b45309 !important;
+  font-weight: 900 !important;
+}
+[data-system-theme="light"] .rk-stage-specialist-count {
+  color: #78350f !important;
+}
+[data-system-theme="light"] .rk-stage-specialist-desc {
+  color: #1e293b !important;
+  font-weight: 500 !important;
 }
 
-/* Estrelas vazias visíveis em "Melhor Nota" */
-[data-system-theme="light"] .rk-map-aside svg.text-slate-600,
-[data-system-theme="gameshow"] .rk-map-aside svg.text-slate-600,
-[data-system-theme="neopop"] .rk-map-aside svg.text-slate-600,
-[data-system-theme="light"] .rk-map-aside svg[class*="text-white/"],
-[data-system-theme="gameshow"] .rk-map-aside svg[class*="text-white/"],
-[data-system-theme="neopop"] .rk-map-aside svg[class*="text-white/"] {
-  color: #cbd5e1 !important;
+[data-system-theme="gameshow"] .rk-stage-specialist-box,
+[data-system-theme="neopop"] .rk-stage-specialist-box {
+  background: linear-gradient(135deg, #fef9c3 0%, #fde68a 100%) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.18) !important;
+}
+[data-system-theme="gameshow"] .rk-stage-specialist-title,
+[data-system-theme="neopop"] .rk-stage-specialist-title {
+  color: #4c1d95 !important;
+  font-weight: 900 !important;
+}
+[data-system-theme="gameshow"] .rk-stage-specialist-count,
+[data-system-theme="neopop"] .rk-stage-specialist-count {
+  color: #111827 !important;
+  font-weight: 900 !important;
+}
+[data-system-theme="gameshow"] .rk-stage-specialist-desc,
+[data-system-theme="neopop"] .rk-stage-specialist-desc {
+  color: #1f2937 !important;
+  font-weight: 600 !important;
+}
+[data-system-theme="gameshow"] .rk-stage-specialist-bar,
+[data-system-theme="neopop"] .rk-stage-specialist-bar {
+  background: linear-gradient(90deg, #6d28d9 0%, #9333ea 100%) !important;
 }
 
-/* 3. BOTÃO PRINCIPAL DE AÇÃO ("Iniciar Questões / Flashcards / Mix") POR TEMA */
-[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-aside button[class*="bg-gradient-to-"],
-[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-drawer button[class*="bg-gradient-to-"] {
+[data-system-theme="light"] .rk-stage-progress-track,
+[data-system-theme="gameshow"] .rk-stage-progress-track,
+[data-system-theme="neopop"] .rk-stage-progress-track {
+  background: rgba(15, 23, 42, 0.14) !important;
+  height: 7px !important;
+}
+
+/* Botão Principal ("Iniciar Fase Completa / Questões / Flashcards") por Tema */
+[data-system-theme="light"] .rk-stage-primary-btn {
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid #075985 !important;
+  box-shadow: 0 8px 20px -6px rgba(3, 105, 161, 0.5) !important;
+}
+
+[data-system-theme="gameshow"] .rk-stage-primary-btn,
+[data-system-theme="neopop"] .rk-stage-primary-btn {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 4px 0 #111827 !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease !important;
+}
+[data-system-theme="gameshow"] .rk-stage-primary-btn[data-specialist="true"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-stage-primary-btn:hover,
+[data-system-theme="neopop"] .rk-stage-primary-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 #111827 !important;
+  filter: none !important;
+}
+[data-system-theme="gameshow"] .rk-stage-primary-btn:active,
+[data-system-theme="neopop"] .rk-stage-primary-btn:active {
+  transform: translateY(2px) !important;
+  box-shadow: 0 1px 0 #111827 !important;
+}
+
+[data-system-theme="duel"] .rk-stage-primary-btn,
+[data-system-theme="cyber"] .rk-stage-primary-btn {
   background: var(--rk-btn-bg) !important;
   color: var(--rk-btn-text) !important;
   border: var(--rk-btn-border) !important;
   box-shadow: var(--rk-btn-shadow) !important;
+}
+
+/* Botões Secundários ("Questões (X)" e "Cards (X)") */
+[data-system-theme="light"] .rk-stage-sec-q {
+  background: #f0f9ff !important;
+  border: 1.5px solid #7dd3fc !important;
+  color: #0369a1 !important;
+  font-weight: 800 !important;
+}
+[data-system-theme="light"] .rk-stage-sec-q:hover {
+  background: #e0f2fe !important;
+}
+[data-system-theme="light"] .rk-stage-sec-f {
+  background: #fff7ed !important;
+  border: 1.5px solid #fdba74 !important;
+  color: #c2410c !important;
+  font-weight: 800 !important;
+}
+[data-system-theme="light"] .rk-stage-sec-f:hover {
+  background: #ffedd5 !important;
+}
+
+[data-system-theme="gameshow"] .rk-stage-sec-btn,
+[data-system-theme="neopop"] .rk-stage-sec-btn {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+  font-weight: 800 !important;
   transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease !important;
 }
-
-[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-aside button[class*="bg-gradient-to-"]:hover:not(:disabled),
-[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-drawer button[class*="bg-gradient-to-"]:hover:not(:disabled) {
-  background: var(--rk-btn-hover-bg) !important;
+[data-system-theme="gameshow"] .rk-stage-sec-btn:hover,
+[data-system-theme="neopop"] .rk-stage-sec-btn:hover {
   transform: translateY(-1px);
+  box-shadow: 0 4px 0 #111827 !important;
 }
-
-[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-aside button[class*="bg-gradient-to-"]:active:not(:disabled),
-[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-drawer button[class*="bg-gradient-to-"]:active:not(:disabled) {
+[data-system-theme="gameshow"] .rk-stage-sec-btn:active,
+[data-system-theme="neopop"] .rk-stage-sec-btn:active {
   transform: translateY(2px);
   box-shadow: 0 1px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-stage-sec-q,
+[data-system-theme="neopop"] .rk-stage-sec-q {
+  background: #e0f2fe !important;
+  color: #075985 !important;
+}
+[data-system-theme="gameshow"] .rk-stage-sec-f,
+[data-system-theme="neopop"] .rk-stage-sec-f {
+  background: #ffedd5 !important;
+  color: #9a3412 !important;
+}
+
+[data-system-theme="duel"] .rk-stage-card,
+[data-system-theme="cyber"] .rk-stage-card {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-card-border) !important;
+  box-shadow: var(--rk-card-shadow) !important;
+}
+[data-system-theme="duel"] .rk-stage-sec-btn,
+[data-system-theme="cyber"] .rk-stage-sec-btn {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: var(--rk-pill-border) !important;
+}
+
+/* Estado Bloqueado, Reset, Rodadas e Legenda Inferior */
+[data-system-theme="light"] .rk-stage-locked-box,
+[data-system-theme="gameshow"] .rk-stage-locked-box,
+[data-system-theme="neopop"] .rk-stage-locked-box {
+  background: #f1f5f9 !important;
+  border: 1.5px solid rgba(15, 23, 42, 0.2) !important;
+  color: #475569 !important;
+}
+
+[data-system-theme="light"] .rk-stage-runs-footer,
+[data-system-theme="gameshow"] .rk-stage-runs-footer,
+[data-system-theme="neopop"] .rk-stage-runs-footer {
+  border-top-color: rgba(15, 23, 42, 0.14) !important;
+  color: #047857 !important;
+}
+
+[data-system-theme="gameshow"] .rk-map-aside > div:last-child span,
+[data-system-theme="neopop"] .rk-map-aside > div:last-child span,
+[data-system-theme="light"] .rk-map-aside > div:last-child span {
+  color: #111827 !important;
+  font-weight: 700 !important;
+}
+[data-system-theme="gameshow"] .rk-map-aside > div:last-child [class*="bg-amber-"],
+[data-system-theme="neopop"] .rk-map-aside > div:last-child [class*="bg-amber-"] {
+  background-color: #facc15 !important;
+  border: 1.5px solid #111827 !important;
+}
+
+/* ========================================================= */
+/* 3. CONTROLES DO MAPA: RADAR, ZOOM, FASE ATUAL, BÚSSOLA    */
+/* ========================================================= */
+
+/* Radar da Ilha (Desktop) seguindo cada tema */
+[data-system-theme="light"] [data-map-hud="minimap"] {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border: 1px solid rgba(15, 23, 42, 0.16) !important;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18) !important;
+  backdrop-filter: none !important;
+}
+[data-system-theme="light"] [data-map-hud="minimap"] .rk-minimap-title {
+  color: #0f172a !important;
+}
+[data-system-theme="light"] [data-map-hud="minimap"] .rk-minimap-canvas {
+  border: 1px solid rgba(15, 23, 42, 0.18) !important;
+}
+
+[data-system-theme="gameshow"] [data-map-hud="minimap"] {
+  background: #ffffff !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 4px 0 #111827 !important;
+  backdrop-filter: none !important;
+}
+[data-system-theme="gameshow"] [data-map-hud="minimap"] .rk-minimap-title {
+  color: #4c1d95 !important;
+}
+[data-system-theme="gameshow"] [data-map-hud="minimap"] .rk-minimap-canvas {
+  border: 2px solid #111827 !important;
+}
+
+[data-system-theme="neopop"] [data-map-hud="minimap"] {
+  background: #ffffff !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 0 4px 0 #14b8a6, 0 6px 0 #0f172a !important;
+  backdrop-filter: none !important;
+}
+[data-system-theme="neopop"] [data-map-hud="minimap"] .rk-minimap-title {
+  color: #0f172a !important;
+}
+[data-system-theme="neopop"] [data-map-hud="minimap"] .rk-minimap-canvas {
+  border: 2px solid #0f172a !important;
+}
+
+[data-system-theme="duel"] [data-map-hud="minimap"],
+[data-system-theme="cyber"] [data-map-hud="minimap"] {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-card-border) !important;
+  box-shadow: var(--rk-card-shadow) !important;
+  backdrop-filter: none !important;
+}
+[data-system-theme="duel"] [data-map-hud="minimap"] .rk-minimap-title,
+[data-system-theme="cyber"] [data-map-hud="minimap"] .rk-minimap-title {
+  color: var(--rk-accent-text) !important;
+}
+
+/* Zoom, Setas < 01/15 >, Ilhas e Fase Atual */
+[data-system-theme="light"] [data-map-hud="zoom-group"],
+[data-system-theme="light"] [data-map-hud="islands"] {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border: 1px solid rgba(15, 23, 42, 0.16) !important;
+  color: #0f172a !important;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16) !important;
+  backdrop-filter: none !important;
+}
+[data-system-theme="light"] [data-map-hud="zoom-group"] button,
+[data-system-theme="light"] [data-map-hud="zoom-group"] span {
+  color: #0f172a !important;
+}
+[data-system-theme="light"] [data-map-hud="current-stage"] {
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px rgba(3, 105, 161, 0.28) !important;
+  backdrop-filter: none !important;
+}
+
+[data-system-theme="gameshow"] [data-map-hud="zoom-group"],
+[data-system-theme="gameshow"] [data-map-hud="islands"],
+[data-system-theme="neopop"] [data-map-hud="zoom-group"],
+[data-system-theme="neopop"] [data-map-hud="islands"] {
+  background: var(--rk-card-bg, #ffffff) !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+  backdrop-filter: none !important;
+}
+[data-system-theme="gameshow"] [data-map-hud="zoom-group"] button,
+[data-system-theme="gameshow"] [data-map-hud="zoom-group"] span,
+[data-system-theme="neopop"] [data-map-hud="zoom-group"] button,
+[data-system-theme="neopop"] [data-map-hud="zoom-group"] span {
+  color: #111827 !important;
+  font-weight: 800 !important;
+}
+[data-system-theme="gameshow"] [data-map-hud="islands"] svg,
+[data-system-theme="neopop"] [data-map-hud="islands"] svg {
+  color: #6d28d9 !important;
+}
+[data-system-theme="gameshow"] [data-map-hud="current-stage"] {
+  background: #facc15 !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  font-weight: 900 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+  backdrop-filter: none !important;
+}
+[data-system-theme="neopop"] [data-map-hud="current-stage"] {
+  background: #6d28d9 !important;
+  border: 2px solid #0f172a !important;
+  color: #ffffff !important;
+  font-weight: 900 !important;
+  box-shadow: 0 3px 0 #0f172a !important;
+  backdrop-filter: none !important;
+}
+
+[data-system-theme="duel"] [data-map-hud="zoom-group"],
+[data-system-theme="duel"] [data-map-hud="islands"],
+[data-system-theme="cyber"] [data-map-hud="zoom-group"],
+[data-system-theme="cyber"] [data-map-hud="islands"] {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-pill-border) !important;
+  color: var(--color-texto) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+  backdrop-filter: none !important;
+}
+[data-system-theme="duel"] [data-map-hud="current-stage"],
+[data-system-theme="cyber"] [data-map-hud="current-stage"] {
+  background: var(--rk-btn-bg) !important;
+  border: var(--rk-btn-border) !important;
+  color: var(--rk-btn-text) !important;
+  font-weight: 800 !important;
+  box-shadow: var(--rk-btn-shadow) !important;
+  backdrop-filter: none !important;
+}
+
+/* Rosa dos Ventos: anel preto fixo + mostrador central seguindo cada tema */
+[data-system-theme="light"] [data-map-hud="compass"] {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.24) !important;
+}
+[data-system-theme="gameshow"] [data-map-hud="compass"],
+[data-system-theme="neopop"] [data-map-hud="compass"] {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 4px 0 #111827 !important;
+}
+[data-system-theme="duel"] [data-map-hud="compass"],
+[data-system-theme="cyber"] [data-map-hud="compass"] {
+  background: var(--rk-card-bg) !important;
+  color: var(--color-texto) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+}
+
+/* ========================================================= */
+/* 8.17D CENTRAL DE TEMAS (2 GUIAS) & SCROLLBAR OCULTA       */
+/* (Mantém o Tema Escuro 100% original em glassmorphism)     */
+/* ========================================================= */
+
+/* Utilitário blindado para ocultar scrollbar horizontal mesmo durante arraste */
+.rk-hide-scroll {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.rk-hide-scroll::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* 1. TEMA CLARO (Executivo Navy + Cartões Limpos) */
+[data-system-theme="light"] .rk-tm-shell {
+  background: #f8fafc !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 28px 70px rgba(15, 23, 42, 0.28) !important;
+  color: #0f172a !important;
+}
+
+[data-system-theme="light"] .rk-tm-header {
+  background: linear-gradient(135deg, #121f38 0%, #1b2f52 100%) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.2) !important;
+  color: #ffffff !important;
+}
+[data-system-theme="light"] .rk-tm-header-icon {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+[data-system-theme="light"] .rk-tm-header-icon svg { color: #38bdf8 !important; }
+[data-system-theme="light"] .rk-tm-kicker { color: #7dd3fc !important; }
+[data-system-theme="light"] .rk-tm-title { color: #ffffff !important; }
+[data-system-theme="light"] .rk-tm-close-btn {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16) !important;
+}
+[data-system-theme="light"] .rk-tm-restore-btn {
+  background: #fef3c7 !important;
+  color: #92400e !important;
+  border: 1px solid #f59e0b !important;
+}
+
+[data-system-theme="light"] .rk-tm-tabs-bar,
+[data-system-theme="light"] .rk-tm-filters-bar {
+  background: #eef2f7 !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+}
+[data-system-theme="light"] .rk-tm-tab {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  color: #475569 !important;
+}
+[data-system-theme="light"] .rk-tm-tab[data-active="true"] {
+  background: #0284c7 !important;
+  border-color: #0369a1 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.28) !important;
+}
+[data-system-theme="light"] .rk-tm-tab[data-active="true"] .rk-tm-tab-pill {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+}
+
+[data-system-theme="light"] .rk-tm-filter-chip {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  color: #334155 !important;
+}
+[data-system-theme="light"] .rk-tm-filter-chip[data-active="true"] {
+  background: #0284c7 !important;
+  border-color: #0369a1 !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.24) !important;
+}
+
+[data-system-theme="light"] .rk-tm-body {
+  background: #f1f5f9 !important;
+}
+[data-system-theme="light"] .rk-tm-card {
+  background: #ffffff !important;
+  border: 1.5px solid rgba(15, 23, 42, 0.11) !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05) !important;
+}
+[data-system-theme="light"] .rk-tm-card:hover {
+  border-color: rgba(2, 132, 199, 0.5) !important;
+  transform: translateY(-1px);
+}
+[data-system-theme="light"] .rk-tm-card[data-selected="true"] {
+  background: #f0f9ff !important;
+  border: 2px solid #0284c7 !important;
+  box-shadow: 0 8px 20px rgba(2, 132, 199, 0.16) !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+[data-system-theme="light"] .rk-tm-card-title { color: #0f172a !important; }
+[data-system-theme="light"] .rk-tm-card-sub { color: #475569 !important; }
+[data-system-theme="light"] .rk-tm-polarity-icon {
+  background: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: #334155 !important;
+}
+[data-system-theme="light"] .rk-tm-footer {
+  background: #ffffff !important;
+  border-top-color: rgba(15, 23, 42, 0.1) !important;
+  color: #475569 !important;
+}
+[data-system-theme="light"] .rk-tm-footer-strong { color: #0f172a !important; }
+[data-system-theme="light"] .rk-tm-footer-tag { color: #64748b !important; }
+[data-system-theme="light"] .rk-tm-empty-cta {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+  border-color: #0369a1 !important;
+}
+
+/* 2. TEMAS 3D ESTILIZADOS (Palco Quiz Show & Neo-Pop HQ) */
+[data-system-theme="gameshow"] .rk-tm-shell,
+[data-system-theme="neopop"] .rk-tm-shell {
+  background: var(--rk-modal-bg) !important;
+  border: var(--rk-modal-border) !important;
+  box-shadow: var(--rk-modal-shadow) !important;
+  color: #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-tm-header,
+[data-system-theme="neopop"] .rk-tm-header {
+  background: var(--rk-header-bg) !important;
+  border-bottom: var(--rk-header-border) !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-tm-header-icon,
+[data-system-theme="neopop"] .rk-tm-header-icon {
+  background: var(--rk-fab-bg) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-header-icon svg { color: #111827 !important; }
+[data-system-theme="neopop"] .rk-tm-header-icon svg { color: #ffffff !important; }
+[data-system-theme="gameshow"] .rk-tm-kicker,
+[data-system-theme="neopop"] .rk-tm-kicker {
+  color: var(--rk-header-subtext) !important;
+}
+[data-system-theme="gameshow"] .rk-tm-title,
+[data-system-theme="neopop"] .rk-tm-title {
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-tm-close-btn,
+[data-system-theme="neopop"] .rk-tm-close-btn {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-restore-btn,
+[data-system-theme="neopop"] .rk-tm-restore-btn {
+  background: #facc15 !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+  font-weight: 800 !important;
+}
+
+[data-system-theme="gameshow"] .rk-tm-tabs-bar,
+[data-system-theme="neopop"] .rk-tm-tabs-bar {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-filters-bar,
+[data-system-theme="neopop"] .rk-tm-filters-bar {
+  background: var(--rk-modal-bg) !important;
+  border-bottom: 2px solid rgba(17, 24, 39, 0.18) !important;
+}
+
+[data-system-theme="gameshow"] .rk-tm-tab,
+[data-system-theme="neopop"] .rk-tm-tab {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-tab[data-active="true"],
+[data-system-theme="neopop"] .rk-tm-tab[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-tab[data-active="true"] .rk-tm-tab-pill,
+[data-system-theme="neopop"] .rk-tm-tab[data-active="true"] .rk-tm-tab-pill {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-tm-filter-chip,
+[data-system-theme="neopop"] .rk-tm-filter-chip {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+  font-weight: 800 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-filter-chip[data-active="true"],
+[data-system-theme="neopop"] .rk-tm-filter-chip[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-tm-body,
+[data-system-theme="neopop"] .rk-tm-body {
+  background: var(--rk-modal-body-bg) !important;
+}
+
+[data-system-theme="gameshow"] .rk-tm-card,
+[data-system-theme="neopop"] .rk-tm-card {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 4px 0 rgba(17, 24, 39, 0.85) !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-card:hover,
+[data-system-theme="neopop"] .rk-tm-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-card[data-selected="true"] {
+  background: #fef9c3 !important;
+  border: 2.5px solid #4c1d95 !important;
+  box-shadow: 0 5px 0 #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-tm-card[data-selected="true"] {
+  background: #f5f3ff !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 0 5px 0 #6d28d9, 0 7px 0 #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-tm-island-preview,
+[data-system-theme="neopop"] .rk-tm-island-preview,
+[data-system-theme="gameshow"] .rk-tm-sys-preview,
+[data-system-theme="neopop"] .rk-tm-sys-preview {
+  border: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-check-badge,
+[data-system-theme="neopop"] .rk-tm-check-badge {
+  background: #facc15 !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-card-title,
+[data-system-theme="neopop"] .rk-tm-card-title { color: #111827 !important; }
+[data-system-theme="gameshow"] .rk-tm-card-sub,
+[data-system-theme="neopop"] .rk-tm-card-sub { color: #475569 !important; }
+[data-system-theme="gameshow"] .rk-tm-polarity-icon,
+[data-system-theme="neopop"] .rk-tm-polarity-icon {
+  background: #f3f4f6 !important;
+  border: 1.5px solid #111827 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-empty-icon,
+[data-system-theme="neopop"] .rk-tm-empty-icon {
+  background: var(--rk-btn-bg) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-empty-icon svg,
+[data-system-theme="neopop"] .rk-tm-empty-icon svg { color: #ffffff !important; }
+[data-system-theme="gameshow"] .rk-tm-empty-cta,
+[data-system-theme="neopop"] .rk-tm-empty-cta {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-footer,
+[data-system-theme="neopop"] .rk-tm-footer {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-top: 2px solid #111827 !important;
+  color: #374151 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-footer-strong,
+[data-system-theme="neopop"] .rk-tm-footer-strong { color: #111827 !important; }
+[data-system-theme="gameshow"] .rk-tm-footer-tag,
+[data-system-theme="neopop"] .rk-tm-footer-tag { color: #4c1d95 !important; font-weight: 800 !important; }
+
+/* 3. TEMAS ESCUROS ESTILIZADOS (Desafio Arcade & Cyber Focus) */
+[data-system-theme="duel"] .rk-tm-shell,
+[data-system-theme="cyber"] .rk-tm-shell {
+  background: var(--rk-modal-bg) !important;
+  border: var(--rk-modal-border) !important;
+  box-shadow: var(--rk-modal-shadow) !important;
+}
+[data-system-theme="duel"] .rk-tm-header,
+[data-system-theme="cyber"] .rk-tm-header {
+  background: var(--rk-header-bg) !important;
+  border-bottom: var(--rk-header-border) !important;
+}
+[data-system-theme="duel"] .rk-tm-tabs-bar,
+[data-system-theme="cyber"] .rk-tm-tabs-bar,
+[data-system-theme="duel"] .rk-tm-filters-bar,
+[data-system-theme="cyber"] .rk-tm-filters-bar,
+[data-system-theme="duel"] .rk-tm-footer,
+[data-system-theme="cyber"] .rk-tm-footer {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-tm-tab[data-active="true"],
+[data-system-theme="cyber"] .rk-tm-tab[data-active="true"],
+[data-system-theme="duel"] .rk-tm-filter-chip[data-active="true"],
+[data-system-theme="cyber"] .rk-tm-filter-chip[data-active="true"] {
+  background: var(--rk-accent-soft) !important;
+  border-color: var(--rk-accent) !important;
+  color: var(--rk-accent-text) !important;
+}
+[data-system-theme="duel"] .rk-tm-card,
+[data-system-theme="cyber"] .rk-tm-card {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-card-border) !important;
+}
+[data-system-theme="duel"] .rk-tm-card[data-selected="true"],
+[data-system-theme="cyber"] .rk-tm-card[data-selected="true"] {
+  border-color: var(--rk-accent) !important;
+  box-shadow: var(--rk-card-hover-shadow) !important;
+}
+
+/* ========================================================= */
+/* 8.18 MODAIS DA GAMIFICAÇÃO (REGRAS, CONQUISTAS, BUILDER)  */
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+/* Scrollbar invisível no mobile (< 768px) com arraste natural, fina no desktop */
+.rk-gm-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.rk-gm-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.rk-gm-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 999px;
+}
+.rk-gm-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.5);
+}
+
+@media (max-width: 767px) {
+  .rk-gm-scroll,
+  .rk-gamified-scroll {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+  .rk-gm-scroll::-webkit-scrollbar,
+  .rk-gamified-scroll::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+}
+
+/* 1. TEMA CLARO (Executivo Navy + Cartões Limpos) */
+[data-system-theme="light"] .rk-gm-header-icon {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow: none !important;
+}
+[data-system-theme="light"] .rk-gm-tabs-bar {
+  background: #eef2f7 !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+}
+[data-system-theme="light"] .rk-gm-tab {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  color: #475569 !important;
+}
+[data-system-theme="light"] .rk-gm-tab[data-active="true"] {
+  background: #0284c7 !important;
+  border-color: #0369a1 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25) !important;
+}
+[data-system-theme="light"] .rk-gm-body {
+  background: #f1f5f9 !important;
+}
+[data-system-theme="light"] .rk-gm-section {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.11) !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04) !important;
+}
+[data-system-theme="light"] .rk-gm-footer {
+  background: #ffffff !important;
+  border-top-color: rgba(15, 23, 42, 0.1) !important;
+}
+[data-system-theme="light"] .rk-gm-btn-ghost {
+  background: #f1f5f9 !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  color: #334155 !important;
+}
+
+/* 2. TEMAS 3D ESTILIZADOS (Palco Quiz Show & Neo-Pop HQ) */
+[data-system-theme="gameshow"] .rk-gm-header-icon,
+[data-system-theme="neopop"] .rk-gm-header-icon {
+  background: var(--rk-fab-bg) !important;
+  color: var(--rk-fab-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-header-icon svg,
+[data-system-theme="neopop"] .rk-gm-header-icon svg {
+  color: var(--rk-fab-text) !important;
+}
+[data-system-theme="gameshow"] .rk-gm-header-title,
+[data-system-theme="neopop"] .rk-gm-header-title {
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-gm-header-sub,
+[data-system-theme="neopop"] .rk-gm-header-sub {
+  color: var(--rk-header-subtext) !important;
+}
+
+/* Faixa de abas equilibrada (ativa roxa 3D + inativa branca 3D) */
+[data-system-theme="gameshow"] .rk-gm-tabs-bar,
+[data-system-theme="neopop"] .rk-gm-tabs-bar {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-tab,
+[data-system-theme="neopop"] .rk-gm-tab {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-tab[data-active="true"],
+[data-system-theme="neopop"] .rk-gm-tab[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+
+/* Seções, inputs, subcards e prévia em contorno uniforme */
+[data-system-theme="gameshow"] .rk-gm-section,
+[data-system-theme="neopop"] .rk-gm-section {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 4px 0 rgba(17, 24, 39, 0.16) !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-input,
+[data-system-theme="neopop"] .rk-gm-input,
+[data-system-theme="gameshow"] .rk-gm-subcard,
+[data-system-theme="neopop"] .rk-gm-subcard,
+[data-system-theme="gameshow"] .rk-gm-preview-box,
+[data-system-theme="neopop"] .rk-gm-preview-box {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: none !important;
+}
+[data-system-theme="gameshow"] .rk-gm-preview-box {
+  background: #fefce8 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-preview-chip,
+[data-system-theme="neopop"] .rk-gm-preview-chip {
+  background: #ede9fe !important;
+  color: #4c1d95 !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-level-tag,
+[data-system-theme="neopop"] .rk-gm-level-tag {
+  color: #6d28d9 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-dashed-btn,
+[data-system-theme="neopop"] .rk-gm-dashed-btn {
+  border-color: #6d28d9 !important;
+  color: #4c1d95 !important;
+  background: #f5f3ff !important;
+}
+
+/* Cards de Perfil de Dificuldade e Jornada Ativa */
+[data-system-theme="gameshow"] .rk-gm-choice,
+[data-system-theme="neopop"] .rk-gm-choice,
+[data-system-theme="gameshow"] .rk-gm-journey-card,
+[data-system-theme="neopop"] .rk-gm-journey-card {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.8) !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-choice[data-active="true"],
+[data-system-theme="gameshow"] .rk-gm-journey-card[data-active="true"] {
+  background: #fef9c3 !important;
+  border: 2.5px solid #4c1d95 !important;
+  box-shadow: 0 4px 0 #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-gm-choice[data-active="true"],
+[data-system-theme="neopop"] .rk-gm-journey-card[data-active="true"] {
+  background: #f5f3ff !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 0 4px 0 #6d28d9, 0 6px 0 #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-gm-choice-check,
+[data-system-theme="neopop"] .rk-gm-choice-check {
+  color: #6d28d9 !important;
+}
+
+/* Botões segmentados (Lotes, Conclusão, Desbloqueio) uniformes em 3D */
+[data-system-theme="gameshow"] .rk-gm-segment,
+[data-system-theme="neopop"] .rk-gm-segment {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-segment[data-active="true"][data-tone="primary"],
+[data-system-theme="neopop"] .rk-gm-segment[data-active="true"][data-tone="primary"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-segment[data-active="true"][data-tone="emerald"],
+[data-system-theme="neopop"] .rk-gm-segment[data-active="true"][data-tone="emerald"] {
+  background: #10b981 !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-segment[data-active="true"][data-tone="amber"],
+[data-system-theme="neopop"] .rk-gm-segment[data-active="true"][data-tone="amber"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-segment[data-active="true"] .rk-gm-segment-sub,
+[data-system-theme="neopop"] .rk-gm-segment[data-active="true"] .rk-gm-segment-sub {
+  color: inherit !important;
+  opacity: 0.88 !important;
+}
+
+/* Toggles inteligentes (Rebalanceamento / Embaralhar) */
+[data-system-theme="gameshow"] .rk-gm-toggle-row,
+[data-system-theme="neopop"] .rk-gm-toggle-row {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.16) !important;
+}
+[data-system-theme="gameshow"] .rk-gm-status-pill,
+[data-system-theme="neopop"] .rk-gm-status-pill {
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-status-pill[data-on="true"],
+[data-system-theme="neopop"] .rk-gm-status-pill[data-on="true"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+
+/* Botões de Ação, Badges e Rodapé 3D */
+[data-system-theme="gameshow"] .rk-gm-btn-primary,
+[data-system-theme="neopop"] .rk-gm-btn-primary {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-btn-accent,
+[data-system-theme="neopop"] .rk-gm-btn-accent {
+  background: #facc15 !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-btn-ghost,
+[data-system-theme="neopop"] .rk-gm-btn-ghost {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-badge,
+[data-system-theme="neopop"] .rk-gm-badge {
+  background: #ede9fe !important;
+  color: #4c1d95 !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-badge-active,
+[data-system-theme="neopop"] .rk-gm-badge-active {
+  background: #10b981 !important;
+  color: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-footer,
+[data-system-theme="neopop"] .rk-gm-footer {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-top: 2px solid #111827 !important;
+}
+
+/* 3. TEMAS ESCUROS ESTILIZADOS (Desafio Arcade & Cyber Focus) */
+[data-system-theme="duel"] .rk-gm-tabs-bar,
+[data-system-theme="cyber"] .rk-gm-tabs-bar,
+[data-system-theme="duel"] .rk-gm-footer,
+[data-system-theme="cyber"] .rk-gm-footer {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-gm-tab[data-active="true"],
+[data-system-theme="cyber"] .rk-gm-tab[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border-color: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-gm-section,
+[data-system-theme="cyber"] .rk-gm-section,
+[data-system-theme="duel"] .rk-gm-choice,
+[data-system-theme="cyber"] .rk-gm-choice,
+[data-system-theme="duel"] .rk-gm-journey-card,
+[data-system-theme="cyber"] .rk-gm-journey-card {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-gm-choice[data-active="true"],
+[data-system-theme="cyber"] .rk-gm-choice[data-active="true"],
+[data-system-theme="duel"] .rk-gm-journey-card[data-active="true"],
+[data-system-theme="cyber"] .rk-gm-journey-card[data-active="true"] {
+  border-color: var(--rk-accent) !important;
+  background: var(--rk-accent-soft) !important;
+}
+[data-system-theme="duel"] .rk-gm-btn-primary,
+[data-system-theme="cyber"] .rk-gm-btn-primary {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-btn-shadow) !important;
+}
+
+/* ========================================================= */
+/* 8.18B SALA DE CONQUISTAS & MISSÕES (INDICADORES & CARDS)  */
+/* ========================================================= */
+
+/* Tema Claro: faixa de KPIs, medalhas e missões limpas */
+[data-system-theme="light"] .rk-gm-kpi-bar {
+  background: #e8edf5 !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+}
+[data-system-theme="light"] .rk-gm-kpi-card,
+[data-system-theme="light"] .rk-gm-mission-card,
+[data-system-theme="light"] .rk-gm-empty-card {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04) !important;
+}
+[data-system-theme="light"] .rk-gm-medal-card[data-unlocked="false"] {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.11) !important;
+  opacity: 0.86 !important;
+}
+
+/* Palco Quiz Show & Neo-Pop HQ: KPIs, Medalhas e Missões em 3D */
+[data-system-theme="gameshow"] .rk-gm-kpi-bar,
+[data-system-theme="neopop"] .rk-gm-kpi-bar {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-bottom: 2px solid rgba(17, 24, 39, 0.22) !important;
+}
+[data-system-theme="gameshow"] .rk-gm-kpi-card,
+[data-system-theme="neopop"] .rk-gm-kpi-card {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-kpi-elo,
+[data-system-theme="neopop"] .rk-gm-kpi-elo {
+  color: #5b21b6 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-kpi-label,
+[data-system-theme="neopop"] .rk-gm-kpi-label {
+  color: #374151 !important;
+  font-weight: 800 !important;
+}
+
+/* Medalhas desbloqueadas vs bloqueadas (sem sumir no fundo claro) */
+[data-system-theme="gameshow"] .rk-gm-medal-card,
+[data-system-theme="neopop"] .rk-gm-medal-card,
+[data-system-theme="gameshow"] .rk-gm-mission-card,
+[data-system-theme="neopop"] .rk-gm-mission-card,
+[data-system-theme="gameshow"] .rk-gm-empty-card,
+[data-system-theme="neopop"] .rk-gm-empty-card {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.85) !important;
+  opacity: 1 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-medal-card[data-unlocked="true"] {
+  background: #fef9c3 !important;
+  border: 2.5px solid #4c1d95 !important;
+  box-shadow: 0 4px 0 #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-gm-medal-card[data-unlocked="true"] {
+  background: #f5f3ff !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 0 4px 0 #6d28d9, 0 6px 0 #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-gm-medal-card[data-unlocked="false"],
+[data-system-theme="neopop"] .rk-gm-medal-card[data-unlocked="false"] {
+  background: #ffffff !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.35) !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-medal-icon,
+[data-system-theme="neopop"] .rk-gm-medal-icon,
+[data-system-theme="gameshow"] .rk-gm-mission-icon,
+[data-system-theme="neopop"] .rk-gm-mission-icon {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-medal-icon[data-unlocked="false"],
+[data-system-theme="neopop"] .rk-gm-medal-icon[data-unlocked="false"] {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+  box-shadow: none !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-medal-tier,
+[data-system-theme="neopop"] .rk-gm-medal-tier,
+[data-system-theme="gameshow"] .rk-gm-mission-badge,
+[data-system-theme="neopop"] .rk-gm-mission-badge {
+  border: 1.5px solid #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-progress-track,
+[data-system-theme="neopop"] .rk-gm-progress-track {
+  background: rgba(17, 24, 39, 0.14) !important;
+  height: 7px !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-mission-btn,
+[data-system-theme="neopop"] .rk-gm-mission-btn {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-mission-btn:active,
+[data-system-theme="neopop"] .rk-gm-mission-btn:active {
+  transform: translateY(2px) !important;
+  box-shadow: 0 1px 0 #111827 !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-gm-kpi-bar,
+[data-system-theme="cyber"] .rk-gm-kpi-bar {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-gm-kpi-card,
+[data-system-theme="cyber"] .rk-gm-kpi-card,
+[data-system-theme="duel"] .rk-gm-medal-card,
+[data-system-theme="cyber"] .rk-gm-medal-card,
+[data-system-theme="duel"] .rk-gm-mission-card,
+[data-system-theme="cyber"] .rk-gm-mission-card,
+[data-system-theme="duel"] .rk-gm-empty-card,
+[data-system-theme="cyber"] .rk-gm-empty-card {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-gm-medal-card[data-unlocked="true"],
+[data-system-theme="cyber"] .rk-gm-medal-card[data-unlocked="true"] {
+  border-color: var(--rk-accent) !important;
+  box-shadow: var(--rk-card-hover-shadow) !important;
+}
+
+/* ========================================================= */
+/* 8.18C CONSTRUTOR DE JORNADA PERSONALIZADA (BUILDER)       */
+/* ========================================================= */
+
+/* Tema Claro */
+[data-system-theme="light"] .rk-gm-builder-bar {
+  background: #e8edf5 !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+}
+[data-system-theme="light"] .rk-gm-builder-col-header {
+  background: #f8fafc !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+}
+[data-system-theme="light"] .rk-gm-builder-card {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04) !important;
+}
+[data-system-theme="light"] .rk-gm-search-wrap {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+}
+
+/* Palco Quiz Show & Neo-Pop HQ */
+[data-system-theme="gameshow"] .rk-gm-builder-bar,
+[data-system-theme="neopop"] .rk-gm-builder-bar {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-builder-grid,
+[data-system-theme="neopop"] .rk-gm-builder-grid {
+  border-color: rgba(17, 24, 39, 0.2) !important;
+}
+[data-system-theme="gameshow"] .rk-gm-builder-col-header,
+[data-system-theme="neopop"] .rk-gm-builder-col-header {
+  background: var(--rk-modal-bg) !important;
+  border-bottom: 2px solid rgba(17, 24, 39, 0.16) !important;
+}
+[data-system-theme="gameshow"] .rk-gm-search-wrap,
+[data-system-theme="neopop"] .rk-gm-search-wrap {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-builder-card,
+[data-system-theme="neopop"] .rk-gm-builder-card {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.8) !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-mini-chip,
+[data-system-theme="neopop"] .rk-gm-mini-chip {
+  background: #ede9fe !important;
+  color: #4c1d95 !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-mini-toggle,
+[data-system-theme="neopop"] .rk-gm-mini-toggle {
+  background: #f8fafc !important;
+  color: #111827 !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-mini-toggle[data-added="true"],
+[data-system-theme="neopop"] .rk-gm-mini-toggle[data-added="true"] {
+  background: #10b981 !important;
+  color: #ffffff !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-topic-list,
+[data-system-theme="neopop"] .rk-gm-topic-list {
+  border-top-color: rgba(17, 24, 39, 0.14) !important;
+}
+[data-system-theme="gameshow"] .rk-gm-topic-row[data-added="true"] {
+  background: #fef9c3 !important;
+  border: 2px solid #4c1d95 !important;
+  color: #111827 !important;
+}
+[data-system-theme="neopop"] .rk-gm-topic-row[data-added="true"] {
+  background: #f5f3ff !important;
+  border: 2px solid #0f172a !important;
+  color: #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-gm-topic-plus,
+[data-system-theme="neopop"] .rk-gm-topic-plus {
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-topic-plus[data-added="true"],
+[data-system-theme="neopop"] .rk-gm-topic-plus[data-added="true"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-route-idx,
+[data-system-theme="neopop"] .rk-gm-route-idx {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-route-action[data-active="true"],
+[data-system-theme="neopop"] .rk-gm-route-action[data-active="true"] {
+  background: #ede9fe !important;
+  color: #4c1d95 !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-gm-builder-bar,
+[data-system-theme="cyber"] .rk-gm-builder-bar,
+[data-system-theme="duel"] .rk-gm-builder-col-header,
+[data-system-theme="cyber"] .rk-gm-builder-col-header {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-gm-builder-card,
+[data-system-theme="cyber"] .rk-gm-builder-card {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-gm-search-wrap,
+[data-system-theme="cyber"] .rk-gm-search-wrap,
+[data-system-theme="duel"] .rk-gm-input,
+[data-system-theme="cyber"] .rk-gm-input {
+  background: var(--color-fundo) !important;
+  border-color: var(--color-borda-forte) !important;
+  color: var(--color-texto) !important;
+}
+[data-system-theme="duel"] .rk-gm-input option,
+[data-system-theme="cyber"] .rk-gm-input option {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+/* ========================================================= */
+/* 8.18D MODAL DE CELEBRAÇÃO (CONCLUSÃO / ESPECIALISTA)      */
+/* ========================================================= */
+
+/* 1. TEMA CLARO (Executivo) */
+[data-system-theme="light"] .rk-gm-cel-shell {
+  background: #ffffff !important;
+  border: 1.5px solid rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 28px 70px rgba(15, 23, 42, 0.25) !important;
+  color: #0f172a !important;
+}
+[data-system-theme="light"] .rk-gm-cel-topbar {
+  display: block !important;
+  background: linear-gradient(90deg, #121f38 0%, #0284c7 55%, #f59e0b 100%) !important;
+}
+[data-system-theme="light"] .rk-gm-cel-accuracy {
+  background: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: #334155 !important;
+}
+[data-system-theme="light"] .rk-gm-cel-accuracy-val {
+  color: #047857 !important;
+}
+[data-system-theme="light"] .rk-gm-cel-cta {
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%) !important;
+  border: 1px solid #075985 !important;
+  box-shadow: 0 10px 24px -6px rgba(3, 105, 161, 0.45) !important;
+}
+
+/* 2. PALCO QUIZ SHOW & NEO-POP HQ (Acabamento 3D de Alto Impacto) */
+[data-system-theme="gameshow"] .rk-gm-cel-shell {
+  background: linear-gradient(180deg, #ffffff 0%, #fefce8 100%) !important;
+  border: 3px solid #111827 !important;
+  box-shadow: 0 8px 0 #111827, 0 24px 60px rgba(0, 0, 0, 0.5) !important;
+  color: #111827 !important;
+}
+[data-system-theme="neopop"] .rk-gm-cel-shell {
+  background: #ffffff !important;
+  border: 3px solid #0f172a !important;
+  box-shadow: 0 8px 0 #6d28d9, 0 11px 0 #0f172a, 0 24px 60px rgba(0, 0, 0, 0.5) !important;
+  color: #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-gm-cel-topbar,
+[data-system-theme="neopop"] .rk-gm-cel-topbar {
+  display: block !important;
+  background: var(--rk-header-bg) !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-cel-halo,
+[data-system-theme="neopop"] .rk-gm-cel-halo {
+  display: none !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-cel-emblem,
+[data-system-theme="neopop"] .rk-gm-cel-emblem {
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 4px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-cel-stage-pill,
+[data-system-theme="neopop"] .rk-gm-cel-stage-pill {
+  background: #ede9fe !important;
+  border: 1.5px solid #111827 !important;
+  color: #4c1d95 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-cel-heading,
+[data-system-theme="neopop"] .rk-gm-cel-heading {
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-cel-subtitle,
+[data-system-theme="neopop"] .rk-gm-cel-subtitle {
+  color: #374151 !important;
+  font-weight: 600 !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-cel-star-earned,
+[data-system-theme="neopop"] .rk-gm-cel-star-earned {
+  color: #facc15 !important;
+  fill: #facc15 !important;
+  stroke: #111827 !important;
+  stroke-width: 1.4px !important;
+  filter: drop-shadow(0 3px 0 #111827) !important;
+}
+[data-system-theme="gameshow"] .rk-gm-cel-star-empty-wrap,
+[data-system-theme="neopop"] .rk-gm-cel-star-empty-wrap {
+  opacity: 0.45 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-cel-star-empty,
+[data-system-theme="neopop"] .rk-gm-cel-star-empty {
+  color: #94a3b8 !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-cel-accuracy,
+[data-system-theme="neopop"] .rk-gm-cel-accuracy {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-cel-accuracy-val,
+[data-system-theme="neopop"] .rk-gm-cel-accuracy-val {
+  color: #5b21b6 !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-cel-medals-box,
+[data-system-theme="neopop"] .rk-gm-cel-medals-box {
+  background: #fef9c3 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.22) !important;
+}
+[data-system-theme="gameshow"] .rk-gm-cel-medals-label,
+[data-system-theme="neopop"] .rk-gm-cel-medals-label {
+  color: #4c1d95 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-cel-medal-chip,
+[data-system-theme="neopop"] .rk-gm-cel-medal-chip {
+  background: #facc15 !important;
+  color: #111827 !important;
+  border: 1.5px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-gm-cel-cta,
+[data-system-theme="neopop"] .rk-gm-cel-cta {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 4px 0 #111827 !important;
+  filter: none !important;
+}
+[data-system-theme="gameshow"] .rk-gm-cel-cta:hover,
+[data-system-theme="neopop"] .rk-gm-cel-cta:hover {
+  background: var(--rk-btn-hover-bg) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-gm-cel-cta:active,
+[data-system-theme="neopop"] .rk-gm-cel-cta:active {
+  transform: translateY(2px) !important;
+  box-shadow: 0 1px 0 #111827 !important;
+}
+
+/* 3. DESAFIO ARCADE & CYBER FOCUS */
+[data-system-theme="duel"] .rk-gm-cel-shell,
+[data-system-theme="cyber"] .rk-gm-cel-shell {
+  background: var(--rk-modal-bg) !important;
+  border: var(--rk-modal-border) !important;
+  box-shadow: var(--rk-modal-shadow) !important;
+}
+[data-system-theme="duel"] .rk-gm-cel-accuracy,
+[data-system-theme="cyber"] .rk-gm-cel-accuracy {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-pill-border) !important;
+}
+[data-system-theme="duel"] .rk-gm-cel-cta,
+[data-system-theme="cyber"] .rk-gm-cel-cta {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-btn-shadow) !important;
+}
+
+/* ========================================================= */
+/* 8.17E INTERRUPTOR "FUNDO DO MAPA ACOMPANHA O TEMA"        */
+/* ========================================================= */
+
+/* Tema Claro */
+[data-system-theme="light"] .rk-tm-bg-sync-bar {
+  background: #f8fafc !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+}
+[data-system-theme="light"] .rk-tm-bg-swatch {
+  border-color: rgba(15, 23, 42, 0.22) !important;
+}
+[data-system-theme="light"] .rk-tm-bg-sync-title { color: #0f172a !important; }
+[data-system-theme="light"] .rk-tm-bg-sync-sub { color: #475569 !important; }
+[data-system-theme="light"] .rk-tm-switch {
+  background: #cbd5e1 !important;
+  border-color: #94a3b8 !important;
+}
+[data-system-theme="light"] .rk-tm-switch[data-on="true"] {
+  background: #0284c7 !important;
+  border-color: #0369a1 !important;
+}
+
+/* Palco Quiz Show & Neo-Pop HQ */
+[data-system-theme="gameshow"] .rk-tm-bg-sync-bar,
+[data-system-theme="neopop"] .rk-tm-bg-sync-bar {
+  background: #ffffff !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-bg-swatch,
+[data-system-theme="neopop"] .rk-tm-bg-swatch {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-bg-sync-title,
+[data-system-theme="neopop"] .rk-tm-bg-sync-title { color: #111827 !important; }
+[data-system-theme="gameshow"] .rk-tm-bg-sync-sub,
+[data-system-theme="neopop"] .rk-tm-bg-sync-sub { color: #475569 !important; }
+[data-system-theme="gameshow"] .rk-tm-switch,
+[data-system-theme="neopop"] .rk-tm-switch {
+  background: #e2e8f0 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-switch[data-on="true"],
+[data-system-theme="neopop"] .rk-tm-switch[data-on="true"] {
+  background: var(--rk-btn-bg) !important;
+  border-color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-tm-switch-thumb,
+[data-system-theme="neopop"] .rk-tm-switch-thumb {
+  border: 1.5px solid #111827 !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-tm-bg-sync-bar,
+[data-system-theme="cyber"] .rk-tm-bg-sync-bar {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-bottom-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-tm-switch[data-on="true"],
+[data-system-theme="cyber"] .rk-tm-switch[data-on="true"] {
+  background: var(--rk-accent) !important;
+  border-color: var(--rk-accent) !important;
+}
+
+/* ========================================================= */
+/* 8.19 PLAYERS: SCROLLBAR OCULTA EM TODOS OS TEMAS          */
+/* & CRONÔMETRO DO SIMULADO TEMATIZADO (MOBILE + DESKTOP)    */
+/* ========================================================= */
+
+/* 1. Oculta barras de rolagem em TODOS os players e em TODOS os temas (scroll/arraste natural preservado) */
+.rk-player-root,
+.rk-player-root *,
+[data-system-theme] .rk-player-root,
+[data-system-theme] .rk-player-root * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.rk-player-root::-webkit-scrollbar,
+.rk-player-root *::-webkit-scrollbar,
+[data-system-theme] .rk-player-root::-webkit-scrollbar,
+[data-system-theme] .rk-player-root *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* 2. Cronômetro & Barra do Simulado por Tema */
+
+/* Tema Claro */
+[data-system-theme="light"] .rk-sim-timer-pill {
+  background: #f0f9ff !important;
+  border: 1px solid #bae6fd !important;
+  color: #0369a1 !important;
+}
+[data-system-theme="light"] .rk-sim-timer-pill[data-urgent="true"] {
+  background: #fef2f2 !important;
+  border-color: #fca5a5 !important;
+  color: #dc2626 !important;
+}
+[data-system-theme="light"] .rk-sim-result-time {
+  background: #f8fafc !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  color: #334155 !important;
+}
+[data-system-theme="light"] .rk-sim-result-time-icon { color: #0284c7 !important; }
+[data-system-theme="light"] .rk-sim-result-time-val { color: #0f172a !important; }
+
+/* Palco Quiz Show */
+[data-system-theme="gameshow"] .rk-sim-progress-track {
+  background: rgba(17, 24, 39, 0.34) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+}
+[data-system-theme="gameshow"] .rk-sim-progress-fill {
+  background: #facc15 !important;
+}
+[data-system-theme="gameshow"] .rk-sim-counter {
+  color: #fef08a !important;
+  font-weight: 900 !important;
+}
+[data-system-theme="gameshow"] .rk-player-header .rk-sim-timer-pill {
+  background: #facc15 !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-player-header .rk-sim-timer-pill span,
+[data-system-theme="gameshow"] .rk-player-header .rk-sim-timer-pill svg {
+  color: #111827 !important;
+  stroke: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-player-header .rk-sim-timer-pill[data-urgent="true"] {
+  background: #ef4444 !important;
+  border-color: #111827 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-player-header .rk-sim-timer-pill[data-urgent="true"] span,
+[data-system-theme="gameshow"] .rk-player-header .rk-sim-timer-pill[data-urgent="true"] svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-sim-result-time {
+  background: #fef9c3 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-sim-result-time-icon { color: #4c1d95 !important; }
+[data-system-theme="gameshow"] .rk-sim-result-time-val { color: #111827 !important; }
+
+/* Neo-Pop HQ */
+[data-system-theme="neopop"] .rk-sim-progress-track {
+  background: rgba(15, 23, 42, 0.28) !important;
+  border-color: rgba(15, 23, 42, 0.4) !important;
+}
+[data-system-theme="neopop"] .rk-sim-progress-fill {
+  background: #6d28d9 !important;
+}
+[data-system-theme="neopop"] .rk-sim-counter {
+  color: #ffffff !important;
+  font-weight: 900 !important;
+}
+[data-system-theme="neopop"] .rk-player-header .rk-sim-timer-pill {
+  background: #ffffff !important;
+  border: 2px solid #0f172a !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 0 #0f172a !important;
+}
+[data-system-theme="neopop"] .rk-player-header .rk-sim-timer-pill span {
+  color: #0f172a !important;
+}
+[data-system-theme="neopop"] .rk-player-header .rk-sim-timer-pill svg {
+  color: #6d28d9 !important;
+  stroke: #6d28d9 !important;
+}
+[data-system-theme="neopop"] .rk-player-header .rk-sim-timer-pill[data-urgent="true"] {
+  background: #ef4444 !important;
+  border-color: #0f172a !important;
+  color: #ffffff !important;
+}
+[data-system-theme="neopop"] .rk-player-header .rk-sim-timer-pill[data-urgent="true"] span,
+[data-system-theme="neopop"] .rk-player-header .rk-sim-timer-pill[data-urgent="true"] svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+[data-system-theme="neopop"] .rk-sim-result-time {
+  background: #ffffff !important;
+  border: 2px solid #0f172a !important;
+  box-shadow: 0 3px 0 #6d28d9, 0 5px 0 #0f172a !important;
+  color: #0f172a !important;
+}
+[data-system-theme="neopop"] .rk-sim-result-time-icon { color: #6d28d9 !important; }
+[data-system-theme="neopop"] .rk-sim-result-time-val { color: #0f172a !important; }
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-sim-progress-fill,
+[data-system-theme="cyber"] .rk-sim-progress-fill {
+  background: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-sim-timer-pill,
+[data-system-theme="cyber"] .rk-sim-timer-pill {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-pill-border) !important;
+  color: var(--rk-accent-text) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+}
+[data-system-theme="duel"] .rk-sim-timer-pill[data-urgent="true"],
+[data-system-theme="cyber"] .rk-sim-timer-pill[data-urgent="true"] {
+  background: rgba(239, 68, 68, 0.18) !important;
+  border-color: rgba(248, 113, 113, 0.7) !important;
+  color: #fca5a5 !important;
+}
+[data-system-theme="duel"] .rk-sim-result-time,
+[data-system-theme="cyber"] .rk-sim-result-time {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-pill-border) !important;
+  color: var(--color-texto) !important;
+}
+[data-system-theme="duel"] .rk-sim-result-time-icon,
+[data-system-theme="cyber"] .rk-sim-result-time-icon {
+  color: var(--rk-accent-text) !important;
+}
+
+/* ========================================================= */
+/* 8.18E MODAL DE CONFIGURAÇÃO DE SIMULADO (SIMULADO CONFIG) */
+/* ========================================================= */
+
+/* 1. TEMA CLARO (Executivo) */
+[data-system-theme="light"] .rk-sc-section-label {
+  color: #0369a1 !important;
+}
+[data-system-theme="light"] .rk-sc-card,
+[data-system-theme="light"] .rk-sc-seg-wrap,
+[data-system-theme="light"] .rk-sc-dir-box {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+[data-system-theme="light"] .rk-sc-num-input {
+  background: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.15) !important;
+}
+[data-system-theme="light"] .rk-sc-seg-btn[data-active="true"][data-tone="neutral"] {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  border-color: #0f172a !important;
+}
+[data-system-theme="light"] .rk-sc-dir-item {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.11) !important;
+}
+[data-system-theme="light"] .rk-sc-modal .rk-gm-btn-primary {
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%) !important;
+  border: 1px solid #075985 !important;
+  color: #ffffff !important;
+}
+
+/* 2. PALCO QUIZ SHOW & NEO-POP HQ (3D Nítido e Uniforme) */
+[data-system-theme="gameshow"] .rk-sc-section-label,
+[data-system-theme="neopop"] .rk-sc-section-label {
+  color: #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-sc-section-label {
+  color: #0f172a !important;
+}
+
+[data-system-theme="gameshow"] .rk-sc-type-btn,
+[data-system-theme="neopop"] .rk-sc-type-btn {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #374151 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-sc-type-btn[data-active="true"][data-tone="sky"],
+[data-system-theme="neopop"] .rk-sc-type-btn[data-active="true"][data-tone="sky"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-sc-type-btn[data-active="true"][data-tone="orange"],
+[data-system-theme="neopop"] .rk-sc-type-btn[data-active="true"][data-tone="orange"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-sc-seg-wrap,
+[data-system-theme="neopop"] .rk-sc-seg-wrap {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.16) !important;
+}
+[data-system-theme="gameshow"] .rk-sc-seg-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-sc-seg-btn[data-active="true"] {
+  border: 1.5px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+  font-weight: 900 !important;
+}
+[data-system-theme="gameshow"] .rk-sc-seg-btn[data-active="true"][data-tone="neutral"],
+[data-system-theme="neopop"] .rk-sc-seg-btn[data-active="true"][data-tone="neutral"],
+[data-system-theme="gameshow"] .rk-sc-seg-btn[data-active="true"][data-tone="purple"],
+[data-system-theme="neopop"] .rk-sc-seg-btn[data-active="true"][data-tone="purple"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-sc-seg-btn[data-active="true"][data-tone="sky"],
+[data-system-theme="neopop"] .rk-sc-seg-btn[data-active="true"][data-tone="sky"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-sc-seg-btn[data-active="true"][data-tone="red"],
+[data-system-theme="neopop"] .rk-sc-seg-btn[data-active="true"][data-tone="red"] {
+  background: #ef4444 !important;
+  color: #ffffff !important;
+}
+
+[data-system-theme="gameshow"] .rk-sc-card,
+[data-system-theme="neopop"] .rk-sc-card,
+[data-system-theme="gameshow"] .rk-sc-dir-box,
+[data-system-theme="neopop"] .rk-sc-dir-box {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.16) !important;
+}
+[data-system-theme="gameshow"] .rk-sc-num-input,
+[data-system-theme="neopop"] .rk-sc-num-input {
+  background: #fefce8 !important;
+  border: 2px solid #111827 !important;
+  color: #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-sc-num-input {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+[data-system-theme="gameshow"] .rk-sc-dir-item,
+[data-system-theme="neopop"] .rk-sc-dir-item {
+  background: #f8fafc !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.14) !important;
+}
+[data-system-theme="gameshow"] .rk-sc-dir-item[data-selected="true"],
+[data-system-theme="gameshow"] .rk-sc-topic-row[data-selected="true"] {
+  background: #fef9c3 !important;
+  color: #111827 !important;
+}
+[data-system-theme="neopop"] .rk-sc-dir-item[data-selected="true"],
+[data-system-theme="neopop"] .rk-sc-topic-row[data-selected="true"] {
+  background: #f5f3ff !important;
+  color: #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-sc-check-icon,
+[data-system-theme="neopop"] .rk-sc-check-icon {
+  color: #6d28d9 !important;
+}
+
+/* 3. DESAFIO ARCADE & CYBER FOCUS */
+[data-system-theme="duel"] .rk-sc-section-label,
+[data-system-theme="cyber"] .rk-sc-section-label {
+  color: var(--rk-accent-text) !important;
+}
+[data-system-theme="duel"] .rk-sc-card,
+[data-system-theme="cyber"] .rk-sc-card,
+[data-system-theme="duel"] .rk-sc-seg-wrap,
+[data-system-theme="cyber"] .rk-sc-seg-wrap,
+[data-system-theme="duel"] .rk-sc-dir-box,
+[data-system-theme="cyber"] .rk-sc-dir-box,
+[data-system-theme="duel"] .rk-sc-dir-item,
+[data-system-theme="cyber"] .rk-sc-dir-item {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-sc-num-input,
+[data-system-theme="cyber"] .rk-sc-num-input {
+  background: var(--color-fundo) !important;
+  border-color: var(--color-borda-forte) !important;
+  color: var(--rk-accent-text) !important;
+}
+[data-system-theme="duel"] .rk-sc-type-btn[data-active="true"],
+[data-system-theme="cyber"] .rk-sc-type-btn[data-active="true"],
+[data-system-theme="duel"] .rk-sc-seg-btn[data-active="true"],
+[data-system-theme="cyber"] .rk-sc-seg-btn[data-active="true"] {
+  background: var(--rk-accent-soft) !important;
+  border-color: var(--rk-accent) !important;
+  color: var(--rk-accent-text) !important;
+}
+
+/* ========================================================= */
+/* 8.18F MODAL DE CONFIGURAÇÕES DO PAINEL (SETTINGS MODAL)   */
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+/* 1. TEMA CLARO (Executivo Navy + Cartões Limpos) */
+[data-system-theme="light"] .rk-st-sidebar {
+  background: #e8edf5 !important;
+  border-right-color: rgba(15, 23, 42, 0.1) !important;
+}
+[data-system-theme="light"] .rk-st-nav-btn[data-active="true"] {
+  background: #ffffff !important;
+  color: #0369a1 !important;
+  border-color: #7dd3fc !important;
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.12) !important;
+}
+[data-system-theme="light"] .rk-st-nav-btn[data-active="true"][data-danger="true"] {
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  border-color: #fca5a5 !important;
+}
+[data-system-theme="light"] .rk-st-card,
+[data-system-theme="light"] .rk-st-preview-box,
+[data-system-theme="light"] .rk-st-live-frame {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04) !important;
+}
+[data-system-theme="light"] .rk-st-live-head {
+  background: #f8fafc !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+}
+[data-system-theme="light"] .rk-st-choice,
+[data-system-theme="light"] .rk-st-toggle-card {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+[data-system-theme="light"] .rk-st-choice[data-active="true"],
+[data-system-theme="light"] .rk-st-toggle-card[data-active="true"] {
+  background: #f0f9ff !important;
+  border-color: #0284c7 !important;
+}
+[data-system-theme="light"] .rk-st-seg-wrap {
+  background: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+/* 2. PALCO QUIZ SHOW & NEO-POP HQ (3D Vibrante & Uniforme) */
+[data-system-theme="gameshow"] .rk-st-sidebar,
+[data-system-theme="neopop"] .rk-st-sidebar {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-right: 2px solid #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-st-nav-btn,
+[data-system-theme="neopop"] .rk-st-nav-btn {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-st-nav-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-st-nav-btn[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-st-nav-btn[data-active="true"][data-danger="true"],
+[data-system-theme="neopop"] .rk-st-nav-btn[data-active="true"][data-danger="true"],
+[data-system-theme="gameshow"] .rk-st-mobile-tab[data-active="true"][data-danger="true"],
+[data-system-theme="neopop"] .rk-st-mobile-tab[data-active="true"][data-danger="true"] {
+  background: #ef4444 !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-st-kicker { color: #4c1d95 !important; font-weight: 900 !important; }
+[data-system-theme="neopop"] .rk-st-kicker { color: #0f172a !important; font-weight: 900 !important; }
+[data-system-theme="gameshow"] .rk-st-accent-text,
+[data-system-theme="gameshow"] .rk-st-accent-icon,
+[data-system-theme="neopop"] .rk-st-accent-text,
+[data-system-theme="neopop"] .rk-st-accent-icon {
+  color: #6d28d9 !important;
+}
+[data-system-theme="gameshow"] .rk-st-range,
+[data-system-theme="neopop"] .rk-st-range {
+  accent-color: #6d28d9 !important;
+}
+
+/* Cartões, Prévia e Molduras 3D */
+[data-system-theme="gameshow"] .rk-st-card,
+[data-system-theme="neopop"] .rk-st-card,
+[data-system-theme="gameshow"] .rk-st-preview-box,
+[data-system-theme="neopop"] .rk-st-preview-box,
+[data-system-theme="gameshow"] .rk-st-live-frame,
+[data-system-theme="neopop"] .rk-st-live-frame {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 4px 0 rgba(17, 24, 39, 0.16) !important;
+}
+[data-system-theme="gameshow"] .rk-st-live-head,
+[data-system-theme="neopop"] .rk-st-live-head {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-st-preview-opt,
+[data-system-theme="neopop"] .rk-st-preview-opt {
+  background: #fefce8 !important;
+  border: 2px solid #111827 !important;
+}
+[data-system-theme="neopop"] .rk-st-preview-opt {
+  background: #f8fafc !important;
+}
+[data-system-theme="gameshow"] .rk-st-preview-badge,
+[data-system-theme="neopop"] .rk-st-preview-badge {
+  background: var(--rk-btn-bg) !important;
+  border: 1.5px solid #111827 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-st-card-icon,
+[data-system-theme="neopop"] .rk-st-card-icon {
+  background: #ede9fe !important;
+  border: 2px solid #111827 !important;
+  color: #4c1d95 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+/* Galeria de Temas, Skins, Perfis Rápidos e Toggles */
+[data-system-theme="gameshow"] .rk-st-choice,
+[data-system-theme="neopop"] .rk-st-choice,
+[data-system-theme="gameshow"] .rk-st-toggle-card,
+[data-system-theme="neopop"] .rk-st-toggle-card {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.8) !important;
+}
+[data-system-theme="gameshow"] .rk-st-choice[data-active="true"],
+[data-system-theme="gameshow"] .rk-st-toggle-card[data-active="true"] {
+  background: #fef9c3 !important;
+  border: 2.5px solid #4c1d95 !important;
+  box-shadow: 0 4px 0 #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-st-choice[data-active="true"],
+[data-system-theme="neopop"] .rk-st-toggle-card[data-active="true"] {
+  background: #f5f3ff !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 0 4px 0 #6d28d9, 0 6px 0 #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-st-mini-mockup,
+[data-system-theme="neopop"] .rk-st-mini-mockup {
+  border: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-st-active-pill,
+[data-system-theme="neopop"] .rk-st-active-pill {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-st-tag-pill,
+[data-system-theme="neopop"] .rk-st-tag-pill {
+  background: #f1f5f9 !important;
+  border: 1.5px solid #111827 !important;
+  color: #111827 !important;
+}
+
+/* Botões de Família de Fonte e Segmentados (Peso, Entrelinha, Alinhamento, Backup) */
+[data-system-theme="gameshow"] .rk-st-font-btn,
+[data-system-theme="neopop"] .rk-st-font-btn {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-st-font-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-st-font-btn[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-st-seg-wrap,
+[data-system-theme="neopop"] .rk-st-seg-wrap {
+  background: #f8fafc !important;
+  border: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-st-seg-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-st-seg-btn[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  border: 1.5px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+/* Zona de Perigo 3D */
+[data-system-theme="gameshow"] .rk-st-danger-card,
+[data-system-theme="neopop"] .rk-st-danger-card {
+  background: #fef2f2 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 4px 0 #dc2626 !important;
+}
+[data-system-theme="gameshow"] .rk-st-danger-icon,
+[data-system-theme="neopop"] .rk-st-danger-icon {
+  background: #fee2e2 !important;
+  border: 2px solid #111827 !important;
+  color: #dc2626 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-st-btn-danger,
+[data-system-theme="neopop"] .rk-st-btn-danger {
+  background: #ef4444 !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-st-btn-danger-outline,
+[data-system-theme="neopop"] .rk-st-btn-danger-outline {
+  background: #ffffff !important;
+  color: #dc2626 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+/* 3. DESAFIO ARCADE & CYBER FOCUS */
+[data-system-theme="duel"] .rk-st-sidebar,
+[data-system-theme="cyber"] .rk-st-sidebar {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-right-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-st-nav-btn[data-active="true"],
+[data-system-theme="cyber"] .rk-st-nav-btn[data-active="true"] {
+  background: var(--rk-accent-soft) !important;
+  color: var(--rk-accent-text) !important;
+  border-color: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-st-accent-text,
+[data-system-theme="duel"] .rk-st-accent-icon,
+[data-system-theme="cyber"] .rk-st-accent-text,
+[data-system-theme="cyber"] .rk-st-accent-icon {
+  color: var(--rk-accent-text) !important;
+}
+[data-system-theme="duel"] .rk-st-range,
+[data-system-theme="cyber"] .rk-st-range {
+  accent-color: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-st-card,
+[data-system-theme="cyber"] .rk-st-card,
+[data-system-theme="duel"] .rk-st-preview-box,
+[data-system-theme="cyber"] .rk-st-preview-box,
+[data-system-theme="duel"] .rk-st-live-frame,
+[data-system-theme="cyber"] .rk-st-live-frame,
+[data-system-theme="duel"] .rk-st-choice,
+[data-system-theme="cyber"] .rk-st-choice,
+[data-system-theme="duel"] .rk-st-toggle-card,
+[data-system-theme="cyber"] .rk-st-toggle-card {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-st-choice[data-active="true"],
+[data-system-theme="cyber"] .rk-st-choice[data-active="true"],
+[data-system-theme="duel"] .rk-st-toggle-card[data-active="true"],
+[data-system-theme="cyber"] .rk-st-toggle-card[data-active="true"] {
+  background: var(--rk-accent-soft) !important;
+  border-color: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-st-font-btn[data-active="true"],
+[data-system-theme="cyber"] .rk-st-font-btn[data-active="true"],
+[data-system-theme="duel"] .rk-st-seg-btn[data-active="true"],
+[data-system-theme="cyber"] .rk-st-seg-btn[data-active="true"],
+[data-system-theme="duel"] .rk-st-active-pill,
+[data-system-theme="cyber"] .rk-st-active-pill,
+[data-system-theme="duel"] .rk-st-preview-badge,
+[data-system-theme="cyber"] .rk-st-preview-badge {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border-color: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-st-card-icon,
+[data-system-theme="cyber"] .rk-st-card-icon {
+  background: var(--rk-accent-soft) !important;
+  border-color: var(--rk-accent) !important;
+  color: var(--rk-accent-text) !important;
+}
+
+/* ========================================================= */
+/* 8.18G PLANNER / AGENDA: CABEÇALHO, CARDS E MODAIS TEMA    */
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+/* 1. TEMA CLARO */
+[data-system-theme="light"] .rk-pl-back-btn {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 23, 42, 0.16) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08) !important;
+}
+[data-system-theme="light"] .rk-pl-brand-icon {
+  background: #e0f2fe !important;
+  color: #0284c7 !important;
+  border-color: #7dd3fc !important;
+}
+[data-system-theme="light"] .rk-pl-done-card {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+/* 2. PALCO QUIZ SHOW & NEO-POP HQ (Botão Voltar 3D igual ao "+" + Título nítido) */
+[data-system-theme="gameshow"] .rk-pl-back-btn,
+[data-system-theme="neopop"] .rk-pl-back-btn {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pl-back-btn:active,
+[data-system-theme="neopop"] .rk-pl-back-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-pl-brand-icon {
+  background: #facc15 !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="neopop"] .rk-pl-brand-icon {
+  background: #ffffff !important;
+  color: #6d28d9 !important;
+  border: 2px solid #0f172a !important;
+  box-shadow: 0 2px 0 #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-pl-title,
+[data-system-theme="neopop"] .rk-pl-title {
+  color: #ffffff !important;
+  text-shadow: 0 2px 0 rgba(17, 24, 39, 0.35);
+}
+[data-system-theme="gameshow"] .rk-pl-subtitle,
+[data-system-theme="neopop"] .rk-pl-subtitle {
+  color: var(--rk-header-subtext) !important;
+}
+
+/* Seções Pendentes e Concluídas em pílulas legíveis sobre o palco */
+[data-system-theme="gameshow"] .rk-pl-section-danger,
+[data-system-theme="neopop"] .rk-pl-section-danger {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pl-section-done,
+[data-system-theme="neopop"] .rk-pl-section-done {
+  background: #059669 !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+
+/* Cards de Tarefas Atrasadas, Concluídas e Botões Internos */
+[data-system-theme="gameshow"] .rk-pl-overdue-card,
+[data-system-theme="neopop"] .rk-pl-overdue-card {
+  background: #fff1f2 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 4px 0 #dc2626 !important;
+}
+[data-system-theme="gameshow"] .rk-pl-done-card,
+[data-system-theme="neopop"] .rk-pl-done-card {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 rgba(17, 24, 39, 0.5) !important;
+  opacity: 0.92 !important;
+}
+[data-system-theme="gameshow"] .rk-pl-empty-badge,
+[data-system-theme="neopop"] .rk-pl-empty-badge {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pl-postpone-btn,
+[data-system-theme="neopop"] .rk-pl-postpone-btn {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pl-start-btn,
+[data-system-theme="neopop"] .rk-pl-start-btn {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pl-bring-btn,
+[data-system-theme="neopop"] .rk-pl-bring-btn {
+  background: #ef4444 !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pl-link-chip,
+[data-system-theme="neopop"] .rk-pl-link-chip {
+  background: #f8fafc !important;
+  border: 1.5px solid #111827 !important;
+  color: #111827 !important;
+}
+
+/* Modais internos do Planner (Categorias, Pastas, Breadcrumb) */
+[data-system-theme="gameshow"] .rk-pl-cat-chip,
+[data-system-theme="neopop"] .rk-pl-cat-chip {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pl-cat-chip[data-active="true"],
+[data-system-theme="neopop"] .rk-pl-cat-chip[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-pl-link-box,
+[data-system-theme="neopop"] .rk-pl-link-box,
+[data-system-theme="gameshow"] .rk-pl-breadcrumb,
+[data-system-theme="neopop"] .rk-pl-breadcrumb,
+[data-system-theme="gameshow"] .rk-pl-folder-row,
+[data-system-theme="neopop"] .rk-pl-folder-row {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+}
+
+/* 3. DESAFIO ARCADE & CYBER FOCUS */
+[data-system-theme="duel"] .rk-pl-back-btn,
+[data-system-theme="cyber"] .rk-pl-back-btn {
+  background: var(--rk-card-bg) !important;
+  color: var(--color-texto) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+}
+[data-system-theme="duel"] .rk-pl-brand-icon,
+[data-system-theme="cyber"] .rk-pl-brand-icon {
+  background: var(--rk-accent-soft) !important;
+  color: var(--rk-accent-text) !important;
+  border-color: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-pl-start-btn,
+[data-system-theme="cyber"] .rk-pl-start-btn {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-btn-shadow) !important;
+}
+[data-system-theme="duel"] .rk-pl-cat-chip[data-active="true"],
+[data-system-theme="cyber"] .rk-pl-cat-chip[data-active="true"] {
+  background: var(--rk-accent-soft) !important;
+  border-color: var(--rk-accent) !important;
+  color: var(--rk-accent-text) !important;
+}
+
+/* ========================================================= */
+/* 8.18H STUDIO CREATOR (EDITOR DE CONTEÚDO POR TEMA)        */
+/* ========================================================= */
+
+/* Palco Quiz Show & Neo-Pop HQ: cor semântica por tipo + contorno 3D */
+[data-system-theme="gameshow"] .rk-cr-brand-icon,
+[data-system-theme="neopop"] .rk-cr-brand-icon,
+[data-system-theme="gameshow"] .rk-cr-type-tab[data-active="true"],
+[data-system-theme="neopop"] .rk-cr-type-tab[data-active="true"] {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cr-brand-icon[data-kind="question"],
+[data-system-theme="neopop"] .rk-cr-brand-icon[data-kind="question"],
+[data-system-theme="gameshow"] .rk-cr-type-tab[data-active="true"][data-kind="question"],
+[data-system-theme="neopop"] .rk-cr-type-tab[data-active="true"][data-kind="question"] {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-cr-brand-icon[data-kind="flashcard"],
+[data-system-theme="neopop"] .rk-cr-brand-icon[data-kind="flashcard"],
+[data-system-theme="gameshow"] .rk-cr-type-tab[data-active="true"][data-kind="flashcard"],
+[data-system-theme="neopop"] .rk-cr-type-tab[data-active="true"][data-kind="flashcard"] {
+  background: #f97316 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-cr-brand-icon[data-kind="mindmap"],
+[data-system-theme="neopop"] .rk-cr-brand-icon[data-kind="mindmap"],
+[data-system-theme="gameshow"] .rk-cr-type-tab[data-active="true"][data-kind="mindmap"],
+[data-system-theme="neopop"] .rk-cr-type-tab[data-active="true"][data-kind="mindmap"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cr-brand-icon[data-kind="note"],
+[data-system-theme="neopop"] .rk-cr-brand-icon[data-kind="note"],
+[data-system-theme="gameshow"] .rk-cr-type-tab[data-active="true"][data-kind="note"],
+[data-system-theme="neopop"] .rk-cr-type-tab[data-active="true"][data-kind="note"] {
+  background: #10b981 !important;
+  color: #ffffff !important;
+}
+
+[data-system-theme="gameshow"] .rk-cr-editor,
+[data-system-theme="neopop"] .rk-cr-editor,
+[data-system-theme="gameshow"] .rk-cr-opt-row,
+[data-system-theme="neopop"] .rk-cr-opt-row,
+[data-system-theme="gameshow"] .rk-cr-tf-btn,
+[data-system-theme="neopop"] .rk-cr-tf-btn {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.16) !important;
+}
+[data-system-theme="gameshow"] .rk-cr-opt-row[data-correct="true"] {
+  background: #fef9c3 !important;
+  border-color: #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-cr-opt-row[data-correct="true"] {
+  background: #f5f3ff !important;
+  border-color: #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-cr-opt-badge[data-correct="true"],
+[data-system-theme="neopop"] .rk-cr-opt-badge[data-correct="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  border: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cr-tf-btn[data-active="true"][data-tone="sky"],
+[data-system-theme="neopop"] .rk-cr-tf-btn[data-active="true"][data-tone="sky"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cr-tf-btn[data-active="true"][data-tone="red"],
+[data-system-theme="neopop"] .rk-cr-tf-btn[data-active="true"][data-tone="red"] {
+  background: #ef4444 !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cr-flip-btn,
+[data-system-theme="neopop"] .rk-cr-flip-btn {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+
+/* Desafio Arcade & Cyber Focus: cor semântica com brilho tático */
+[data-system-theme="duel"] .rk-cr-brand-icon[data-kind="question"],
+[data-system-theme="cyber"] .rk-cr-brand-icon[data-kind="question"] {
+  background: rgba(14, 165, 233, 0.2) !important;
+  border: 1.5px solid #38bdf8 !important;
+  color: #38bdf8 !important;
+}
+[data-system-theme="duel"] .rk-cr-brand-icon[data-kind="flashcard"],
+[data-system-theme="cyber"] .rk-cr-brand-icon[data-kind="flashcard"] {
+  background: rgba(249, 115, 22, 0.2) !important;
+  border: 1.5px solid #fb923c !important;
+  color: #fb923c !important;
+}
+[data-system-theme="duel"] .rk-cr-brand-icon[data-kind="mindmap"],
+[data-system-theme="cyber"] .rk-cr-brand-icon[data-kind="mindmap"] {
+  background: rgba(250, 204, 21, 0.2) !important;
+  border: 1.5px solid #facc15 !important;
+  color: #facc15 !important;
+}
+[data-system-theme="duel"] .rk-cr-brand-icon[data-kind="note"],
+[data-system-theme="cyber"] .rk-cr-brand-icon[data-kind="note"] {
+  background: rgba(16, 185, 129, 0.2) !important;
+  border: 1.5px solid #34d399 !important;
+  color: #34d399 !important;
+}
+
+[data-system-theme="duel"] .rk-cr-type-tab[data-active="true"][data-kind="question"],
+[data-system-theme="cyber"] .rk-cr-type-tab[data-active="true"][data-kind="question"] {
+  background: #0284c7 !important;
+  border: 1.5px solid #38bdf8 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.32) !important;
+}
+[data-system-theme="duel"] .rk-cr-type-tab[data-active="true"][data-kind="flashcard"],
+[data-system-theme="cyber"] .rk-cr-type-tab[data-active="true"][data-kind="flashcard"] {
+  background: #ea580c !important;
+  border: 1.5px solid #fb923c !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 14px rgba(251, 146, 60, 0.32) !important;
+}
+[data-system-theme="duel"] .rk-cr-type-tab[data-active="true"][data-kind="mindmap"],
+[data-system-theme="cyber"] .rk-cr-type-tab[data-active="true"][data-kind="mindmap"] {
+  background: #eab308 !important;
+  border: 1.5px solid #fde047 !important;
+  color: #0f172a !important;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.32) !important;
+}
+[data-system-theme="duel"] .rk-cr-type-tab[data-active="true"][data-kind="note"],
+[data-system-theme="cyber"] .rk-cr-type-tab[data-active="true"][data-kind="note"] {
+  background: #059669 !important;
+  border: 1.5px solid #34d399 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.32) !important;
+}
+[data-system-theme="duel"] .rk-cr-editor,
+[data-system-theme="cyber"] .rk-cr-editor,
+[data-system-theme="duel"] .rk-cr-opt-row,
+[data-system-theme="cyber"] .rk-cr-opt-row,
+[data-system-theme="duel"] .rk-cr-tf-btn,
+[data-system-theme="cyber"] .rk-cr-tf-btn {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-cr-opt-row[data-correct="true"],
+[data-system-theme="cyber"] .rk-cr-opt-row[data-correct="true"],
+[data-system-theme="duel"] .rk-cr-tf-btn[data-active="true"][data-tone="sky"],
+[data-system-theme="cyber"] .rk-cr-tf-btn[data-active="true"][data-tone="sky"] {
+  border-color: var(--rk-accent) !important;
+  background: var(--rk-accent-soft) !important;
 }

@@ -3,8 +3,10 @@
 import React, { useMemo } from 'react';
 import { IslandMapLayout } from '../utils/mapLayoutEngine';
 import { getIslandThemeById } from '../utils/islandThemes';
+import type { MapThemeBackdrop } from '../utils/systemThemes';
 
 interface GamifiedMapMinimapProps {
+  themeBackdrop?: MapThemeBackdrop | null;
   layout: IslandMapLayout;
   cam: { x: number; y: number; scale: number };
   viewportSize: { width: number; height: number };
@@ -13,13 +15,24 @@ interface GamifiedMapMinimapProps {
   onJumpToWorldPoint: (worldX: number, worldY: number) => void;
 }
 
+// =========================================================================
+// CONTROLE PRÁTICO DE POSIÇÃO DO RADAR DA ILHA (DESKTOP)
+// Aumente `distanciaDaBasePx` para subir mais o radar (ex.: 84, 92)
+// ou diminua para aproximá-lo dos botões de Zoom / Fase Atual (ex.: 68, 72)
+// =========================================================================
+const MINIMAP_POSITION_CONFIG = {
+  distanciaDaBasePx: 78,    // antes: 64px (bottom-16) -> sobe 14px para descolar do Zoom/Fase Atual
+  distanciaDaDireitaPx: 16, // alinhado à direita com o botão Fase Atual (right-4)
+};
+
 export default function GamifiedMapMinimap({
-  layout,
-  cam,
-  viewportSize,
-  firstCurrentIdx,
-  accentColor,
-  onJumpToWorldPoint,
+ layout,
+ cam,
+ viewportSize,
+ firstCurrentIdx,
+ accentColor,
+ onJumpToWorldPoint,
+ themeBackdrop = null,
 }: GamifiedMapMinimapProps) {
   const MINI_W = 156;
   const MINI_H = 118;
@@ -97,27 +110,34 @@ export default function GamifiedMapMinimap({
   return (
     <div
       data-map-control="true"
+      data-map-hud="minimap"
       onPointerDown={(e) => e.stopPropagation()}
-      className="hidden md:block absolute bottom-16 right-4 z-30 rounded-2xl border border-white/15 bg-[#071120]/88 backdrop-blur-xl p-2 shadow-[0_14px_34px_rgba(0,0,0,0.55)] select-none group"
+      className="hidden md:block absolute z-30 rounded-2xl border border-white/15 bg-[#071120]/88 backdrop-blur-xl p-2 shadow-[0_14px_34px_rgba(0,0,0,0.55)] select-none group"
+      style={{
+        bottom: `${MINIMAP_POSITION_CONFIG.distanciaDaBasePx}px`,
+        right: `${MINIMAP_POSITION_CONFIG.distanciaDaDireitaPx}px`,
+      }}
       title="Clique no radar para navegar pela ilha"
     >
-      <div className="flex items-center justify-between px-1 mb-1">
-        <span className="text-[8px] font-black uppercase tracking-[0.16em] text-slate-300/90">
+      <div className="flex items-center justify-between px-1 mb-1.5">
+        <span className="rk-minimap-title text-[8.5px] font-black uppercase tracking-[0.16em] text-slate-300/90">
           Radar da Ilha
         </span>
         <span
-          className="w-1.5 h-1.5 rounded-full animate-pulse"
+          className="rk-minimap-dot w-2 h-2 rounded-full animate-pulse"
           style={{ backgroundColor: primaryAccent }}
         />
       </div>
 
       <div
         onClick={handleMapClick}
-        className="relative rounded-xl overflow-hidden border border-white/12 cursor-crosshair"
+        className="rk-minimap-canvas relative rounded-xl overflow-hidden border border-white/12 cursor-crosshair"
         style={{
           width: `${MINI_W}px`,
           height: `${MINI_H}px`,
-          background: `radial-gradient(ellipse at 50% 45%, ${oceanShallow} 0%, ${oceanDeep} 82%)`,
+          background: themeBackdrop
+            ? themeBackdrop.minimapBackground
+            : `radial-gradient(ellipse at 50% 45%, ${oceanShallow} 0%, ${oceanDeep} 82%)`,
         }}
       >
         <svg
@@ -282,6 +302,8 @@ export default function GamifiedMapMinimap({
             top: `${viewRect.y}px`,
             width: `${viewRect.w}px`,
             height: `${viewRect.h}px`,
+            borderColor: themeBackdrop?.minimapRectBorder,
+            backgroundColor: themeBackdrop?.minimapRectBg,
           }}
         />
       </div>

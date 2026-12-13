@@ -3307,6 +3307,8 @@ const bgImages = [
             trackId={activeTrack}
             trackName={activeTrackObj?.name}
             theme={theme}
+            systemTheme={systemTheme}
+            onSelectSystemTheme={handleSelectSystemTheme}
             onExit={() => setViewMode('grid')}
             onQuickStart={onQuickStart}
           />

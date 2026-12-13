@@ -741,7 +741,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     };
 
     return (
-      <div className={`h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
+      <div className={`rk-player-root h-[100dvh] w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
         <style dangerouslySetInnerHTML={{__html: `
           .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -765,18 +765,8 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
 
         /* === BLINDAGEM MOBILE E MODO FOCO === */
           
-          /* Custom Scrollbar Slim Inteligente (Oculta no Mobile, Fina no PC) */
-          @media (max-width: 767px) {
-            .custom-scrollbar::-webkit-scrollbar { display: none; }
-            .custom-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-          }
-          @media (min-width: 768px) {
-            .custom-scrollbar::-webkit-scrollbar { display: block; width: 8px; height: 8px; }
-            .custom-scrollbar { -ms-overflow-style: auto; scrollbar-width: thin; scrollbar-color: ${isLight ? '#cbd5e1' : 'rgba(255,255,255,0.1)'} transparent; }
-            .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-            .custom-scrollbar::-webkit-scrollbar-thumb { background: ${isLight ? '#cbd5e1' : 'rgba(255,255,255,0.1)'}; border-radius: 10px; }
-            .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: ${isLight ? '#94a3b8' : 'rgba(255,255,255,0.2)'}; }
-          }
+          .custom-scrollbar::-webkit-scrollbar { display: none; }
+          .custom-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
           
           .perspective-1000 { perspective: 1000px; } 
           .transform-style-3d { transform-style: preserve-3d; } 
@@ -791,13 +781,13 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
           .question-content p:last-child, .question-explanation p:last-child, .flashcard-content p:last-child { margin-bottom: 0; }
           .question-content img, .question-explanation img, .flashcard-content img { margin: 1.5rem auto !important; }
         `}} />
-        <header className={`grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
-          <div className="flex justify-start"><button onClick={() => setIsAnalyzing(false)} className="flex items-center gap-2 text-opaco hover:text-texto font-bold"><ArrowLeft size={20} /> <span className="hidden md:inline">Voltar ao Resumo</span></button></div>
+        <header className={`rk-player-header grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
+          <div className="flex justify-start"><button onClick={() => setIsAnalyzing(false)} className="flex items-center gap-2 text-opaco hover:text-texto font-bold cursor-pointer"><ArrowLeft size={20} /> <span className="hidden md:inline">Voltar ao Resumo</span></button></div>
           <div className="flex justify-center"><span className="font-black tracking-wider flex items-center gap-2 text-sm md:text-base whitespace-nowrap"><FileSearch className={isLight ? 'text-purple-600' : 'text-purple-500'} size={20} /> <span className="hidden md:inline">ANÁLISE DE ERROS E DÚVIDAS</span><span className="md:hidden">ANÁLISE</span></span></div>
           <div className="flex justify-end"></div>
         </header>
 
-        <main id="analysis-scroll-area" className="flex-1 overflow-y-auto p-4 md:p-10 custom-scrollbar flex flex-col items-center scroll-smooth">
+        <main id="analysis-scroll-area" className="flex-1 overflow-y-auto p-4 md:p-10 rk-hide-scroll flex flex-col items-center scroll-smooth">
           <div className="w-full max-w-[800px] flex flex-col gap-6 md:gap-8 pb-20 animate-in fade-in slide-in-from-bottom-4 my-auto">
             
             <div className={`p-5 md:p-6 rounded-2xl flex items-start gap-3 md:gap-4 transition-colors border ${isLight ? 'bg-purple-50 border-purple-200' : 'bg-purple-500/10 border-purple-500/30'}`}>
@@ -900,10 +890,10 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
     const fSkip = fItems.length - (fAc + fDu + fEr); // Puladas ou não respondidas
 
     return (
-      <div className={`h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
+      <div className={`rk-player-root h-[100dvh] w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${isLight ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
         <style dangerouslySetInnerHTML={{__html: `.hide-scrollbar::-webkit-scrollbar { display: none; } .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }`}} />
         
-        <header className={`grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
+        <header className={`rk-player-header grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${isLight ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
           <div className="flex justify-start">
             <button onClick={handleSafeClose} className="flex items-center gap-2 text-opaco hover:text-texto transition-colors cursor-pointer font-bold">
               <ArrowLeft size={20} /> <span className="hidden md:inline">Abandonar Treino</span>
@@ -918,7 +908,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
           <div className="flex justify-end"></div>
         </header>
 
-        <main className="flex-1 overflow-y-auto flex flex-col items-center p-4 md:p-10 hide-scrollbar">
+        <main className="flex-1 overflow-y-auto flex flex-col items-center p-4 md:p-10 rk-hide-scroll">
           <div className="w-full max-w-[900px] flex flex-col gap-4 md:gap-6 animate-in zoom-in-95 pb-10 my-auto">
              
              <div className={`rounded-[2rem] border p-6 md:p-8 flex flex-col md:flex-row items-center justify-between shadow-xl gap-4 md:gap-6 transition-colors ${isLight ? 'bg-superficie border-borda shadow-[0_20px_60px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] border-white/5'}`}>
@@ -927,8 +917,8 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                   <p className="text-opaco text-xs md:text-sm transition-colors">Resumo do seu desempenho na extração mista de {currentMissionName}.</p>
                   <p className={`font-bold text-[10px] md:text-xs mt-2 uppercase tracking-widest inline-block px-3 py-1 rounded transition-colors ${isLight ? 'text-emerald-700 bg-emerald-100' : 'text-green-500 bg-green-500/10'}`}>Desempenho Salvo!</p>
                 </div>
-                <div className={`w-full md:w-auto flex justify-center items-center gap-2 md:gap-3 py-3 px-6 rounded-2xl border font-medium text-xs md:text-sm shadow-inner transition-colors ${isLight ? 'bg-white border-borda text-texto' : 'bg-[#0f171e] border-white/5 text-[#8197a4]'}`}>
-                  <Clock size={16} className="text-opaco md:w-[18px] md:h-[18px]"/> Tempo Total: <strong className="text-sm md:text-base transition-colors text-texto">{formatTime(timeSpent)}</strong>
+                <div className={`rk-sim-result-time w-full md:w-auto flex justify-center items-center gap-2 md:gap-3 py-3 px-5 rounded-2xl border font-semibold text-xs md:text-sm shadow-inner transition-colors ${isLight ? 'bg-white border-borda text-texto' : 'bg-[#0f171e] border-white/5 text-[#8197a4]'}`}>
+                  <Clock size={16} className="rk-sim-result-time-icon text-opaco md:w-[18px] md:h-[18px] shrink-0"/> Tempo Total: <strong className="rk-sim-result-time-val text-sm md:text-base font-black tabular-nums transition-colors text-texto">{formatTime(timeSpent)}</strong>
                 </div>
              </div>
 
@@ -1149,7 +1139,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
       {/* ========================================================= */}
       {isQuestion ? (
         <main className="flex-1 flex flex-col overflow-hidden relative z-10">
-          <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col items-center p-0 md:p-8">
+          <div className="flex-1 overflow-y-auto rk-hide-scroll flex flex-col items-center p-0 md:p-8">
             <div className={`rk-player-shell w-full max-w-[800px] flex flex-col flex-1 md:flex-none transition-colors border-x-0 border-y-0 rounded-none min-h-full md:min-h-0 md:border md:rounded-3xl md:h-fit ${isLight ? 'bg-white md:border-borda md:shadow-[0_10px_40px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] md:border-white/5 md:shadow-2xl'}`}>
               
               <PlayerCompanionBanner
@@ -1211,13 +1201,13 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                       return (
                         <div key={opt.id} className="relative w-full group flex items-center">
                           {!isAnswered && (
-                             <button onClick={(e) => toggleCrossOut(opt.id, e)} className={`rk-option-badge hidden md:flex absolute -left-8 w-8 h-8 items-center justify-center rounded-full transition-all duration-300 opacity-0 group-hover:opacity-100 cursor-pointer shadow-sm border ${isLight ? 'bg-white text-opaco hover:text-red-500 hover:border-red-200' : 'bg-superficie text-opaco hover:text-red-400 hover:border-red-500/30'}`}><Scissors size={14} /></button>
+                             <button onClick={(e) => toggleCrossOut(opt.id, e)} className={`hidden md:flex absolute -left-8 w-8 h-8 items-center justify-center rounded-full transition-all duration-300 opacity-0 group-hover:opacity-100 cursor-pointer shadow-sm border ${isLight ? 'bg-white text-opaco hover:text-red-500 hover:border-red-200' : 'bg-superficie text-opaco hover:text-red-400 hover:border-red-500/30'}`}><Scissors size={14} /></button>
                           )}
                           {!isAnswered && (
                              <div className={`md:hidden absolute inset-0 rounded-2xl flex items-center px-4 transition-opacity ${swipeOffsets[opt.id] ? 'opacity-100' : 'opacity-0'} ${isLight ? 'bg-red-50' : 'bg-red-500/10'}`}><Scissors size={20} className={isLight ? 'text-red-500' : 'text-red-400'} /></div>
                           )}
                           <div onTouchStart={(e) => handleTouchStart(e, opt.id)} onTouchMove={(e) => handleTouchMove(e, opt.id)} onTouchEnd={() => handleTouchEnd(opt.id)} onTouchCancel={() => handleTouchEnd(opt.id)} onClick={() => handleSelectOption(opt.id)} style={{ transform: `translateX(${swipeOffsets[opt.id] || 0}px)`, touchAction: 'pan-y' }} className={`${optClasses} ${draggingOpt === opt.id ? '' : 'transition-all duration-300'}`}>
-                            <div className={`w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-xs md:text-sm border mt-0.5 md:mt-0.5 transition-colors ${!isAnswered && isOptSelected ? (isLight ? 'bg-sky-600 text-white border-sky-600' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : isAnswered && isOptCorrect ? (isLight ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-green-500 text-white border-green-500') : isAnswered && isOptSelected && !isOptCorrect ? (isLight ? 'bg-red-500 text-white border-red-500' : 'bg-red-500 text-white border-red-500') : (isLight ? 'bg-white text-opaco border-borda shadow-sm' : 'bg-transparent text-[#8197a4] border-white/10')}`}>
+                            <div className={`rk-option-badge w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center shrink-0 font-bold text-xs md:text-sm border mt-0.5 md:mt-0.5 transition-colors ${!isAnswered && isOptSelected ? (isLight ? 'bg-sky-600 text-white border-sky-600' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : isAnswered && isOptCorrect ? (isLight ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-green-500 text-white border-green-500') : isAnswered && isOptSelected && !isOptCorrect ? (isLight ? 'bg-red-500 text-white border-red-500' : 'bg-red-500 text-white border-red-500') : (isLight ? 'bg-white text-opaco border-borda shadow-sm' : 'bg-transparent text-[#8197a4] border-white/10')}`}>
                               {isAnswered && isOptCorrect ? <CheckCircle2 size={14} className="md:w-4 md:h-4"/> : isAnswered && isOptSelected && !isOptCorrect ? <XCircle size={14} className="md:w-4 md:h-4"/> : opt.id}
                             </div>
                             <div className="flex-1 min-w-0 flex items-center min-h-[28px] md:min-h-[32px]">
@@ -1266,11 +1256,11 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
           </div>
         </main>
       ) : (
-        <main className={`flex-1 flex justify-center p-4 md:p-10 relative z-10 custom-scrollbar overscroll-none ${isDraggingCard ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}>
+        <main className={`flex-1 flex justify-center p-4 md:p-10 relative z-10 rk-hide-scroll overscroll-none ${isDraggingCard ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}>
           <div className="w-full max-w-[800px] flex flex-col items-center justify-center min-h-full pb-12 md:pb-10 pt-12 md:pt-0">
             <div className="w-full max-w-[600px] md:max-w-[660px] flex flex-col items-center animate-in fade-in zoom-in-95">
               
-              <div className="w-full flex items-center justify-between mb-4 px-2">
+              <div className="rk-flashcard-nav w-full flex items-center justify-between mb-4 px-2">
                 {currentIndex > 0 ? (
                    <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
                       <ArrowLeft size={14}/> <span className="hidden md:inline">Anterior</span>
@@ -1329,7 +1319,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                  </div>
               </div>
 
-              <div className={`w-full flex gap-2 md:gap-4 transition-all duration-500 ${isFlipped ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8 pointer-events-none'}`}>{isJumpBarOpen ? (
+              {isJumpBarOpen ? (
                 <div className="hidden md:flex w-full">
                   <PlayerJumpBar
                     currentIndex={currentIndex}
@@ -1350,7 +1340,6 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                    <button onClick={(e) => { e.stopPropagation(); handleSubmitFlashcard('acertou'); }} className={`flex-1 py-4 md:py-5 border rounded-2xl font-black text-sm md:text-base transition-all shadow-md cursor-pointer active:scale-95 ${isLight ? 'bg-white border-borda text-emerald-600 hover:bg-emerald-50 hover:border-emerald-500 hover:shadow-[0_10px_20px_rgba(16,185,129,0.15)]' : 'bg-[#19222c] hover:bg-green-500 border-white/5 hover:border-green-500 text-green-500 hover:text-white hover:shadow-[0_0_20px_rgba(34,197,94,0.4)]'}`}>Acertei</button>
                 </div>
               )}
-              </div>
             </div>
           </div>
         </main>
@@ -1399,13 +1388,13 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
       {isNotebookModalOpen && (
         <div className="fixed inset-0 z-[1000] max-md:z-[90] flex items-center justify-center p-4 max-md:p-0 max-md:items-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity" onClick={() => setIsNotebookModalOpen(false)} />
-          <div className={`bg-superficie border-borda p-5 md:p-6 shadow-2xl z-10 w-full max-w-md md:rounded-[2rem] md:border max-md:rounded-t-3xl max-md:rounded-b-none max-md:pb-12 max-md:pt-5 max-md:border-t animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-200 transition-colors ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
+          <div className={`rk-modal-shell bg-superficie border-borda p-5 md:p-6 shadow-2xl z-10 w-full max-w-md md:rounded-[2rem] md:border max-md:rounded-t-3xl max-md:rounded-b-none max-md:pb-12 max-md:pt-5 max-md:border-t animate-in max-md:slide-in-from-bottom md:zoom-in-95 duration-200 transition-colors ${isLight ? 'bg-white' : 'bg-[#19222c]'}`}>
             <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-5 shrink-0" />
             <div className="flex justify-between items-center mb-4">
               <h3 className={`text-lg md:text-xl font-bold flex items-center gap-2 transition-colors ${isLight ? 'text-purple-600' : 'text-purple-400'}`}><FolderOpen size={20} /> Salvar em um Caderno</h3>
               <button onClick={() => setIsNotebookModalOpen(false)} className="text-opaco hover:text-texto transition cursor-pointer bg-hover p-1.5 rounded-full"><X size={20} /></button>
             </div>
-            <div className="flex flex-col gap-2 max-h-[40vh] overflow-y-auto custom-scrollbar pr-1 mb-4">
+            <div className="flex flex-col gap-2 max-h-[40vh] overflow-y-auto rk-hide-scroll pr-1 mb-4">
               {availableNotebooks.length === 0 ? (
                  <div className="text-center p-6 border border-dashed border-borda rounded-xl text-opaco text-sm">Nenhum caderno criado.</div>
               ) : (

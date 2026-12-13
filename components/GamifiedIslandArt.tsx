@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { BiomeMeta } from '../utils/gamificationEngine';
 import { IslandMapLayout } from '../utils/mapLayoutEngine';
 import UrbanCityBlocksSvg from './UrbanCityBlocksSvg';
+import type { MapThemeBackdrop } from '../utils/systemThemes';
 import {
   detectIslandTheme,
   getIslandThemeById,
@@ -15,6 +16,7 @@ import {
 } from '../utils/islandThemes';
 
 interface GamifiedIslandArtProps {
+  themeBackdrop?: MapThemeBackdrop | null;
   biome: BiomeMeta;
   layout: IslandMapLayout;
   disciplineName?: string;
@@ -1181,7 +1183,7 @@ const DistrictLandmarkProp: React.FC<{
   );
 };
 
-function GamifiedIslandArtInner({ biome, layout, disciplineName }: GamifiedIslandArtProps) {
+function GamifiedIslandArtInner({ biome, layout, disciplineName, themeBackdrop }: GamifiedIslandArtProps) {
   const theme = useMemo(
     () =>
       getIslandThemeById(layout.themeId) ||
@@ -1360,8 +1362,28 @@ function GamifiedIslandArtInner({ biome, layout, disciplineName }: GamifiedIslan
       >
         <defs>
           <radialGradient id={`rk25dSunGlow-${uid}`} cx="35%" cy="22%" r="60%">
-            <stop offset="0%" stopColor={art.isCyber ? '#22d3ee' : '#fef08a'} stopOpacity="0.18" />
-            <stop offset="100%" stopColor={art.isCyber ? '#22d3ee' : '#fef08a'} stopOpacity="0" />
+            <stop
+              offset="0%"
+              stopColor={
+                themeBackdrop
+                  ? themeBackdrop.sunColor
+                  : art.isCyber
+                  ? '#22d3ee'
+                  : '#fef08a'
+              }
+              stopOpacity={themeBackdrop?.isLightBackdrop ? '0.32' : '0.18'}
+            />
+            <stop
+              offset="100%"
+              stopColor={
+                themeBackdrop
+                  ? themeBackdrop.sunColor
+                  : art.isCyber
+                  ? '#22d3ee'
+                  : '#fef08a'
+              }
+              stopOpacity="0"
+            />
           </radialGradient>
 
           <linearGradient id={`rk25dLandLight-${uid}`} x1="15%" y1="10%" x2="85%" y2="90%">
@@ -1496,7 +1518,7 @@ function GamifiedIslandArtInner({ biome, layout, disciplineName }: GamifiedIslan
           ry={layout.worldHeight * 0.44}
           fill={`url(#rk25dSunGlow-${uid})`}
         />
-        <g opacity="0.26">
+        <g opacity={themeBackdrop?.isLightBackdrop ? '0.52' : '0.26'}>
           {Array.from({ length: 18 }).map((_, i) => {
             const wx = 70 + ((i * 317) % (layout.worldWidth - 180));
             const wy = 70 + ((i * 211) % (layout.worldHeight - 140));
@@ -1505,7 +1527,7 @@ function GamifiedIslandArtInner({ biome, layout, disciplineName }: GamifiedIslan
                 key={i}
                 d={`M ${wx} ${wy} Q ${wx + 20} ${wy - 6}, ${wx + 40} ${wy} T ${wx + 80} ${wy}`}
                 fill="none"
-                stroke={art.oceanFoam}
+                stroke={themeBackdrop ? themeBackdrop.waveColor : art.oceanFoam}
                 strokeWidth="2.2"
                 strokeLinecap="round"
                 className="rk-ocean-wave"
@@ -1553,21 +1575,38 @@ function GamifiedIslandArtInner({ biome, layout, disciplineName }: GamifiedIslan
         ))}
 
         {/* 3. LAGOA TURQUESA + ESPUMA COSTEIRA */}
-        <path d={terrain.deepLagoonPath} fill={art.reefGlow} opacity="0.14" />
-        <path d={terrain.reefPath} fill={art.reefGlow} opacity="0.25" />
-        <path d={terrain.foamPath} fill={art.oceanFoam} opacity="0.26" className="rk-shore-foam" />
+        <path
+          d={terrain.deepLagoonPath}
+          fill={art.reefGlow}
+          opacity={themeBackdrop?.isLightBackdrop ? '0.09' : '0.14'}
+        />
+        <path
+          d={terrain.reefPath}
+          fill={art.reefGlow}
+          opacity={themeBackdrop?.isLightBackdrop ? '0.16' : '0.25'}
+        />
+        <path
+          d={terrain.foamPath}
+          fill={themeBackdrop ? themeBackdrop.foamColor : art.oceanFoam}
+          opacity={themeBackdrop?.isLightBackdrop ? '0.45' : '0.26'}
+          className="rk-shore-foam"
+        />
         <path
           d={terrain.foamPath}
           fill="none"
-          stroke={art.oceanFoam}
-          strokeOpacity="0.52"
+          stroke={themeBackdrop ? themeBackdrop.foamStroke : art.oceanFoam}
+          strokeOpacity={themeBackdrop?.isLightBackdrop ? '0.62' : '0.52'}
           strokeWidth="3.5"
           strokeDasharray="24 16"
           className="rk-map-path-flow"
         />
 
         {/* 4. RELEVO BASE (COSTA / ORLA URBANA / PAREDÃO) */}
-        <path d={terrain.shorePath} fill="rgba(2, 8, 22, 0.58)" transform="translate(0, 46)" />
+        <path
+          d={terrain.shorePath}
+          fill={themeBackdrop?.isLightBackdrop ? 'rgba(15, 23, 42, 0.24)' : 'rgba(2, 8, 22, 0.58)'}
+          transform="translate(0, 46)"
+        />
         <path
           d={terrain.shorePath}
           fill={`url(#rk25dCliffWall-${uid})`}

@@ -36,6 +36,7 @@ import GamifiedIslandArt from './GamifiedIslandArt';
 import GamifiedMapMinimap from './GamifiedMapMinimap';
 import NeighborIslandsLayer from './NeighborIslandsLayer';
 import IslandAtmosphereOverlay from './IslandAtmosphereOverlay';
+import type { MapThemeBackdrop } from '../utils/systemThemes';
 
 interface GamifiedMapViewportProps {
   world: ComputedWorld;
@@ -44,8 +45,9 @@ interface GamifiedMapViewportProps {
   onSelectStage: (stageKey: string) => void;
   allWorlds?: ComputedWorld[];
   onSwitchWorld?: (disciplineId: string) => void;
-  onLaunchStage?: (stage: ComputedStage) => void;
+  onLaunchStage?: (stage: ComputedStage) => void;  
   disableKeyboardNav?: boolean;
+  themeBackdrop?: MapThemeBackdrop | null;
 }
 
 interface PointerPos {
@@ -162,6 +164,7 @@ export default function GamifiedMapViewport({
   onSwitchWorld,
   onLaunchStage,
   disableKeyboardNav = false,
+  themeBackdrop = null,
 }: GamifiedMapViewportProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const islandTheme = useMemo(
@@ -877,7 +880,9 @@ export default function GamifiedMapViewport({
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
       style={{
-        background: `radial-gradient(ellipse at 50% 38%, ${islandTheme.palette.oceanShallow} 0%, ${islandTheme.palette.oceanDeep} 60%, #041122 100%)`,
+        background: themeBackdrop
+          ? themeBackdrop.background
+          : `radial-gradient(ellipse at 50% 38%, ${islandTheme.palette.oceanShallow} 0%, ${islandTheme.palette.oceanDeep} 60%, #041122 100%)`,
       }}
     >
       {/* Pausa animações pesadas de tela cheia no APK/Mobile e durante arraste (zero flicker na WebView) */}
@@ -916,6 +921,7 @@ export default function GamifiedMapViewport({
           biome={world.biome}
           layout={layout}
           disciplineName={world.name}
+          themeBackdrop={themeBackdrop}
         />
 
         {/* CAMADA 1B: MINIATURAS DE ILHAS VIZINHAS NO OCEANO (NAVEGAÇÃO FLUIDA ENTRE DISCIPLINAS) */}
@@ -928,6 +934,7 @@ export default function GamifiedMapViewport({
             islandCy={layout.terrain.cy}
             islandRx={layout.terrain.rx}
             islandRy={layout.terrain.ry}
+            themeBackdrop={themeBackdrop}
             travelingWorldId={travelingWorld?.id || null}
             didDragRef={didDragRef}
             onSelectNeighbor={handleSelectNeighborWorld}
@@ -1701,6 +1708,7 @@ export default function GamifiedMapViewport({
       <GamifiedMapMinimap
         layout={layout}
         cam={cam}
+        themeBackdrop={themeBackdrop}
         viewportSize={{
           width: viewportSize.width || 960,
           height: viewportSize.height || 700,
@@ -1717,7 +1725,7 @@ export default function GamifiedMapViewport({
         className="absolute bottom-4 inset-x-3 sm:inset-x-auto sm:right-4 z-30 flex items-center justify-between sm:justify-end gap-2 pointer-events-none"
       >
         {/* Controle de Zoom */}
-        <div className="pointer-events-auto flex items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl">
+        <div data-map-hud="zoom-group" className="pointer-events-auto flex items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl">
           <button
             type="button"
             onClick={() => handleZoomStep(-0.18)}
@@ -1741,7 +1749,7 @@ export default function GamifiedMapViewport({
 
         {/* Setas sutis de navegação entre fases no centro inferior (Mobile < 640px) */}
         {layout.nodes.length > 1 && (
-          <div className="pointer-events-auto flex sm:hidden items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl">
+          <div data-map-hud="zoom-group" className="pointer-events-auto flex sm:hidden items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl">
             <button
               type="button"
               onClick={() => stepStageNavigation(-1, 'mobile_button')}
@@ -1772,6 +1780,7 @@ export default function GamifiedMapViewport({
         {firstCurrentIdx >= 0 && (
           <button
             type="button"
+            data-map-hud="current-stage"
             onClick={handleCenterCurrent}
             className="pointer-events-auto h-9 sm:h-10 px-3 sm:px-3.5 rounded-full bg-[#091526]/90 hover:bg-[#0e213b] border border-cyan-400/40 text-cyan-300 text-xs font-bold flex items-center gap-1.5 shadow-xl backdrop-blur-xl cursor-pointer transition-all"
             title="Focar na fase atual"
@@ -1786,6 +1795,7 @@ export default function GamifiedMapViewport({
       {layout.nodes.length > 1 && (
         <div
           data-map-control="true"
+          data-map-hud="zoom-group"
           onPointerDown={(e) => e.stopPropagation()}
           className="hidden sm:flex lg:hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-30 items-center bg-[#091526]/88 border border-white/15 rounded-full p-1 backdrop-blur-xl shadow-xl"
         >
@@ -1819,41 +1829,116 @@ export default function GamifiedMapViewport({
       <button
         type="button"
         data-map-control="true"
+        data-map-hud="compass"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={fitWholeIsland}
-        className="hidden sm:flex absolute bottom-14 left-4 z-30 w-16 h-16 rounded-full items-center justify-center bg-[#071324]/75 hover:bg-[#0b1d36]/90 border border-amber-300/35 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.55)] cursor-pointer transition-transform hover:scale-105 active:scale-95"
+        className="hidden sm:flex absolute bottom-14 left-4 z-30 w-16 h-16 rounded-full overflow-hidden p-0 items-center justify-center bg-[#071324] hover:bg-[#0b1d36] border-2 border-[#111827] shadow-[0_10px_28px_rgba(0,0,0,0.55)] cursor-pointer transition-transform hover:scale-105 active:scale-95"
         title="Ver ilha inteira (Panorama)"
       >
-        <svg width="56" height="56" viewBox="0 0 64 64" fill="none">
-          <circle cx="32" cy="32" r="24" stroke="#fbbf24" strokeWidth="1.2" strokeOpacity="0.45" />
+        <svg width="100%" height="100%" viewBox="0 0 64 64" fill="none">
+          {/* Anel circular externo preto de alto contraste */}
+          <circle cx="32" cy="32" r="26" stroke="#111827" strokeWidth="12" />
+          {/* Filete dourado interno separando o anel preto do mostrador */}
+          <circle cx="32" cy="32" r="20" stroke="#f59e0b" strokeWidth="1.1" strokeOpacity="0.85" />
+          {/* Trilha pontilhada discreta no mostrador */}
           <circle
             cx="32"
             cy="32"
-            r="18"
-            stroke="#fde68a"
-            strokeWidth="0.9"
-            strokeDasharray="3 3"
-            strokeOpacity="0.4"
+            r="15.2"
+            stroke="currentColor"
+            strokeWidth="0.85"
+            strokeDasharray="2.4 2.4"
+            strokeOpacity="0.24"
           />
-          <path d="M32 32 L43 21 L35 32 Z" fill="#b45309" opacity="0.85" />
-          <path d="M32 32 L43 43 L32 35 Z" fill="#b45309" opacity="0.85" />
-          <path d="M32 32 L21 43 L29 32 Z" fill="#b45309" opacity="0.85" />
-          <path d="M32 32 L21 21 L32 29 Z" fill="#b45309" opacity="0.85" />
-          <path d="M32 10 L36 28 L32 32 L28 28 Z" fill="#fde047" />
-          <path d="M32 54 L36 36 L32 32 L28 36 Z" fill="#d97706" />
-          <path d="M54 32 L36 36 L32 32 L36 28 Z" fill="#f59e0b" />
-          <path d="M10 32 L28 36 L32 32 L28 28 Z" fill="#f59e0b" />
-          <circle cx="32" cy="32" r="3.2" fill="#fffbeb" stroke="#92400e" strokeWidth="1" />
-          <text x="29" y="8" fill="#fef08a" fontSize="7" fontWeight="900">
+
+          {/* Marcadores colaterais sutis (NE, SE, SO, NO) no anel preto */}
+          <circle cx="50.4" cy="13.6" r="1.1" fill="#fbbf24" opacity="0.72" />
+          <circle cx="50.4" cy="50.4" r="1.1" fill="#fbbf24" opacity="0.72" />
+          <circle cx="13.6" cy="50.4" r="1.1" fill="#fbbf24" opacity="0.72" />
+          <circle cx="13.6" cy="13.6" r="1.1" fill="#fbbf24" opacity="0.72" />
+
+          {/* Pontas colaterais da Rosa dos Ventos */}
+          <path d="M32 32 L40.5 23.5 L34.8 32 Z" fill="#92400e" />
+          <path d="M32 32 L40.5 40.5 L32 34.8 Z" fill="#92400e" />
+          <path d="M32 32 L23.5 40.5 L29.2 32 Z" fill="#92400e" />
+          <path d="M32 32 L23.5 23.5 L32 29.2 Z" fill="#92400e" />
+
+          {/* Pontas cardeais douradas (cor original preservada + contorno sutil) */}
+          <path
+            d="M32 13.2 L35.6 28.4 L32 32 L28.4 28.4 Z"
+            fill="#fde047"
+            stroke="#92400e"
+            strokeWidth="0.65"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M32 50.8 L35.6 35.6 L32 32 L28.4 35.6 Z"
+            fill="#b45309"
+            stroke="#78350f"
+            strokeWidth="0.55"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M50.8 32 L35.6 35.6 L32 32 L35.6 28.4 Z"
+            fill="#f59e0b"
+            stroke="#92400e"
+            strokeWidth="0.55"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M13.2 32 L28.4 35.6 L32 32 L28.4 28.4 Z"
+            fill="#d97706"
+            stroke="#92400e"
+            strokeWidth="0.55"
+            strokeLinejoin="round"
+          />
+
+          {/* Eixo central */}
+          <circle cx="32" cy="32" r="2.8" fill="#fffbeb" stroke="#78350f" strokeWidth="1.1" />
+
+          {/* Pontos cardeais cravados no anel preto */}
+          <text
+            x="32"
+            y="6.4"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#fde047"
+            fontSize="7.5"
+            fontWeight="900"
+          >
             N
           </text>
-          <text x="29.5" y="62" fill="#cbd5e1" fontSize="6.5" fontWeight="800">
+          <text
+            x="32"
+            y="58.2"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#f8fafc"
+            fontSize="7"
+            fontWeight="800"
+          >
             S
           </text>
-          <text x="57" y="34.5" fill="#cbd5e1" fontSize="6.5" fontWeight="800">
+          <text
+            x="58"
+            y="32.2"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#f8fafc"
+            fontSize="7"
+            fontWeight="800"
+          >
             L
           </text>
-          <text x="1.5" y="34.5" fill="#cbd5e1" fontSize="6.5" fontWeight="800">
+          <text
+            x="6"
+            y="32.2"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#f8fafc"
+            fontSize="7"
+            fontWeight="800"
+          >
             O
           </text>
         </svg>
@@ -1871,6 +1956,7 @@ export default function GamifiedMapViewport({
       <button
         type="button"
         data-map-control="true"
+        data-map-hud="islands"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={fitWholeIsland}
         className="flex sm:hidden absolute top-3.5 left-3 z-30 h-9 px-3 rounded-full items-center gap-1.5 bg-[#071324]/85 hover:bg-[#0b1d36]/95 border border-amber-300/35 text-amber-200 text-[11px] font-black backdrop-blur-md shadow-lg cursor-pointer active:scale-95"

@@ -616,7 +616,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
   if (isFinished) {
     const timeSpent = Date.now() - startTime;
     return (
-      <div className={`rk-player-root h-screen w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${theme === 'light' ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
+      <div className={`rk-player-root h-[100dvh] w-screen flex flex-col font-sans overflow-hidden relative transition-colors ${theme === 'light' ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
         
         {/* CABEÇALHO DA TELA DE RESULTADOS */}
         <header className={`rk-player-header grid grid-cols-3 items-center p-4 md:p-6 border-b z-20 shrink-0 transition-colors ${theme === 'light' ? 'bg-white border-borda shadow-sm' : 'bg-[#19222c] border-white/5'}`}>
@@ -634,7 +634,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
           <div className="flex justify-end"></div>
         </header>
 
-        <main className="flex-1 overflow-y-auto flex flex-col items-center p-4 md:p-6 custom-scrollbar">
+        <main className="flex-1 overflow-y-auto flex flex-col items-center p-4 md:p-6 rk-hide-scroll">
           <div className={`rk-card w-full max-w-[800px] my-auto p-6 md:p-10 rounded-[2rem] border shadow-xl animate-in zoom-in-95 transition-colors ${theme === 'light' ? 'bg-superficie border-borda shadow-[0_20px_60px_rgba(0,0,0,0.05)]' : 'bg-[#19222c] border-white/5 shadow-2xl'}`}>
             <div className="text-center mb-8 md:mb-10">
               <h2 className="text-2xl md:text-4xl font-black mb-2 transition-colors text-texto">Revisão Concluída!</h2>
@@ -695,7 +695,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
   // PLAYER DE RESOLUÇÃO (MODO CLARO E ESCURO)
   // ==========================================
   return (
-    <div className={`rk-player-root flex flex-col h-screen w-screen font-sans overflow-hidden relative transition-colors ${theme === 'light' ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
+    <div className={`rk-player-root flex flex-col h-[100dvh] w-screen font-sans overflow-hidden relative transition-colors ${theme === 'light' ? 'bg-fundo text-texto' : 'bg-[#0f171e] text-white'}`}>
       <style dangerouslySetInnerHTML={{__html: `
         .perspective-1000 { perspective: 1000px; }
         .transform-style-3d { transform-style: preserve-3d; }
@@ -820,7 +820,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
         </div>
       </header>
 
-      <main className={`flex-1 flex justify-center p-4 md:p-10 relative z-10 custom-scrollbar overscroll-none ${isDragging ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}>
+      <main className={`flex-1 flex justify-center p-4 md:p-10 relative z-10 rk-hide-scroll overscroll-none ${isDragging ? 'overflow-hidden touch-none' : 'overflow-y-auto'}`}>
         {/* O pt-12 empurra para baixo no mobile. O pb-4 reduz a margem inferior para centralizar. */}
         <div className="w-full max-w-[800px] flex flex-col items-center justify-center min-h-full pb-12 md:pb-10 pt-12 md:pt-0">
             {/* O md:max-w-[600px] foi isolado aqui para facilitar seu controle no desktop */}
@@ -958,7 +958,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
                   
                   <p className="text-[11px] md:text-sm text-opaco mb-4 transition-colors">Vincule este flashcard a um ou mais cadernos personalizados da sua biblioteca.</p>
                   
-                  <div className="flex flex-col gap-2 max-h-[40vh] overflow-y-auto custom-scrollbar pr-1 mb-4">
+                  <div className="flex flex-col gap-2 max-h-[40vh] overflow-y-auto rk-hide-scroll pr-1 mb-4">
                     {availableNotebooks.length === 0 ? (
                        <div className="text-center p-6 border border-dashed border-borda rounded-xl text-opaco text-sm">Você ainda não tem nenhum caderno. Crie um na guia "Meus Cadernos" do seu Painel!</div>
                     ) : (

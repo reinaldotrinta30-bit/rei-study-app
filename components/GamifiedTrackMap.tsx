@@ -45,6 +45,13 @@ import {
   setDisciplineThemeOverride,
 } from '../utils/gamificationEngine';
 import { detectIslandTheme, type IslandThemeId } from '../utils/islandThemes';
+import {
+  getMapThemeBackdrop,
+  loadMapBgFollowTheme,
+  loadSystemTheme,
+  saveMapBgFollowTheme,
+  type SystemThemeId,
+} from '../utils/systemThemes';
 import GamifiedStagePanel from './GamifiedStagePanel';
 import GamifiedMapViewport from './GamifiedMapViewport';
 import GamifiedArchipelagoMap from './GamifiedArchipelagoMap';
@@ -59,6 +66,8 @@ interface GamifiedTrackMapProps {
   trackId: string;
   trackName?: string;
   theme: 'dark' | 'light';
+  systemTheme?: SystemThemeId;
+  onSelectSystemTheme?: (themeId: SystemThemeId) => void;
   onExit?: () => void;
   onQuickStart: (
     module: string,
@@ -104,6 +113,8 @@ export default function GamifiedTrackMap({
   trackId,
   trackName,
   theme,
+  systemTheme,
+  onSelectSystemTheme,
   onExit,
   onQuickStart,
   onOpenConfig,
@@ -128,6 +139,37 @@ export default function GamifiedTrackMap({
   const [newlyUnlockedMedals, setNewlyUnlockedMedals] = useState<GamificationMedal[]>([]);
   const [isJourneyMenuOpen, setIsJourneyMenuOpen] = useState(false);
   const [isThemePickerOpen, setIsThemePickerOpen] = useState(false);
+  const [followThemeMapBg, setFollowThemeMapBg] = useState<boolean>(() =>
+    loadMapBgFollowTheme()
+  );
+  const [liveSystemTheme, setLiveSystemTheme] = useState<SystemThemeId>(() =>
+    systemTheme || loadSystemTheme()
+  );
+
+  useEffect(() => {
+    if (systemTheme) setLiveSystemTheme(systemTheme);
+  }, [systemTheme]);
+
+  useEffect(() => {
+    const handleSystemThemeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ systemTheme?: SystemThemeId }>).detail;
+      if (detail?.systemTheme) setLiveSystemTheme(detail.systemTheme);
+    };
+    window.addEventListener('reino_system_theme_updated', handleSystemThemeEvent);
+    return () =>
+      window.removeEventListener('reino_system_theme_updated', handleSystemThemeEvent);
+  }, []);
+
+  const handleToggleFollowThemeMapBg = useCallback((enabled: boolean) => {
+    setFollowThemeMapBg(enabled);
+    saveMapBgFollowTheme(enabled);
+  }, []);
+
+  const resolvedSysTheme = systemTheme || liveSystemTheme;
+  const activeMapBackdrop =
+    followThemeMapBg && resolvedSysTheme !== 'light'
+      ? getMapThemeBackdrop(resolvedSysTheme)
+      : null;
 
   const activeNodeRef = useRef<HTMLButtonElement | null>(null);
 
@@ -409,6 +451,7 @@ export default function GamifiedTrackMap({
         <GamifiedMapViewport
           world={world}
           stages={worldAllStages}
+          themeBackdrop={activeMapBackdrop}
           selectedStageKey={selectedStage?.stageKey || null}
           onSelectStage={(stageKey) => {
             setSelectedStageKey(stageKey);
@@ -497,6 +540,7 @@ export default function GamifiedTrackMap({
         worlds={mapData.worlds}
         trackBiome={mapData.trackBiome}
         trackName={trackName || mapData.journey.name}
+        themeBackdrop={activeMapBackdrop}
         onSelectWorld={(disciplineId) => setActiveWorldId(disciplineId)}
       />
     );
@@ -697,17 +741,15 @@ export default function GamifiedTrackMap({
 
           {/* Direita: Barra de Ações Sofisticada */}
           <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
-            {activeWorld && (
-              <button
-                type="button"
-                onClick={() => setIsThemePickerOpen(true)}
-                className="h-9 px-2.5 md:px-3.5 rounded-xl bg-white/[0.07] hover:bg-white/15 border border-white/12 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
-                title="Personalizar tema do mapa (25 ilhas)"
-              >
-                <Palette size={15} className="text-cyan-300" />
-                <span className="hidden md:inline">Tema</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setIsThemePickerOpen(true)}
+              className="h-9 px-2.5 md:px-3.5 rounded-xl bg-white/[0.07] hover:bg-white/15 border border-white/12 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+              title="Alterar Tema do Sistema ou personalizar o Mapa da Ilha"
+            >
+              <Palette size={15} className="text-cyan-300" />
+              <span className="hidden md:inline">Tema</span>
+            </button>
 
             <button
               type="button"
@@ -908,22 +950,33 @@ export default function GamifiedTrackMap({
         />
       )}
 
-      {isThemePickerOpen && activeWorld && mapData && (
+      {isThemePickerOpen && mapData && (
         <IslandThemePickerModal
-          disciplineName={activeWorld.name}
+          disciplineName={activeWorld?.name || null}
           currentThemeId={
-            activeWorld.biome.themeId || detectIslandTheme(activeWorld.name).id
+            activeWorld
+              ? activeWorld.biome.themeId || detectIslandTheme(activeWorld.name).id
+              : null
           }
-          customThemeId={activeWorld.customThemeId}
+          customThemeId={activeWorld?.customThemeId || null}
+          activeSystemTheme={systemTheme || liveSystemTheme}
+          onSelectSystemTheme={onSelectSystemTheme}
+          followThemeMapBg={followThemeMapBg}
+          onToggleFollowThemeMapBg={handleToggleFollowThemeMapBg}
+          initialTab="system"
           onClose={() => setIsThemePickerOpen(false)}
-          onSelectTheme={async (themeId) => {
-            await setDisciplineThemeOverride(
-              mapData.journey.id,
-              activeWorld.disciplineId,
-              themeId
-            );
-            await loadMap();
-          }}
+          onSelectTheme={
+            activeWorld
+              ? async (themeId) => {
+                  await setDisciplineThemeOverride(
+                    mapData.journey.id,
+                    activeWorld.disciplineId,
+                    themeId
+                  );
+                  await loadMap();
+                }
+              : undefined
+          }
         />
       )}
 

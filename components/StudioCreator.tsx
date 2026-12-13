@@ -219,7 +219,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
 
   if (variant === 'standard') {
     return (
-      <div className={`group relative border rounded-xl transition-all flex flex-col shadow-sm ${theme === 'light' ? 'bg-white border-borda' : 'bg-fundo border-borda'} ${focusColorClass}`}>
+      <div className={`rk-cr-editor group relative border rounded-xl transition-all flex flex-col shadow-sm ${theme === 'light' ? 'bg-white border-borda' : 'bg-fundo border-borda'}${focusColorClass}`}>
         {modalUI}
         
         {/* MENU MÁGICO DE IMAGEM (Aparece ao clicar numa imagem) */}
@@ -763,7 +763,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
   const brandIconContainer = isLight ? `bg-white border border-borda/50 shadow-sm ${brandText}` : brandLightBg;
 
   return (
-    <div className={`flex flex-col h-screen w-screen font-sans overflow-hidden relative transition-colors duration-300 ${isLight ? 'bg-fundo text-texto' : 'bg-fundo text-texto'}`}>
+    <div className={`rk-cr-root flex flex-col h-[100dvh] w-screen font-sans overflow-hidden relative transition-colors duration-300 ${isLight ? 'bg-fundo text-texto' : 'bg-fundo text-texto'}`}>
       
       <style dangerouslySetInnerHTML={{__html: `
         .perspective-1000 { perspective: 1000px; }
@@ -772,10 +772,6 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
         .rotate-y-180 { transform: rotateY(180deg); }
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
-        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--color-superficie); border-radius: 4px; border: 1px solid var(--color-borda); }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--color-opaco); }
         
         .rich-editor:empty:before {
           content: attr(data-placeholder);
@@ -814,25 +810,28 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
       `}} />
 
       {/* CABEÇALHO CONTEXTUAL RESPONSIVO */}
-      <header className={`rk-page-header p-4 md:p-6 md:px-10 border-b flex items-center justify-between shrink-0 transition-colors duration-300 ${brandHeaderBg} ${brandHeaderBorder}`}>
+      <header className={`rk-page-header relative p-3.5 md:p-5 md:px-10 border-b flex items-center justify-between shrink-0 transition-colors duration-300 ${brandHeaderBg} ${brandHeaderBorder}`}>
         
         <div className="flex-1 flex justify-start z-20">
-          <button onClick={handleSafeClose} className={`rk-modal-close flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full transition-colors cursor-pointer ${isLight ? 'text-opaco hover:text-texto bg-white/50 hover:bg-white border border-borda shadow-sm' : 'text-opaco hover:text-texto bg-hover hover:bg-borda'}`}>
-            <ArrowLeft size={20} />
+          <button type="button" onClick={handleSafeClose} className={`rk-pl-back-btn flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-xl transition-all cursor-pointer border ${isLight ? 'text-opaco hover:text-texto bg-white/80 hover:bg-white border-borda shadow-sm' : 'text-opaco hover:text-texto bg-hover hover:bg-borda border-white/10'}`} title="Voltar" aria-label="Voltar">
+            <ArrowLeft size={19} />
           </button>
         </div>
         
         <div className="absolute left-1/2 -translate-x-1/2 flex items-center justify-center pointer-events-none z-10 w-max gap-2 md:gap-3">
-          <div className={`w-8 h-8 md:w-10 md:h-10 rounded-xl flex items-center justify-center transition-colors ${brandIconContainer}`}>
+          <div
+            data-kind={isFC ? 'flashcard' : isMM ? 'mindmap' : isNT ? 'note' : 'question'}
+            className={`rk-cr-brand-icon w-8 h-8 md:w-10 md:h-10 rounded-xl flex items-center justify-center transition-colors ${brandIconContainer}`}
+          >
             {type === 'flashcard' ? <Zap className="w-4 h-4 md:w-5 md:h-5" /> : type === 'mindmap' ? <Network className="w-4 h-4 md:w-5 md:h-5" /> : type === 'note' ? <BookOpen className="w-4 h-4 md:w-5 md:h-5" /> : <Target className="w-4 h-4 md:w-5 md:h-5" />}
           </div>
-          <h2 className="text-base md:text-xl font-black text-texto pointer-events-auto whitespace-nowrap transition-colors">
+          <h2 className="rk-pl-title text-[15px] md:text-xl font-black text-texto pointer-events-auto whitespace-nowrap transition-colors">
             {isEditing ? 'EDITAR' : 'CRIAR'} <span className="hidden md:inline">CONTEÚDO</span>
           </h2>
         </div>
 
         <div className="flex-1 flex justify-end z-20">
-          <button onClick={handleSave} disabled={isLoading} className={`rk-btn-primary flex items-center gap-1.5 md:gap-2 px-3 py-1.5 md:px-4 md:py-2 text-white font-bold rounded-lg transition-all cursor-pointer text-xs md:text-sm whitespace-nowrap shadow-sm ${isSaved ? 'bg-emerald-500' : `${brandBg} ${brandBgHover}`} disabled:opacity-50 disabled:cursor-not-allowed`}>
+          <button type="button" onClick={handleSave} disabled={isLoading} className={`rk-btn-primary rk-gm-btn-primary h-9 md:h-10 flex items-center gap-1.5 md:gap-2 px-3 md:px-4 text-white font-bold rounded-xl transition-all cursor-pointer text-xs md:text-sm whitespace-nowrap shadow-sm ${isSaved ? 'bg-emerald-500' : `${brandBg}${brandBgHover}`} disabled:opacity-50 disabled:cursor-not-allowed`}>
             {isLoading ? <Loader2 size={16} className="animate-spin" /> : isSaved ? <CheckCircle2 size={16} /> : <Save size={16} />}
             <span className="hidden md:inline">{isSaved ? 'Salvo!' : isEditing ? 'Atualizar' : 'Salvar Arquivo'}</span>
             <span className="md:hidden">{isSaved ? 'Salvo!' : 'Salvar'}</span>
@@ -841,17 +840,17 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
         
       </header>
 
-      <main className="rk-page flex-1 overflow-y-auto p-4 md:p-6 hide-scrollbar flex flex-col items-center">
+      <main className="rk-page flex-1 overflow-y-auto p-4 md:p-6 rk-hide-scroll flex flex-col items-center">
         <div className="w-full max-w-[800px] flex flex-col gap-2 pb-24 md:pb-20 mx-auto mt-2">
           
           {/* SELETOR DE TIPO (CARROSSEL NO MOBILE) */}
           {!(isEditing && isOverlay) && (
-          <div className={`rk-card flex w-full max-w-full overflow-x-auto snap-x snap-mandatory flex-nowrap md:w-fit p-1.5 rounded-xl border mx-auto mb-4 shadow-sm transition-colors duration-300 hide-scrollbar ${isLight ? 'bg-white border-borda' : 'bg-fundo border-borda'}`}>
-            <button onClick={() => setType('multiple_choice')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'multiple_choice' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Múltipla Escolha</button>
-            <button onClick={() => setType('true_false')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'true_false' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Certo / Errado</button>
-            <button onClick={() => setType('flashcard')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'flashcard' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Flashcard</button>
-            <button onClick={() => setType('mindmap')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${type === 'mindmap' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Mapa Mental</button>
-            <button onClick={() => setType('note')} className={`shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${type === 'note' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Nota de Estudo</button>
+          <div className={`rk-card rk-cr-type-bar rk-hide-scroll flex w-full max-w-full overflow-x-auto snap-x snap-mandatory flex-nowrap md:w-fit p-1.5 gap-1 rounded-xl border mx-auto mb-4 shadow-sm transition-colors duration-300 ${isLight ? 'bg-white border-borda' : 'bg-fundo border-borda'}`}>
+            <button type="button" data-kind="question" data-active={type === 'multiple_choice' ? 'true' : 'false'} onClick={() => setType('multiple_choice')} className={`rk-cr-type-tab shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'multiple_choice' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Múltipla Escolha</button>
+            <button type="button" data-kind="question" data-active={type === 'true_false' ? 'true' : 'false'} onClick={() => setType('true_false')} className={`rk-cr-type-tab shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'true_false' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Certo / Errado</button>
+            <button type="button" data-kind="flashcard" data-active={type === 'flashcard' ? 'true' : 'false'} onClick={() => setType('flashcard')} className={`rk-cr-type-tab shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${type === 'flashcard' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Flashcard</button>
+            <button type="button" data-kind="mindmap" data-active={type === 'mindmap' ? 'true' : 'false'} onClick={() => setType('mindmap')} className={`rk-cr-type-tab shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${type === 'mindmap' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Mapa Mental</button>
+            <button type="button" data-kind="note" data-active={type === 'note' ? 'true' : 'false'} onClick={() => setType('note')} className={`rk-cr-type-tab shrink-0 snap-center px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap ${type === 'note' ? `${brandBg} text-white shadow` : `text-opaco hover:text-texto ${isLight ? 'hover:bg-fundo hover:shadow-sm' : 'hover:bg-white/5'}`}`}>Nota de Estudo</button>
           </div>
           )}
 
@@ -861,16 +860,22 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                 <h3 className={`text-sm font-bold uppercase flex items-center gap-2 transition-colors ${brandText}`}><FolderPlus size={16}/> Onde deseja salvar?</h3>
                 
                 {/* TOGGLE MODO: Trilhas ou Cadernos */}
-                <div className={`flex p-1 rounded-xl border transition-colors ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
+                <div className={`rk-sc-seg-wrap flex p-1 rounded-xl gap-1 border transition-colors ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
                    <button 
+                     type="button"
+                     data-active={destMode === 'tracks' ? 'true' : 'false'}
+                     data-tone="sky"
                      onClick={() => setDestMode('tracks')} 
-                     className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${destMode === 'tracks' ? (isLight ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
+                     className={`rk-sc-seg-btn flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${destMode === 'tracks' ? (isLight ? 'bg-sky-600 text-white shadow-sm' : 'bg-[#00a8e1] text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
                    >
                      Trilhas
                    </button>
                    <button 
+                     type="button"
+                     data-active={destMode === 'notebooks' ? 'true' : 'false'}
+                     data-tone="purple"
                      onClick={() => setDestMode('notebooks')} 
-                     className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${destMode === 'notebooks' ? (isLight ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-500 text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
+                     className={`rk-sc-seg-btn flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${destMode === 'notebooks' ? (isLight ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-500 text-white shadow-sm') : 'text-opaco hover:text-texto hover:bg-hover'}`}
                    >
                      Cadernos
                    </button>
@@ -879,26 +884,26 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
 
               {destMode === 'tracks' ? (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
-                    <select value={selectedTrack} onChange={e => { setSelectedTrack(e.target.value); setSelectedDiscipline(''); setSelectedTopic(''); }} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer transition-colors ${brandBorderFocus}`}>
+                    <select value={selectedTrack} onChange={e => { setSelectedTrack(e.target.value); setSelectedDiscipline(''); setSelectedTopic(''); }} className={`rk-gm-input w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer transition-colors ${brandBorderFocus}`}>
                       <option value="" disabled>1. Trilha...</option>
                       {tracks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                     </select>
-                    <select value={selectedDiscipline} onChange={e => { setSelectedDiscipline(e.target.value); setSelectedTopic(''); }} disabled={!selectedTrack} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandBorderFocus}`}>
+                    <select value={selectedDiscipline} onChange={e => { setSelectedDiscipline(e.target.value); setSelectedTopic(''); }} disabled={!selectedTrack} className={`rk-gm-input w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandBorderFocus}`}>
                       <option value="" disabled>2. Disciplina (Pasta Principal)...</option>
                       {disciplines.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                     </select>
-                    <select value={selectedTopic} onChange={e => setSelectedTopic(e.target.value)} disabled={!selectedDiscipline} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 font-bold text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandText} ${brandBorderFocus}`}>
+                    <select value={selectedTopic} onChange={e => setSelectedTopic(e.target.value)} disabled={!selectedDiscipline} className={`rk-gm-input w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 font-bold text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandText} ${brandBorderFocus}`}>
                       <option value="">3. Assunto / Subpasta (Opcional)...</option>
                       {topics.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
                     </select>
                   </div>
               ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                    <select value={selectedNotebook} onChange={e => { setSelectedNotebook(e.target.value); setSelectedSubNotebook(''); }} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer transition-colors ${brandBorderFocus}`}>
+                    <select value={selectedNotebook} onChange={e => { setSelectedNotebook(e.target.value); setSelectedSubNotebook(''); }} className={`rk-gm-input w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 text-texto text-sm focus:outline-none cursor-pointer transition-colors ${brandBorderFocus}`}>
                       <option value="" disabled>1. Caderno Principal...</option>
                       {notebooks.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
                     </select>
-                    <select value={selectedSubNotebook} onChange={e => setSelectedSubNotebook(e.target.value)} disabled={!selectedNotebook} className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 font-bold text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandText} ${brandBorderFocus}`}>
+                    <select value={selectedSubNotebook} onChange={e => setSelectedSubNotebook(e.target.value)} disabled={!selectedNotebook} className={`rk-gm-input w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 font-bold text-sm focus:outline-none disabled:opacity-50 disabled:bg-transparent cursor-pointer transition-colors ${brandText} ${brandBorderFocus}`}>
                       <option value="">2. Sub-Caderno (Opcional)...</option>
                       {subNotebooks.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
                     </select>
@@ -919,8 +924,8 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                     <label className="block text-xs font-bold text-opaco uppercase mb-4 transition-colors">Alternativas</label>
                     <div className="flex flex-col gap-3">
                       {options.map((opt, i) => (
-                        <div key={i} className={`flex items-start gap-2 md:gap-3 border rounded-xl p-2 pl-3 md:pl-4 transition-colors shadow-sm ${isLight ? 'bg-fundo' : 'bg-fundo'} ${correctOption === i ? (isLight ? 'border-sky-500 bg-sky-50/50' : 'border-[#00a8e1]') : 'border-borda hover:border-borda-forte'}`}>
-                          <button onClick={() => setCorrectOption(i)} className={`mt-1.5 w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center font-bold text-xs md:text-sm transition-all cursor-pointer shrink-0 ${correctOption === i ? (isLight ? 'bg-sky-600 text-white shadow-md' : 'bg-[#00a8e1] text-white shadow-[0_0_10px_rgba(0,168,225,0.4)]') : 'bg-superficie text-opaco border border-borda hover:bg-hover hover:text-texto'}`}>
+                        <div key={i} data-correct={correctOption === i ? 'true' : 'false'} className={`rk-cr-opt-row flex items-start gap-2 md:gap-3 border rounded-xl p-2 pl-3 md:pl-4 transition-colors shadow-sm ${isLight ? 'bg-fundo' : 'bg-fundo'} ${correctOption === i ? (isLight ? 'border-sky-500 bg-sky-50/50' : 'border-[#00a8e1]') : 'border-borda hover:border-borda-forte'}`}>
+                          <button type="button" data-correct={correctOption === i ? 'true' : 'false'} onClick={() => setCorrectOption(i)} className={`rk-cr-opt-badge mt-1.5 w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center font-bold text-xs md:text-sm transition-all cursor-pointer shrink-0 ${correctOption === i ? (isLight ? 'bg-sky-600 text-white shadow-md' : 'bg-[#00a8e1] text-white shadow-[0_0_10px_rgba(0,168,225,0.4)]') : 'bg-superficie text-opaco border border-borda hover:bg-hover hover:text-texto'}`}>
                             {String.fromCharCode(65 + i)}
                           </button>
                           <RichTextarea theme={theme} variant="inline" value={opt} onChange={(val) => {const newOpts = [...options]; newOpts[i] = val; setOptions(newOpts);}} placeholder={`Alternativa ${String.fromCharCode(65 + i)}...`} />
@@ -944,8 +949,8 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                   <div>
                     <label className="block text-xs font-bold text-opaco uppercase mb-4 transition-colors">Gabarito Oficial</label>
                     <div className="flex gap-3 md:gap-4">
-                      <button onClick={() => setCorrectOption(0)} className={`flex-1 py-3 md:py-4 rounded-xl border flex flex-col items-center justify-center gap-2 transition-all cursor-pointer font-bold ${correctOption === 0 ? (isLight ? 'bg-sky-50 border-sky-600 text-sky-700 shadow-sm' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-[#00a8e1] shadow-lg') : 'bg-fundo border-borda text-opaco hover:border-borda-forte shadow-sm hover:text-texto'}`}>CERTO</button>
-                      <button onClick={() => setCorrectOption(1)} className={`flex-1 py-3 md:py-4 rounded-xl border flex flex-col items-center justify-center gap-2 transition-all cursor-pointer font-bold ${correctOption === 1 ? (isLight ? 'bg-red-50 border-red-600 text-red-700 shadow-sm' : 'bg-red-500/10 border-red-500 text-red-500 shadow-lg') : 'bg-fundo border-borda text-opaco hover:border-borda-forte shadow-sm hover:text-texto'}`}>ERRADO</button>
+                      <button type="button" data-active={correctOption === 0 ? 'true' : 'false'} data-tone="sky" onClick={() => setCorrectOption(0)} className={`rk-cr-tf-btn flex-1 py-3 md:py-4 rounded-xl border flex flex-col items-center justify-center gap-2 transition-all cursor-pointer font-bold ${correctOption === 0 ? (isLight ? 'bg-sky-50 border-sky-600 text-sky-700 shadow-sm' : 'bg-[#00a8e1]/10 border-[#00a8e1] text-[#00a8e1] shadow-lg') : 'bg-fundo border-borda text-opaco hover:border-borda-forte shadow-sm hover:text-texto'}`}>CERTO</button>
+                      <button type="button" data-active={correctOption === 1 ? 'true' : 'false'} data-tone="red" onClick={() => setCorrectOption(1)} className={`rk-cr-tf-btn flex-1 py-3 md:py-4 rounded-xl border flex flex-col items-center justify-center gap-2 transition-all cursor-pointer font-bold ${correctOption === 1 ? (isLight ? 'bg-red-50 border-red-600 text-red-700 shadow-sm' : 'bg-red-500/10 border-red-500 text-red-500 shadow-lg') : 'bg-fundo border-borda text-opaco hover:border-borda-forte shadow-sm hover:text-texto'}`}>ERRADO</button>
                     </div>
                   </div>
                   <div>
@@ -987,7 +992,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                    </div>
                 </div>
 
-                <button type="button" onClick={() => setIsFlipped(!isFlipped)} className={`px-6 md:px-8 py-3 rounded-full font-bold text-xs uppercase tracking-widest shadow-sm flex items-center gap-3 transition-colors cursor-pointer mb-4 border ${isFlipped ? (isLight ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100' : 'bg-green-500/10 border-green-500/30 text-green-400 hover:bg-green-500/20') : (isLight ? 'bg-orange-50 border-orange-300 text-orange-700 hover:bg-orange-100' : 'bg-orange-500/10 border-orange-500/30 text-orange-400 hover:bg-orange-500/20')}`}>
+                <button type="button" onClick={() => setIsFlipped(!isFlipped)} className={`rk-cr-flip-btn px-6 md:px-8 py-3 rounded-full font-bold text-xs uppercase tracking-widest shadow-sm flex items-center gap-3 transition-all cursor-pointer mb-4 border ${isFlipped ? (isLight ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100' : 'bg-green-500/10 border-green-500/30 text-green-400 hover:bg-green-500/20') : (isLight ? 'bg-orange-50 border-orange-300 text-orange-700 hover:bg-orange-100' : 'bg-orange-500/10 border-orange-500/30 text-orange-400 hover:bg-orange-500/20')}`}>
                     <RotateCcw size={16} className={isFlipped ? (isLight ? 'text-emerald-600' : 'text-green-400') : (isLight ? 'text-orange-600' : 'text-orange-400')} />
                     {isFlipped ? 'Voltar para a Pergunta' : 'Ir para a Resposta'}
                 </button>
@@ -1014,7 +1019,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                        value={prompt} 
                        onChange={(e) => setPrompt(e.target.value)} 
                        placeholder="Ex: Teorias Administrativas..." 
-                       className={`w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 md:p-4 text-texto font-bold focus:outline-none transition-colors ${brandBorderFocus}`}
+                       className={`rk-gm-input w-full ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 md:p-4 text-texto font-bold focus:outline-none transition-colors ${brandBorderFocus}`}
                      />
                   </div>
 
@@ -1027,16 +1032,16 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                        value={explanation} 
                        onChange={(e) => setExplanation(e.target.value)}
                        placeholder="- Tema Central&#10;  - Ramificação 1&#10;    Texto de detalhe (sem hífen)&#10;  - Ramificação 2"
-                       className={`w-full h-[250px] md:h-[300px] ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 md:p-4 text-texto text-sm font-mono leading-relaxed focus:outline-none transition-colors custom-scrollbar resize-none ${brandBorderFocus}`}
+                       className={`rk-gm-input rk-gm-scroll w-full h-[250px] md:h-[300px] ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'} border border-borda rounded-xl p-3 md:p-4 text-texto text-sm font-mono leading-relaxed focus:outline-none transition-colors resize-none ${brandBorderFocus}`}
                      />
                   </div>
 
                   {/* BOTÕES DE AÇÃO */}
                   <div className="flex flex-col md:flex-row gap-3 md:gap-4 mt-6">
-                    <button onClick={handleSave} className={`w-full md:flex-1 py-3 md:py-4 border font-black rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer shadow-sm ${isLight ? 'bg-white border-amber-500 text-amber-600 hover:bg-amber-50' : 'bg-fundo border-yellow-500 text-yellow-500 hover:bg-yellow-500/10'}`}>
+                    <button type="button" onClick={handleSave} className={`rk-gm-btn-ghost w-full md:flex-1 py-3 md:py-4 border font-black rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer shadow-sm ${isLight ? 'bg-white border-amber-500 text-amber-600 hover:bg-amber-50' : 'bg-fundo border-yellow-500 text-yellow-500 hover:bg-yellow-500/10'}`}>
                       <FileText size={18}/> Salvar por Texto
                     </button>
-                    <button onClick={handleCreateVisualMap} className={`w-full md:flex-1 py-3 md:py-4 text-white font-black rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer shadow-md ${isLight ? 'bg-amber-500 hover:bg-amber-600' : 'bg-yellow-500 hover:bg-yellow-400'}`}>
+                    <button type="button" onClick={handleCreateVisualMap} className={`rk-gm-btn-primary w-full md:flex-1 py-3 md:py-4 text-white font-black rounded-xl transition-all flex justify-center items-center gap-2 cursor-pointer shadow-md ${isLight ? 'bg-amber-500 hover:bg-amber-600' : 'bg-yellow-500 hover:bg-yellow-400'}`}>
                       <MousePointer2 size={18}/> Criar no Editor Visual
                     </button>
                   </div>
@@ -1058,7 +1063,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                     </div>
                   </div>
                   
-                  <div className={`mb-6 md:mb-8 p-4 md:p-6 rounded-xl border border-borda transition-colors ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'}`}>
+                  <div className={`rk-gm-input mb-6 md:mb-8 p-4 md:p-6 rounded-xl border border-borda transition-colors ${isLight ? 'bg-fundo shadow-inner' : 'bg-fundo'}`}>
                      <label className="text-[10px] md:text-xs font-bold text-opaco uppercase tracking-wider mb-2 block transition-colors">Título da Nota</label>
                      <input 
                        type="text" 
@@ -1074,7 +1079,7 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                   <div className="flex gap-4">
                     <button 
                       onClick={handleSave} 
-                      className={`w-full py-3.5 md:py-4 text-white font-black rounded-xl transition-all flex justify-center items-center gap-2 md:gap-3 cursor-pointer shadow-md ${isLight ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-500 hover:bg-emerald-400'}`}
+                      className={`rk-gm-btn-primary w-full py-3.5 md:py-4 text-white font-black rounded-xl transition-all flex justify-center items-center gap-2 md:gap-3 cursor-pointer shadow-md ${isLight ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-emerald-500 hover:bg-emerald-400'}`}
                     >
                       <BookOpen size={18}/> Abrir Caderno Mágico
                     </button>
