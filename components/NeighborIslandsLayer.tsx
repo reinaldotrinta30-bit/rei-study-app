@@ -115,7 +115,6 @@ export const MiniIslandSilhouetteSvg: React.FC<{
       height={height}
       viewBox="0 0 240 156"
       fill="none"
-      className="drop-shadow-[0_20px_34px_rgba(2,10,24,0.62)]"
     >
       {/* Recife / halo de água rasa */}
       <ellipse cx="120" cy="84" rx="108" ry="62" fill={p.waterInner} opacity="0.22" />
@@ -351,10 +350,10 @@ function NeighborIslandsLayerInner({
 
               {/* Placa náutica flutuante da ilha vizinha */}
               <div
-                className={`-mt-6 px-5 py-3 rounded-2xl border backdrop-blur-xl shadow-[0_16px_36px_rgba(0,0,0,0.6)] min-w-[270px] max-w-[335px] transition-all ${
+                className={`-mt-6 px-5 py-3 rounded-2xl border shadow-[0_14px_28px_rgba(0,0,0,0.58)] min-w-[270px] max-w-[335px] transition-colors ${
                   isTarget
-                    ? 'bg-[#08192e]/95 border-cyan-300 ring-2 ring-cyan-400/50'
-                    : 'bg-[#081526]/92 border-white/22 group-hover:border-cyan-300/80 group-hover:bg-[#0b1d36]/95'
+                    ? 'bg-[#08192e]/96 border-cyan-300 ring-2 ring-cyan-400/50'
+                    : 'bg-[#081526]/95 border-white/22 group-hover:border-cyan-300/80 group-hover:bg-[#0b1d36]/96'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2.5 mb-1">

@@ -416,10 +416,10 @@ export default function CustomJourneyBuilder({
         </div>
 
         {/* Corpo em 2 Colunas (Desktop) / 2 Abas (Mobile) */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-borda/50 overflow-hidden">
+        <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-borda/50 overflow-hidden">
           {/* COLUNA ESQUERDA: BIBLIOTECA DA TRILHA */}
           <div
-            className={`flex-col min-h-0 overflow-hidden ${
+            className={`flex-col h-full min-h-0 overflow-hidden ${
               mobileTab === 'pick' ? 'flex' : 'hidden md:flex'
             }`}
           >
@@ -436,7 +436,7 @@ export default function CustomJourneyBuilder({
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3.5 md:p-4 custom-scrollbar flex flex-col gap-2.5">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 md:p-4 pb-6 custom-scrollbar flex flex-col gap-2.5">
               {isLoadingTree ? (
                 <div className="py-16 flex flex-col items-center justify-center gap-2 text-opaco">
                   <Loader2 size={24} className="animate-spin text-amber-500" />
@@ -453,7 +453,7 @@ export default function CustomJourneyBuilder({
                   const hasContent = disc.qCount > 0 || disc.fCount > 0;
 
                   return (
-                    <div key={disc.id} className={`rounded-2xl border overflow-hidden ${surfaceCls}`}>
+                    <div key={disc.id} className={`shrink-0 rounded-2xl border overflow-hidden ${surfaceCls}`}>
                       <div className="p-3 flex items-center justify-between gap-2">
                         <button
                           type="button"
@@ -566,7 +566,7 @@ export default function CustomJourneyBuilder({
 
           {/* COLUNA DIREITA: SEQUÊNCIA DA JORNADA PERSONALIZADA */}
           <div
-            className={`flex-col min-h-0 overflow-hidden ${
+            className={`flex-col h-full min-h-0 overflow-hidden ${
               mobileTab === 'order' ? 'flex' : 'hidden md:flex'
             }`}
           >
@@ -585,7 +585,7 @@ export default function CustomJourneyBuilder({
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3.5 md:p-4 custom-scrollbar flex flex-col gap-2">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 md:p-4 pb-6 custom-scrollbar flex flex-col gap-2">
               {stages.length === 0 ? (
                 <div className="my-auto py-12 px-4 text-center flex flex-col items-center gap-2 text-opaco">
                   <Route size={34} className="opacity-35" />
@@ -600,7 +600,7 @@ export default function CustomJourneyBuilder({
                   return (
                     <div
                       key={st.id}
-                      className={`p-3 rounded-2xl border flex flex-col gap-2 transition-all ${surfaceCls}`}
+                      className={`shrink-0 p-3 rounded-2xl border flex flex-col gap-2 transition-all ${surfaceCls}`}
                     >
                       <div className="flex items-center gap-2">
                         <span className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-500 text-[11px] font-black flex items-center justify-center shrink-0">

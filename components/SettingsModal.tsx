@@ -351,7 +351,15 @@ export default function SettingsModal({
 
         const metrics = await database.get('user_behavior_metrics').query().fetch();
         for (const m of metrics) await m.markAsDeleted();
+
+        const gamProgress = await database.get('gamification_progress').query().fetch();
+        for (const gp of gamProgress) await gp.markAsDeleted();
       });
+      try {
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith('reino_gamified_seen_medals_'))
+          .forEach((k) => localStorage.removeItem(k));
+      } catch {}
       window.location.reload();
     } catch (err: any) {
       alert('Erro ao resetar estatísticas: ' + err.message);
@@ -372,8 +380,9 @@ export default function SettingsModal({
       await database.write(async () => {
         const tables = [
           'tracks', 'disciplines', 'topics', 'notebooks', 'notebook_items',
-          'questions', 'planner_tasks', 'study_plans', 'question_attempts',
-          'flashcard_reviews', 'user_stats', 'user_behavior_metrics',
+          'questions', 'planner_tasks', 'study_plans',
+          'gamification_progress', 'gamification_journeys',
+          'question_attempts', 'flashcard_reviews', 'user_stats', 'user_behavior_metrics',
         ];
         for (const table of tables) {
           const records = await database.get(table).query().fetch();

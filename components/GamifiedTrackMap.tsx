@@ -433,7 +433,7 @@ export default function GamifiedTrackMap({
         />
 
         {/* COLUNA LATERAL DIREITA (DESKTOP): PAINEL GLASS DE MISSÃO */}
-        <aside className="hidden lg:flex w-[360px] xl:w-[385px] shrink-0 h-full overflow-y-auto rk-gamified-scroll p-5 border-l border-white/10 bg-[#070f1c]/75 backdrop-blur-2xl flex-col justify-between gap-4">
+        <aside className="rk-map-aside hidden lg:flex w-[360px] xl:w-[385px] shrink-0 h-full overflow-y-auto rk-gamified-scroll p-5 border-l border-white/10 bg-[#070f1c]/75 backdrop-blur-2xl flex-col justify-between gap-4">
           <GamifiedStagePanel
             stage={selectedStage}
             biome={world.biome}
@@ -470,7 +470,7 @@ export default function GamifiedTrackMap({
               className="absolute inset-0 bg-black/65 backdrop-blur-sm"
               onClick={() => setIsMobileDrawerOpen(false)}
             />
-            <div className="relative z-10 w-full max-w-lg animate-in slide-in-from-bottom duration-200 max-h-[82dvh] overflow-y-auto rk-gamified-scroll">
+            <div className="rk-map-drawer relative z-10 w-full max-w-lg animate-in slide-in-from-bottom duration-200 max-h-[82dvh] overflow-y-auto rk-gamified-scroll">
               <GamifiedStagePanel
                 stage={selectedStage}
                 biome={world.biome}
@@ -504,17 +504,17 @@ export default function GamifiedTrackMap({
 
   return (
     <div
-      className="fixed inset-0 z-[120] h-[100dvh] w-screen flex flex-col overflow-hidden text-white animate-in fade-in duration-200"
+      className="fixed inset-0 z-[120] h-[100dvh] w-screen flex flex-col overflow-hidden text-white"
       style={{ background: scenicPalette.skyBg }}
     >
       {/* ================================================================= */}
       {/* TOP BAR IMERSIVA ULTRA-REFINADA (GLASSMORPHISM)                   */}
       {/* ================================================================= */}
-      <header className="relative z-40 shrink-0 bg-[#07101e]/82 backdrop-blur-2xl border-b border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.4)]">
+      <header className="rk-map-header relative z-40 shrink-0 bg-[#07101e]/82 backdrop-blur-2xl border-b border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.4)]">
         {/* Linha 1: Navegação + Título + Ações */}
         <div className="px-3 md:px-6 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-4">
           {/* Esquerda: Voltar/Sair + Título + Seletor de Jornada */}
-          <div className="flex items-center gap-2 md:gap-3 min-w-0">
+          <div className="flex items-center gap-2 md:gap-3 max-md:flex-1 min-w-0">
             {activeWorld && mapData.worlds.length > 1 ? (
               <button
                 type="button"
@@ -549,10 +549,12 @@ export default function GamifiedTrackMap({
               <BiomeIcon iconKey={hudBiome.iconKey} size={17} />
             </div>
 
-            <div className="min-w-0 flex flex-col justify-center">
-              <h1 className="text-sm md:text-base font-black text-white tracking-tight leading-tight truncate">
-                {hudTitle}
-              </h1>
+            <div className="max-md:flex-1 min-w-0 flex flex-col justify-center">
+              <div className="w-full overflow-x-auto md:overflow-hidden touch-pan-x hide-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <h1 className="text-sm md:text-base font-black text-white tracking-tight leading-tight whitespace-nowrap md:truncate max-md:inline-block max-md:pr-3">
+                  {hudTitle}
+                </h1>
+              </div>
               <span className="text-[10.5px] text-slate-400 font-semibold leading-tight truncate hidden sm:block mt-0.5">
                 {hudBiome.label} • {hudCompleted}/{hudTotal} fases ({hudPercent}%)
               </span>
@@ -739,11 +741,11 @@ export default function GamifiedTrackMap({
                 setIsEditingCurrentJourney(false);
                 setIsBuilderOpen(true);
               }}
-              className="h-9 px-2.5 md:px-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:brightness-110 text-slate-950 font-black text-xs flex items-center gap-1 transition-all cursor-pointer shadow-[0_4px_16px_rgba(251,191,36,0.35)]"
+              className="max-md:!hidden hidden md:flex h-9 px-3.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:brightness-110 text-slate-950 font-black text-xs items-center gap-1 transition-all cursor-pointer shadow-[0_4px_16px_rgba(251,191,36,0.35)]"
               title="Criar Jornada Personalizada"
             >
               <Plus size={15} strokeWidth={2.8} />
-              <span className="hidden sm:inline">Jornada</span>
+              <span>Jornada</span>
             </button>
 
             {/* Botão Sair extra quando estiver dentro de um Mundo (para sair direto ao Dashboard) */}

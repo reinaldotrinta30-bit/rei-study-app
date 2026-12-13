@@ -43,6 +43,19 @@ const stripFormat = (text: string | undefined | null) => {
     .trim();
 };
 
+// =========================================================================
+// CONTROLES PRÁTICOS DO CABEÇALHO "QG REAL" (APENAS MOBILE)
+// Ajuste os valores abaixo para calibrar altura, posição e foco das fotos:
+// =========================================================================
+const MOBILE_HERO_CONFIG = {
+  alturaMinimaPx: 290,               // antes: 330 (reduz a folga acima da tag em telas menores)
+  alturaIdealTelaVh: 38,             // antes: 42  (aproxima a tag do relógio proporcionalmente)
+  alturaMaximaPx: 335,               // antes: 410 (evita excesso de espaço no topo em telas altas)
+  distanciaXpDaBordaInferiorPx: 22,  // mantém a distância exata abaixo dos ícones de XP
+  distanciaMinimaDoTopoPx: 56,       // antes: 72  (trava mínima logo abaixo do relógio, que termina em ~48px)
+  focoImagemMobile: '64% 20%',
+};
+
 export default function Dashboard({ activeTrack, onSelectTrack, onOpenModule, onQuickStart }: DashboardProps) {
   
   const [isMounted, setIsMounted] = useState(false);
@@ -194,6 +207,7 @@ const bgImages = [
   `${assetPrefix}/bg-dashboard-3.jpg`,
   `${assetPrefix}/bg-dashboard-4.jpg`,
   `${assetPrefix}/bg-dashboard-5.jpg`,
+  `${assetPrefix}/bg-dashboard-6.jpg`
 ];
   const [bgIndex, setBgIndex] = useState(0);
 
@@ -2188,16 +2202,38 @@ const bgImages = [
         ) : !activeTrack && !isAttentionMode && !isNotebookMode ? (
           <div className="flex flex-col pb-20">
             {/* PAINEL DE PERFIL GAMIFICADO (BANNER) */}
-            <div className="rk-hero-banner relative w-full min-h-[300px] md:h-[45vh] md:min-h-[350px] flex items-center px-6 pt-8 pb-4 md:px-16 transition-all duration-300 border-b border-borda">
+            <div
+              className={`rk-hero-banner relative overflow-hidden w-full max-md:min-h-[var(--hero-mobile-min-h)] max-md:pt-[var(--hero-mobile-pt)] max-md:pb-[var(--hero-mobile-pb)] max-md:items-end md:h-[45vh] md:min-h-[350px] md:pt-8 md:pb-4 md:items-center flex px-6 md:px-16 transition-all duration-300 ${
+                systemTheme === 'dark' ? 'border-b-0' : 'border-b border-borda'
+              }`}
+              style={
+                {
+                  '--hero-mobile-min-h': `clamp(${MOBILE_HERO_CONFIG.alturaMinimaPx}px, ${MOBILE_HERO_CONFIG.alturaIdealTelaVh}svh, ${MOBILE_HERO_CONFIG.alturaMaximaPx}px)`,
+                  '--hero-mobile-pt': `${MOBILE_HERO_CONFIG.distanciaMinimaDoTopoPx}px`,
+                  '--hero-mobile-pb': `${MOBILE_HERO_CONFIG.distanciaXpDaBordaInferiorPx}px`,
+                  '--hero-mobile-bg-pos': MOBILE_HERO_CONFIG.focoImagemMobile,
+                } as React.CSSProperties
+              }
+            >
               
               {bgImages.map((img, index) => (
                 <div 
                   key={img}
-                  className={`rk-hero-bg-photo absolute inset-0 z-0 transition-opacity duration-1000 ease-in-out ${index === bgIndex ? 'opacity-100' : 'opacity-0'}`} 
-                  style={{ background: `linear-gradient(to right, var(--color-fundo) 30%, transparent 100%), url('${img}') center 20% / cover no-repeat` }}
+                  className={`rk-hero-bg-photo absolute inset-0 z-0 transition-opacity duration-1000 ease-in-out max-md:[background-position:var(--hero-mobile-bg-pos)] md:[background-position:center_20%] ${index === bgIndex ? 'opacity-100' : 'opacity-0'}`} 
+                  style={{
+                    backgroundImage: `linear-gradient(to right, var(--color-fundo) 22%, transparent 96%), url('${img}')`,
+                    backgroundSize: 'cover',
+                    backgroundRepeat: 'no-repeat',
+                  }}
                 />
               ))}
-              <div className="rk-hero-fade absolute bottom-0 left-0 right-0 h-[100px] md:h-[150px] bg-gradient-to-t from-fundo to-transparent z-10 pointer-events-none transition-colors duration-300" />
+              <div
+                className="rk-hero-fade absolute -bottom-px inset-x-0 h-[155px] md:h-[180px] z-10 pointer-events-none transition-colors duration-300"
+                style={{
+                  background:
+                    'linear-gradient(to top, var(--color-fundo) 0%, var(--color-fundo) 14%, transparent 100%)',
+                }}
+              />
               
               <div className="w-full flex flex-col md:flex-row items-start md:items-center justify-between z-20 gap-8">
                 
@@ -2507,23 +2543,23 @@ const bgImages = [
                 
                 
 
-                {/* Bloco principal de controles: Pesquisa, Filtro e Grupo de Botões Juntos */}
-                <div className="flex items-center gap-2 flex-wrap md:flex-nowrap justify-start w-full md:w-auto">
+                {/* Bloco principal de controles: Mobile (Linha 1: Busca + Filtro + Lixeira | Linha 2: Botões proporcionais) • Desktop intacto */}
+                <div className="flex items-center gap-y-2 gap-x-1.5 md:gap-2 flex-wrap md:flex-nowrap justify-start w-full md:w-auto">
                   
-                  {/* === BARRA DE BUSCA + FILTRO (Otimizado para Mobile e Desktop) === */}
-                  <div className="relative flex items-center gap-1.5 z-50 flex-1 md:flex-none md:w-56 ml-auto md:ml-0">
-                     <div className="relative flex-1">
+                  {/* === LINHA 1 MOBILE (order-1): BARRA DE BUSCA + FILTRO === */}
+                  <div className="order-1 relative flex items-center gap-1.5 z-50 flex-1 min-w-0 md:flex-none md:w-56">
+                     <div className="relative flex-1 min-w-0">
                        <input 
                          type="text" placeholder="Pesquisar..." value={searchQuery}
                          onChange={(e) => setSearchQuery(e.target.value)}
-                         className={`w-full bg-superficie border border-borda rounded-lg pl-8 pr-7 py-1.5 md:pl-9 md:pr-8 md:py-2 text-xs md:text-sm text-texto focus:outline-none transition-colors duration-300 shadow-sm ${theme === 'light' ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}
+                         className={`w-full h-[36px] md:h-auto bg-superficie border border-borda rounded-lg pl-8 pr-7 py-1.5 md:pl-9 md:pr-8 md:py-2 text-xs md:text-sm text-texto focus:outline-none transition-colors duration-300 shadow-sm ${theme === 'light' ? 'focus:border-sky-500' : 'focus:border-[#00a8e1]'}`}
                        />
-                       <Search className="absolute left-2.5 top-2.5 md:top-3 text-opaco" size={14} />
-                       {searchQuery && <button onClick={() => setSearchQuery('')} className="absolute right-2.5 top-2.5 md:top-3 text-opaco hover:text-texto cursor-pointer transition-colors"><X size={12}/></button>}
+                       <Search className="absolute left-2.5 top-[11px] md:top-3 text-opaco" size={14} />
+                       {searchQuery && <button onClick={() => setSearchQuery('')} className="absolute right-2.5 top-[11px] md:top-3 text-opaco hover:text-texto cursor-pointer transition-colors"><X size={12}/></button>}
                      </div>
                      
                      <div className="relative shrink-0">
-                       <button onClick={(e) => { e.stopPropagation(); setIsSearchFilterOpen(!isSearchFilterOpen); setIsOrganizeMenuOpen(false); setIsDangerMenuOpen(false); setIsAddMenuOpen(false); }} className={`flex items-center justify-center w-8 h-8 md:w-auto md:h-auto md:p-2 rounded-lg border shadow-sm transition-colors cursor-pointer ${isSearchFilterOpen ? (theme === 'light' ? 'bg-sky-600 text-white border-sky-600' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : 'bg-superficie border-borda text-opaco hover:text-texto'}`} title="Filtrar Busca"><Filter size={14} className="md:w-4 md:h-4"/></button>
+                       <button onClick={(e) => { e.stopPropagation(); setIsSearchFilterOpen(!isSearchFilterOpen); setIsOrganizeMenuOpen(false); setIsDangerMenuOpen(false); setIsAddMenuOpen(false); }} className={`flex items-center justify-center w-[36px] h-[36px] md:w-auto md:h-auto md:p-2 rounded-lg border shadow-sm transition-colors cursor-pointer ${isSearchFilterOpen ? (theme === 'light' ? 'bg-sky-600 text-white border-sky-600' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : 'bg-superficie border-borda text-opaco hover:text-texto'}`} title="Filtrar Busca"><Filter size={15} className="md:w-4 md:h-4"/></button>
                        {isSearchFilterOpen && (
                          <>
                            <div className="fixed inset-0 max-md:bg-black/60 bg-transparent max-md:z-[90] z-[99998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsSearchFilterOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsSearchFilterOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsSearchFilterOpen(false); }} />
@@ -2555,17 +2591,155 @@ const bgImages = [
                      </div>
                   </div>
 
-                  {/* === GRUPO DE BOTÕES PRÓXIMOS (Visualização, Selecionar, Organizar, Criar, Lixeira) === */}
-                  <div className="flex items-center gap-2 z-40 overflow-visible shrink-0">
+                  {/* === LIXEIRA: LOGO APÓS O FILTRO NO MOBILE (order-2) E NO FINAL NO DESKTOP (md:order-3) === */}
+                  {(!isAttentionMode && (activeTrack || (isNotebookMode && folderPath.length > 0))) && (
+                    <div className="order-2 md:order-3 relative z-50 shrink-0">
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); setIsDangerMenuOpen(!isDangerMenuOpen); setIsOrganizeMenuOpen(false); setIsAddMenuOpen(false); setIsSearchFilterOpen(false); }} 
+                        className={`flex items-center justify-center w-[36px] h-[36px] md:w-10 md:h-10 rounded-lg transition-colors cursor-pointer border shadow-sm ${isDangerMenuOpen ? 'bg-red-50 text-red-600 border-red-200' : 'bg-superficie text-opaco border-borda hover:text-texto hover:border-borda-forte'}`}
+                        title="Zona de Perigo"
+                      >
+                        <Trash2 size={15} className="md:w-4 md:h-4"/>
+                      </button>
+
+                      {isDangerMenuOpen && (
+                        <>
+                          <div className="fixed inset-0 max-md:bg-black/60 bg-transparent max-md:z-[90] z-[99998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} />
+                          <div className="absolute right-0 mt-3 w-60 bg-superficie border border-borda rounded-xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[45px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={e => e.stopPropagation()}>
+                            <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4 shrink-0" />
+                            <div className="flex flex-col gap-1 w-full">
+                              <span className="text-[10px] uppercase text-red-500 font-bold tracking-widest pl-2 mb-2 block mt-1">Apagar {isNotebookMode ? 'este Caderno' : 'esta Trilha'}</span>
+                              <button onClick={async () => { 
+                                const targetId = isNotebookMode ? folderPath[folderPath.length - 1].id : activeTrack;
+                                if (!targetId) return; 
+                                if (window.confirm(`Zerar as estatísticas, ELO e painéis d${isNotebookMode ? 'este CADERNO' : 'esta TRILHA'}? Os arquivos serão mantidos.`)) { 
+                                  try {
+                                    await database.write(async () => {
+                                       let itemIds: string[] = [];
+                                       if (isNotebookMode) {
+                                          const links = await database.get('notebook_items').query(Q.where('notebook_id', targetId)).fetch();
+                                          itemIds = links.map((l: any) => l.itemId);
+                                       } else {
+                                          const discs = await database.get('disciplines').query(Q.where('track_id', targetId)).fetch();
+                                          const discIds = discs.map((d: any) => d.id);
+                                          if (discIds.length > 0) {
+                                             const qs = await database.get('questions').query(Q.where('discipline_id', Q.oneOf(discIds))).fetch();
+                                             itemIds = qs.map((q: any) => q.id);
+                                          }
+                                       }
+                                       if (itemIds.length > 0) {
+                                          const attempts = await database.get('question_attempts').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                          for (const a of attempts) await a.markAsDeleted();
+                                          const reviews = await database.get('flashcard_reviews').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                          for (const r of reviews) await r.markAsDeleted();
+                                       }
+                                       if (!isNotebookMode) {
+                                          const journeys = await database.get('gamification_journeys').query(Q.where('track_id', targetId)).fetch();
+                                          const journeyIds = journeys.map((j: any) => j.id);
+                                          if (journeyIds.length > 0) {
+                                             const gProg = await database.get('gamification_progress').query(Q.where('journey_id', Q.oneOf(journeyIds))).fetch();
+                                             for (const gp of gProg) await gp.markAsDeleted();
+                                          }
+                                       }
+                                    });
+                                    window.location.reload(); 
+                                  } catch (err: any) { alert("Erro: " + err.message); }
+                                } 
+                              }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer"><RefreshCw size={16}/> Resetar Estatísticas</button>
+                              
+                              <div className="h-px bg-borda my-1" />
+                              
+                              <button onClick={async () => { 
+                                const targetId = isNotebookMode ? folderPath[folderPath.length - 1].id : activeTrack;
+                                if (!targetId) return; 
+                                if (window.confirm(`ATENÇÃO: Apagar TODOS os arquivos e estatísticas d${isNotebookMode ? 'este CADERNO' : 'esta TRILHA'}? Ação irreversível.`)) { 
+                                  try {
+                                    await database.write(async () => {
+                                       if (isNotebookMode) {
+                                          const links = await database.get('notebook_items').query(Q.where('notebook_id', targetId)).fetch();
+                                          const itemIds = links.map((l: any) => l.itemId);
+                                          for (const l of links) await l.markAsDeleted();
+                                          if (itemIds.length > 0) {
+                                             const qs = await database.get('questions').query(Q.where('id', Q.oneOf(itemIds))).fetch();
+                                             for (const q of qs) await q.markAsDeleted();
+                                             const attempts = await database.get('question_attempts').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                             for (const a of attempts) await a.markAsDeleted();
+                                             const reviews = await database.get('flashcard_reviews').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                             for (const r of reviews) await r.markAsDeleted();
+                                          }
+                                          const nb = await database.get('notebooks').find(targetId);
+                                          await nb.markAsDeleted();
+                                       } else {
+                                          const discs = await database.get('disciplines').query(Q.where('track_id', targetId)).fetch();
+                                          const discIds = discs.map((d: any) => d.id);
+                                          if (discIds.length > 0) {
+                                             const topics = await database.get('topics').query(Q.where('discipline_id', Q.oneOf(discIds))).fetch();
+                                             for (const t of topics) await t.markAsDeleted();
+                                             const qs = await database.get('questions').query(Q.where('discipline_id', Q.oneOf(discIds))).fetch();
+                                             const itemIds = qs.map((q: any) => q.id);
+                                             for (const q of qs) await q.markAsDeleted();
+                                             if (itemIds.length > 0) {
+                                                const attempts = await database.get('question_attempts').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                                for (const a of attempts) await a.markAsDeleted();
+                                                const reviews = await database.get('flashcard_reviews').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
+                                                for (const r of reviews) await r.markAsDeleted();
+                                             }
+                                          }
+                                          for (const d of discs) await d.markAsDeleted();
+                                          const plans = await database.get('study_plans').query(Q.where('track_id', targetId)).fetch();
+                                          for (const p of plans) await p.markAsDeleted();
+                                          const tasks = await database.get('planner_tasks').query(Q.where('track_id', targetId)).fetch();
+                                          for (const t of tasks) await t.markAsDeleted();
+                                          const journeys = await database.get('gamification_journeys').query(Q.where('track_id', targetId)).fetch();
+                                          const journeyIds = journeys.map((j: any) => j.id);
+                                          if (journeyIds.length > 0) {
+                                             const gProg = await database.get('gamification_progress').query(Q.where('journey_id', Q.oneOf(journeyIds))).fetch();
+                                             for (const gp of gProg) await gp.markAsDeleted();
+                                          }
+                                          for (const j of journeys) await j.markAsDeleted();
+                                          const track = await database.get('tracks').find(targetId);
+                                          await track.markAsDeleted();
+                                       }
+                                    });
+                                    sessionStorage.removeItem('reino_activeTrack');
+                                    sessionStorage.removeItem('reino_folderPath');
+                                    window.location.reload(); 
+                                  } catch (err: any) { alert("Erro: " + err.message); }
+                                } 
+                              }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-xl md:rounded-lg transition-colors text-left cursor-pointer font-bold"><AlertTriangle size={16}/> ZERAR {isNotebookMode ? 'CADERNO' : 'TRILHA'}</button>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* === LINHA 2 MOBILE (order-3 / md:order-2): BOTÕES PROPORCIONAIS E ALINHADOS === */}
+                  <div className="order-3 md:order-2 flex items-center gap-1.5 md:gap-2 z-40 overflow-visible w-full md:w-auto shrink-0">
                     
                     {/* Grade / Lista / Modo Gamificado (Mapa) */}
-                    <div className="rk-view-toggle flex items-center bg-superficie p-0.5 rounded-lg border border-borda shadow-sm transition-colors duration-300 shrink-0 h-[34px] md:h-[38px]">
-                      <button onClick={(e) => { e.stopPropagation(); setViewMode('grid'); }} className={`h-full px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'grid' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Grade"><LayoutGrid size={14} className="md:w-4 md:h-4"/></button>
-                      <button onClick={(e) => { e.stopPropagation(); setViewMode('list'); }} className={`h-full px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'list' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Lista"><List size={14} className="md:w-4 md:h-4"/></button>
+                    <div className={`rk-view-toggle flex items-center bg-superficie p-0.5 rounded-lg border border-borda shadow-sm transition-colors duration-300 h-[36px] md:h-[38px] min-w-0 ${!isAttentionMode && !isNotebookMode ? 'flex-[3] md:flex-none' : 'shrink-0'}`}>
+                      <button onClick={(e) => { e.stopPropagation(); setViewMode('grid'); }} className={`h-full rounded-md flex items-center justify-center transition-colors cursor-pointer ${!isAttentionMode && !isNotebookMode ? 'flex-1 md:flex-none md:px-2' : 'px-2.5 md:px-2'} ${viewMode === 'grid' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Grade"><LayoutGrid size={15} className="md:w-4 md:h-4"/></button>
+                      <button onClick={(e) => { e.stopPropagation(); setViewMode('list'); }} className={`h-full rounded-md flex items-center justify-center transition-colors cursor-pointer ${!isAttentionMode && !isNotebookMode ? 'flex-1 md:flex-none md:px-2' : 'px-2.5 md:px-2'} ${viewMode === 'list' ? (theme === 'light' ? 'bg-sky-600 text-white shadow' : 'bg-[#00a8e1] text-white shadow') : 'text-opaco hover:text-texto'}`} title="Lista"><List size={15} className="md:w-4 md:h-4"/></button>
                       {!isAttentionMode && !isNotebookMode && !!activeTrack && (
                         <button
-                          onClick={(e) => { e.stopPropagation(); setViewMode('map'); }}
-                          className={`h-full px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'map' ? (theme === 'light' ? 'bg-amber-500 text-white shadow' : 'bg-amber-500 text-slate-950 shadow') : 'text-opaco hover:text-amber-500'}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const openDisciplineId =
+                              folderPath.find((f) => f.type === 'discipline')?.id ||
+                              folderPath[folderPath.length - 1]?.discipline_id ||
+                              null;
+                            if (typeof window !== 'undefined') {
+                              const storageKey = `reino_gamified_world_${activeTrack}`;
+                              if (openDisciplineId) {
+                                sessionStorage.setItem(storageKey, openDisciplineId);
+                              } else {
+                                sessionStorage.removeItem(storageKey);
+                              }
+                            }
+                            setViewMode('map');
+                          }}
+                          className={`h-full flex-1 md:flex-none md:px-2 rounded-md flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'map' ? (theme === 'light' ? 'bg-amber-500 text-white shadow' : 'bg-amber-500 text-slate-950 shadow') : 'text-opaco hover:text-amber-500'}`}
                           title="Modo Gamificado (Mapa da Trilha)"
                         >
                           <Gamepad2 size={15} className="md:w-4 md:h-4" />
@@ -2574,14 +2748,14 @@ const bgImages = [
                     </div>
 
                     {/* Selecionar */}
-                    <button onClick={() => setIsSelectionMode(!isSelectionMode)} className={`flex items-center justify-center p-2 md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border shrink-0 ${isSelectionMode ? (theme === 'light' ? 'bg-sky-600 text-white border-sky-600 shadow-sm' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : 'bg-superficie text-opaco border-borda hover:text-texto shadow-sm'}`} title="Selecionar Itens">
-                      <CheckSquare size={16}/> <span className="hidden md:inline ml-2">Selecionar</span>
+                    <button onClick={() => setIsSelectionMode(!isSelectionMode)} className={`flex items-center justify-center h-[36px] md:h-auto md:w-auto md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border min-w-0 ${!isAttentionMode && !isNotebookMode ? 'flex-1 md:flex-none' : 'w-[36px] shrink-0'} ${isSelectionMode ? (theme === 'light' ? 'bg-sky-600 text-white border-sky-600 shadow-sm' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : 'bg-superficie text-opaco border-borda hover:text-texto shadow-sm'}`} title="Selecionar Itens">
+                      <CheckSquare size={15} className="md:w-4 md:h-4"/> <span className="hidden md:inline ml-2">Selecionar</span>
                     </button>
 
                     {/* Organizar */}
-                    <div className="relative z-40 shrink-0">
-                      <button onClick={(e) => { e.stopPropagation(); setIsOrganizeMenuOpen(!isOrganizeMenuOpen); setIsAddMenuOpen(false); setIsDangerMenuOpen(false); setIsSearchFilterOpen(false); }} className={`flex items-center justify-center p-2 md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border shadow-sm ${isOrganizeMenuOpen ? (theme === 'light' ? 'bg-sky-600 text-white border-sky-600' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : 'bg-superficie text-opaco border-borda hover:text-texto'}`} title="Organizar">
-                        <Settings2 size={16}/> <span className="hidden md:inline ml-2">Organizar</span>
+                    <div className={`relative z-40 min-w-0 ${!isAttentionMode && !isNotebookMode ? 'flex-1 md:flex-none' : 'shrink-0'}`}>
+                      <button onClick={(e) => { e.stopPropagation(); setIsOrganizeMenuOpen(!isOrganizeMenuOpen); setIsAddMenuOpen(false); setIsDangerMenuOpen(false); setIsSearchFilterOpen(false); }} className={`flex items-center justify-center h-[36px] md:h-auto md:w-auto md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border shadow-sm ${!isAttentionMode && !isNotebookMode ? 'w-full' : 'w-[36px]'} ${isOrganizeMenuOpen ? (theme === 'light' ? 'bg-sky-600 text-white border-sky-600' : 'bg-[#00a8e1] text-white border-[#00a8e1]') : 'bg-superficie text-opaco border-borda hover:text-texto'}`} title="Organizar">
+                        <Settings2 size={15} className="md:w-4 md:h-4"/> <span className="hidden md:inline ml-2">Organizar</span>
                       </button>
                       {isOrganizeMenuOpen && (
                         <>
@@ -2599,12 +2773,12 @@ const bgImages = [
                       )}
                     </div>
 
-                    {/* Botão ADICIONAR (Agora visível também no Mobile!) */}
+                    {/* Botão ADICIONAR */}
                     {!isAttentionMode && (
-                      <div className="relative z-50 shrink-0">
+                      <div className={`relative z-50 min-w-0 ${!isNotebookMode ? 'flex-1 md:flex-none' : 'shrink-0'}`}>
                         <button 
                           onClick={(e) => { e.stopPropagation(); setIsAddMenuOpen(!isAddMenuOpen); setIsOrganizeMenuOpen(false); setIsDangerMenuOpen(false); setIsSearchFilterOpen(false); }} 
-                          className={`flex items-center justify-center p-2 md:px-4 md:py-2 rounded-lg font-bold text-xs md:text-sm text-white transition-colors cursor-pointer shadow-sm ${theme === 'light' ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}
+                          className={`flex items-center justify-center h-[36px] md:h-auto md:w-auto md:px-4 md:py-2 rounded-lg font-bold text-xs md:text-sm text-white transition-colors cursor-pointer shadow-sm ${!isNotebookMode ? 'w-full' : 'w-[36px]'} ${theme === 'light' ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'}`}
                           title="Adicionar Novo"
                         >
                           <Plus size={16} className="md:w-[18px] md:h-[18px]"/> <span className="hidden md:inline ml-1.5">Criar</span>
@@ -2632,10 +2806,10 @@ const bgImages = [
                     {!isAttentionMode && !isNotebookMode && (
                       <button
                         onClick={() => setIsTrackPlannerOpen(true)}
-                        className={`flex items-center justify-center p-2 md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border shadow-sm shrink-0 ${theme === 'light' ? 'bg-white border-borda text-sky-700 hover:text-white hover:bg-sky-600' : 'bg-superficie border-[#00a8e1]/40 text-[#00a8e1] hover:text-white hover:bg-[#00a8e1]/20'}`}
+                        className={`flex-1 md:flex-none flex items-center justify-center h-[36px] md:h-auto md:w-auto md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border shadow-sm min-w-0 ${theme === 'light' ? 'bg-white border-borda text-sky-700 hover:text-white hover:bg-sky-600' : 'bg-superficie border-[#00a8e1]/40 text-[#00a8e1] hover:text-white hover:bg-[#00a8e1]/20'}`}
                         title="Plano de Estudos"
                       >
-                        <CalendarDays size={16} className="md:w-[18px] md:h-[18px]"/>
+                        <CalendarDays size={15} className="md:w-[18px] md:h-[18px]"/>
                         <span className="hidden md:inline ml-1.5">Plano</span>
                       </button>
                     )}
@@ -2644,120 +2818,12 @@ const bgImages = [
                     {!isAttentionMode && (
                       <button 
                         onClick={() => isNotebookMode ? setIsNotebookPerformanceModalOpen(true) : setIsPerformanceModalOpen(true)}
-                        className={`flex items-center justify-center p-2 md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border shadow-sm shrink-0 ${theme === 'light' ? 'bg-white border-borda text-purple-700 hover:text-white hover:bg-purple-600' : 'bg-superficie border-purple-500/40 text-purple-400 hover:text-white hover:bg-purple-500/20'}`}
+                        className={`flex items-center justify-center h-[36px] md:h-auto md:w-auto md:px-3 md:py-2 rounded-lg font-bold text-xs md:text-sm transition-colors cursor-pointer border shadow-sm min-w-0 ${!isNotebookMode ? 'flex-1 md:flex-none' : 'w-[36px] shrink-0'} ${theme === 'light' ? 'bg-white border-borda text-purple-700 hover:text-white hover:bg-purple-600' : 'bg-superficie border-purple-500/40 text-purple-400 hover:text-white hover:bg-purple-500/20'}`}
                         title="Estatísticas e Desempenho"
                       >
-                        <BarChart2 size={16} className="md:w-[18px] md:h-[18px]"/>
+                        <BarChart2 size={15} className="md:w-[18px] md:h-[18px]"/>
                         <span className="hidden md:inline ml-1.5">Estatísticas</span>
                       </button>
-                    )}
-
-                    {/* Lixeira (Estatísticas e Exclusão Específica) */}
-                    {(!isAttentionMode && (activeTrack || (isNotebookMode && folderPath.length > 0))) && (
-                      <div className="relative z-50 shrink-0">
-                        <button 
-                          onClick={(e) => { e.stopPropagation(); setIsDangerMenuOpen(!isDangerMenuOpen); setIsOrganizeMenuOpen(false); setIsAddMenuOpen(false); setIsSearchFilterOpen(false); }} 
-                          className={`flex items-center justify-center p-2 md:w-10 md:h-10 rounded-lg transition-colors cursor-pointer border shadow-sm ${isDangerMenuOpen ? 'bg-red-50 text-red-600 border-red-200' : 'bg-superficie text-opaco border-borda hover:text-texto hover:border-borda-forte'}`}
-                          title="Zona de Perigo"
-                        >
-                          <Trash2 size={16}/>
-                        </button>
-
-                        {isDangerMenuOpen && (
-                          <>
-                            <div className="fixed inset-0 max-md:bg-black/60 bg-transparent max-md:z-[90] z-[99998] cursor-default" onTouchEnd={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} onMouseDown={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} onClick={(e) => { e.stopPropagation(); setIsDangerMenuOpen(false); }} />
-                            <div className="absolute right-0 mt-3 w-60 bg-superficie border border-borda rounded-xl shadow-[0_10px_50px_rgba(0,0,0,0.5)] z-[99999] max-md:z-[95] overflow-hidden p-2 max-md:p-4 transition-all duration-300 max-md:fixed max-md:inset-x-0 max-md:bottom-[45px] max-md:top-auto max-md:w-full max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-10 max-md:pt-5 max-md:px-4 max-md:animate-in max-md:slide-in-from-bottom max-md:border-t max-md:border-borda" onClick={e => e.stopPropagation()}>
-                              <div className="md:hidden w-12 h-1.5 bg-borda rounded-full mx-auto mb-4 shrink-0" />
-                              <div className="flex flex-col gap-1 w-full">
-                                <span className="text-[10px] uppercase text-red-500 font-bold tracking-widest pl-2 mb-2 block mt-1">Apagar {isNotebookMode ? 'este Caderno' : 'esta Trilha'}</span>
-                                <button onClick={async () => { 
-                                  const targetId = isNotebookMode ? folderPath[folderPath.length - 1].id : activeTrack;
-                                  if (!targetId) return; 
-                                  if (window.confirm(`Zerar as estatísticas, ELO e painéis d${isNotebookMode ? 'este CADERNO' : 'esta TRILHA'}? Os arquivos serão mantidos.`)) { 
-                                    try {
-                                      await database.write(async () => {
-                                         let itemIds: string[] = [];
-                                         if (isNotebookMode) {
-                                            const links = await database.get('notebook_items').query(Q.where('notebook_id', targetId)).fetch();
-                                            itemIds = links.map((l: any) => l.itemId);
-                                         } else {
-                                            const discs = await database.get('disciplines').query(Q.where('track_id', targetId)).fetch();
-                                            const discIds = discs.map((d: any) => d.id);
-                                            if (discIds.length > 0) {
-                                               const qs = await database.get('questions').query(Q.where('discipline_id', Q.oneOf(discIds))).fetch();
-                                               itemIds = qs.map((q: any) => q.id);
-                                            }
-                                         }
-                                         if (itemIds.length > 0) {
-                                            const attempts = await database.get('question_attempts').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
-                                            for (const a of attempts) await a.markAsDeleted();
-                                            const reviews = await database.get('flashcard_reviews').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
-                                            for (const r of reviews) await r.markAsDeleted();
-                                         }
-                                      });
-                                      window.location.reload(); 
-                                    } catch (err: any) { alert("Erro: " + err.message); }
-                                  } 
-                                }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-hover text-sm text-opaco hover:text-texto rounded-xl md:rounded-lg transition-colors text-left cursor-pointer"><RefreshCw size={16}/> Resetar Estatísticas</button>
-                                
-                                <div className="h-px bg-borda my-1" />
-                                
-                                <button onClick={async () => { 
-                                  const targetId = isNotebookMode ? folderPath[folderPath.length - 1].id : activeTrack;
-                                  if (!targetId) return; 
-                                  if (window.confirm(`ATENÇÃO: Apagar TODOS os arquivos e estatísticas d${isNotebookMode ? 'este CADERNO' : 'esta TRILHA'}? Ação irreversível.`)) { 
-                                    try {
-                                      await database.write(async () => {
-                                         if (isNotebookMode) {
-                                            const links = await database.get('notebook_items').query(Q.where('notebook_id', targetId)).fetch();
-                                            const itemIds = links.map((l: any) => l.itemId);
-                                            for (const l of links) await l.markAsDeleted();
-                                            if (itemIds.length > 0) {
-                                               const qs = await database.get('questions').query(Q.where('id', Q.oneOf(itemIds))).fetch();
-                                               for (const q of qs) await q.markAsDeleted();
-                                               const attempts = await database.get('question_attempts').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
-                                               for (const a of attempts) await a.markAsDeleted();
-                                               const reviews = await database.get('flashcard_reviews').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
-                                               for (const r of reviews) await r.markAsDeleted();
-                                            }
-                                            const nb = await database.get('notebooks').find(targetId);
-                                            await nb.markAsDeleted();
-                                         } else {
-                                            const discs = await database.get('disciplines').query(Q.where('track_id', targetId)).fetch();
-                                            const discIds = discs.map((d: any) => d.id);
-                                            if (discIds.length > 0) {
-                                               const topics = await database.get('topics').query(Q.where('discipline_id', Q.oneOf(discIds))).fetch();
-                                               for (const t of topics) await t.markAsDeleted();
-                                               const qs = await database.get('questions').query(Q.where('discipline_id', Q.oneOf(discIds))).fetch();
-                                               const itemIds = qs.map((q: any) => q.id);
-                                               for (const q of qs) await q.markAsDeleted();
-                                               if (itemIds.length > 0) {
-                                                  const attempts = await database.get('question_attempts').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
-                                                  for (const a of attempts) await a.markAsDeleted();
-                                                  const reviews = await database.get('flashcard_reviews').query(Q.where('item_id', Q.oneOf(itemIds))).fetch();
-                                                  for (const r of reviews) await r.markAsDeleted();
-                                               }
-                                            }
-                                            for (const d of discs) await d.markAsDeleted();
-                                            const plans = await database.get('study_plans').query(Q.where('track_id', targetId)).fetch();
-                                            for (const p of plans) await p.markAsDeleted();
-                                            const tasks = await database.get('planner_tasks').query(Q.where('track_id', targetId)).fetch();
-                                            for (const t of tasks) await t.markAsDeleted();
-                                            const track = await database.get('tracks').find(targetId);
-                                            await track.markAsDeleted();
-                                         }
-                                      });
-                                      sessionStorage.removeItem('reino_activeTrack');
-                                      sessionStorage.removeItem('reino_folderPath');
-                                      window.location.reload(); 
-                                    } catch (err: any) { alert("Erro: " + err.message); }
-                                  } 
-                                }} className="w-full flex items-center gap-3 p-3.5 md:p-2.5 hover:bg-red-50 text-sm text-red-600 rounded-xl md:rounded-lg transition-colors text-left cursor-pointer font-bold"><AlertTriangle size={16}/> ZERAR {isNotebookMode ? 'CADERNO' : 'TRILHA'}</button>
-                              </div>
-                            </div>
-                          </>
-                        )}
-                      </div>
                     )}
 
                   </div>

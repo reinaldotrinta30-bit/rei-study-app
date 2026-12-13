@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { Crown, Trophy, Star, Sparkles, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Crown, Trophy, Star, Sparkles, CheckCircle2, ArrowRight, Award } from 'lucide-react';
 import { PendingCelebration, GamificationMedal } from '../utils/gamificationEngine';
 import { playPlayerSound } from '../utils/playerSkins';
 
@@ -29,6 +29,14 @@ export default function GamificationCelebrationModal({
   useEffect(() => {
     playPlayerSound('correct');
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   const isSpecialist = celebration.becameSpecialist;
   const isBoss = celebration.isBoss;
@@ -67,7 +75,7 @@ export default function GamificationCelebrationModal({
 
       {/* Card Principal */}
       <div
-        className={`relative z-[152] w-full max-w-md rounded-[2rem] border p-6 md:p-8 text-center shadow-2xl animate-in zoom-in-95 duration-300 overflow-hidden ${
+        className={`relative z-[152] w-full max-w-md max-h-[92dvh] overflow-y-auto custom-scrollbar rounded-[2rem] border p-6 md:p-8 text-center shadow-2xl animate-in zoom-in-95 duration-300 ${
           isLight
             ? 'bg-white border-amber-300 text-texto'
             : 'bg-gradient-to-b from-[#162333] to-[#0e1722] border-amber-400/40 text-white'
@@ -100,8 +108,15 @@ export default function GamificationCelebrationModal({
           )}
         </div>
 
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-400 text-[10px] font-black uppercase tracking-widest mb-2">
-          <Sparkles size={12} /> {celebration.stageTitle}
+        <span
+          className={`inline-flex items-center gap-1.5 max-w-full px-3 py-1 rounded-full border text-[10px] font-black uppercase tracking-widest mb-2 ${
+            isLight
+              ? 'bg-amber-100 border-amber-300 text-amber-800'
+              : 'bg-amber-400/15 border-amber-400/35 text-amber-300'
+          }`}
+        >
+          <Sparkles size={12} className="shrink-0" />
+          <span className="truncate">{celebration.stageTitle}</span>
         </span>
 
         <h2 className="text-2xl md:text-3xl font-black tracking-tight leading-tight mb-2">
@@ -149,16 +164,20 @@ export default function GamificationCelebrationModal({
               isLight ? 'bg-amber-50 border-amber-200' : 'bg-amber-500/10 border-amber-400/30'
             }`}
           >
-            <span className="block text-[10px] font-black uppercase tracking-wider text-amber-500 mb-1.5">
+            <span
+              className={`block text-[10px] font-black uppercase tracking-wider mb-1.5 ${
+                isLight ? 'text-amber-700' : 'text-amber-400'
+              }`}
+            >
               Nova(s) Medalha(s) Desbloqueada(s)
             </span>
             <div className="flex flex-wrap gap-1.5">
               {newlyUnlockedMedals.map((m) => (
                 <span
                   key={m.id}
-                  className="px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 text-[11px] font-black"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-400 text-slate-950 text-[11px] font-black"
                 >
-                  🏅 {m.title}
+                  <Award size={12} className="shrink-0" /> {m.title}
                 </span>
               ))}
             </div>

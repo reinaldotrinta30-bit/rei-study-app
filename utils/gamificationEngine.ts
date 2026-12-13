@@ -516,33 +516,150 @@ function partitionIdsIntoLevels(
 // =========================================================
 // GESTÃO DE JORNADAS NO BANCO LOCAL (WATERMELONDB -> SUPABASE)
 // =========================================================
+const ensureJourneyInFlight = new Map<string, Promise<{ active: any; all: any[] }>>();
+
 export async function ensureActiveJourney(trackId: string, trackName?: string) {
-  const existing = await database
-    .get('gamification_journeys')
-    .query(Q.where('track_id', trackId))
-    .fetch();
+  const pending = ensureJourneyInFlight.get(trackId);
+  if (pending) return pending;
 
-  if (existing.length > 0) {
-    const active = existing.find((j: any) => j.isActive || j._raw?.is_active) || existing[0];
-    return { active, all: existing };
-  }
+  const task = (async () => {
+    const existing = await database
+      .get('gamification_journeys')
+      .query(Q.where('track_id', trackId))
+      .fetch();
 
-  let created: any = null;
-  await database.write(async () => {
-    created = await database.get('gamification_journeys').create((j: any) => {
-      j.trackId = trackId;
-      j.name = trackName ? `Jornada ${trackName}` : 'Jornada Original';
-      j.mode = 'original';
-      j.isActive = true;
-      j.preset = 'balanced';
-      j.rulesJson = JSON.stringify(GAMIFICATION_PRESETS.balanced.rules);
-      j.structureJson = JSON.stringify({});
-      j.createdAt = Date.now();
-      j.updatedAt = Date.now();
+    if (existing.length > 0) {
+      const originals = existing.filter(
+        (j: any) => (j.mode || j._raw?.mode || 'original') === 'original'
+      );
+
+      // Faxina automática: consolida cópias duplicadas de jornada ORIGINAL
+      if (originals.length > 1) {
+        const origIds = originals.map((j) => j.id);
+        const origProgress = await database
+          .get('gamification_progress')
+          .query(Q.where('journey_id', Q.oneOf(origIds)))
+          .fetch();
+
+        const progressCountByJourney = new Map<string, number>();
+        for (const p of origProgress as any[]) {
+          const jId = p.journeyId || p._raw?.journey_id;
+          if (jId) progressCountByJourney.set(jId, (progressCountByJourney.get(jId) || 0) + 1);
+        }
+
+        // Mantém a ORIGINAL mais relevante (com progresso > com temas/regras editados > ativa > mais antiga)
+        const rankedOriginals = [...originals].sort((a: any, b: any) => {
+          const progDiff =
+            (progressCountByJourney.get(b.id) || 0) - (progressCountByJourney.get(a.id) || 0);
+          if (progDiff !== 0) return progDiff;
+
+          const aStruct = String(a.structureJson ?? a._raw?.structure_json ?? '{}').length;
+          const bStruct = String(b.structureJson ?? b._raw?.structure_json ?? '{}').length;
+          if (bStruct !== aStruct) return bStruct - aStruct;
+
+          const aAct = Number(Boolean(a.isActive ?? a._raw?.is_active));
+          const bAct = Number(Boolean(b.isActive ?? b._raw?.is_active));
+          if (bAct !== aAct) return bAct - aAct;
+
+          return (
+            Number(a.createdAt ?? a._raw?.created_at ?? 0) -
+            Number(b.createdAt ?? b._raw?.created_at ?? 0)
+          );
+        });
+
+        const keeper = rankedOriginals[0];
+        const duplicates = rankedOriginals.slice(1);
+        const duplicateIds = new Set(duplicates.map((d) => d.id));
+        const keeperStageKeys = new Set(
+          (origProgress as any[])
+            .filter((p) => (p.journeyId || p._raw?.journey_id) === keeper.id)
+            .map((p) => p.stageKey || p._raw?.stage_key)
+        );
+
+        await database.write(async () => {
+          // Migra eventual progresso único das duplicatas para a principal e remove sobras
+          for (const p of origProgress as any[]) {
+            const pJourneyId = p.journeyId || p._raw?.journey_id;
+            if (!duplicateIds.has(pJourneyId)) continue;
+            const stageKey = p.stageKey || p._raw?.stage_key;
+            if (stageKey && !keeperStageKeys.has(stageKey)) {
+              keeperStageKeys.add(stageKey);
+              await p.update((rec: any) => {
+                rec.journeyId = keeper.id;
+                rec.updatedAt = Date.now();
+              });
+            } else {
+              await p.markAsDeleted();
+            }
+          }
+
+          for (const dup of duplicates) {
+            await dup.markAsDeleted();
+          }
+
+          // Garante exatamente uma jornada ativa na trilha
+          const remaining = existing.filter((j) => !duplicateIds.has(j.id));
+          const hasActive = remaining.some((j: any) => Boolean(j.isActive ?? j._raw?.is_active));
+          if (!hasActive) {
+            await keeper.update((rec: any) => {
+              rec.isActive = true;
+              rec.updatedAt = Date.now();
+            });
+          }
+        });
+
+        const cleanedAll = existing.filter((j) => !duplicateIds.has(j.id));
+        const active =
+          cleanedAll.find((j: any) => Boolean(j.isActive ?? j._raw?.is_active)) || keeper;
+        return { active, all: cleanedAll };
+      }
+
+      const active =
+        existing.find((j: any) => Boolean(j.isActive ?? j._raw?.is_active)) || existing[0];
+      return { active, all: existing };
+    }
+
+    let created: any = null;
+    await database.write(async () => {
+      // Reconfere dentro da escrita para blindar contra race condition com sync
+      const recheck = await database
+        .get('gamification_journeys')
+        .query(Q.where('track_id', trackId))
+        .fetch();
+      if (recheck.length > 0) {
+        created =
+          recheck.find((j: any) => Boolean(j.isActive ?? j._raw?.is_active)) || recheck[0];
+        return;
+      }
+
+      created = await database.get('gamification_journeys').create((j: any) => {
+        j.trackId = trackId;
+        j.name = trackName ? `Jornada ${trackName}` : 'Jornada Original';
+        j.mode = 'original';
+        j.isActive = true;
+        j.preset = 'balanced';
+        j.rulesJson = JSON.stringify(GAMIFICATION_PRESETS.balanced.rules);
+        j.structureJson = JSON.stringify({});
+        j.createdAt = Date.now();
+        j.updatedAt = Date.now();
+      });
     });
-  });
 
-  return { active: created, all: [created] };
+    const finalAll = await database
+      .get('gamification_journeys')
+      .query(Q.where('track_id', trackId))
+      .fetch();
+    const active =
+      finalAll.find((j: any) => Boolean(j.isActive ?? j._raw?.is_active)) || created;
+    return { active, all: finalAll.length > 0 ? finalAll : [created] };
+  })();
+
+  ensureJourneyInFlight.set(trackId, task);
+  try {
+    return await task;
+  } finally {
+    ensureJourneyInFlight.delete(trackId);
+  }
 }
 
 export async function switchActiveJourney(trackId: string, journeyId: string) {

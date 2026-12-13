@@ -261,12 +261,121 @@ export default function GamifiedMapViewport({
   } | null>(null);
   const [isTravelFadeOut, setIsTravelFadeOut] = useState(false);
 
-  const pointersRef = useRef(new Map());
+  const [isLowOverheadDevice, setIsLowOverheadDevice] = useState(false);
+
+  const worldLayerRef = useRef<HTMLDivElement | null>(null);
+  const camRef = useRef(cam);
+  const rafCamRef = useRef<number | null>(null);
+  const flyAnimRafRef = useRef<number | null>(null);
+  const wheelSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const pointersRef = useRef(new Map<number, PointerPos>());
   const dragStartRef = useRef<DragState | null>(null);
   const pinchStartRef = useRef<PinchState | null>(null);
   const didDragRef = useRef(false);
   const userInteractedRef = useRef(false);
   const travelTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  // Detecta APK Capacitor / dispositivos touch para evitar repintura de tela cheia na WebView
+  useLayoutEffect(() => {
+    const isNative = Boolean(
+      typeof window !== 'undefined' &&
+        (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+          .Capacitor?.isNativePlatform?.()
+    );
+    const isTouchMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024);
+    setIsLowOverheadDevice(isNative || isTouchMobile);
+  }, []);
+
+  const writeTransformNow = useCallback((c: { x: number; y: number; scale: number }) => {
+    const el = worldLayerRef.current;
+    if (!el) return;
+    const rx = Math.round(c.x);
+    const ry = Math.round(c.y);
+    const rs = Math.round(c.scale * 1000) / 1000;
+    el.style.transform = `translate(${rx}px, ${ry}px) scale(${rs})`;
+  }, []);
+
+  // Aplica o movimento via rAF sem re-render e sem estourar textura de GPU na WebView Android
+  const applyLiveTransform = useCallback(
+    (next: { x: number; y: number; scale: number }) => {
+      camRef.current = next;
+      if (rafCamRef.current !== null) return;
+      rafCamRef.current = requestAnimationFrame(() => {
+        rafCamRef.current = null;
+        writeTransformNow(camRef.current);
+      });
+    },
+    [writeTransformNow]
+  );
+
+  const cancelFlyAnimation = useCallback(() => {
+    if (flyAnimRafRef.current !== null) {
+      cancelAnimationFrame(flyAnimRafRef.current);
+      flyAnimRafRef.current = null;
+    }
+  }, []);
+
+  // Interpolação suave via rAF (evita 100% a piscada de transição CSS na WebView Android)
+  const animateCameraTo = useCallback(
+    (target: { x: number; y: number; scale: number }, durationMs = 340) => {
+      cancelFlyAnimation();
+      const start = { ...camRef.current };
+
+      if (durationMs <= 0) {
+        camRef.current = target;
+        writeTransformNow(target);
+        setCam(target);
+        return;
+      }
+
+      const startTime = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - startTime) / durationMs);
+        const ease = 1 - Math.pow(1 - t, 3); // cubic ease-out
+
+        const cur = {
+          x: start.x + (target.x - start.x) * ease,
+          y: start.y + (target.y - start.y) * ease,
+          scale: start.scale + (target.scale - start.scale) * ease,
+        };
+        camRef.current = cur;
+        writeTransformNow(cur);
+
+        if (t < 1) {
+          flyAnimRafRef.current = requestAnimationFrame(step);
+        } else {
+          flyAnimRafRef.current = null;
+          setCam({
+            x: Math.round(target.x),
+            y: Math.round(target.y),
+            scale: Math.round(target.scale * 1000) / 1000,
+          });
+        }
+      };
+
+      flyAnimRafRef.current = requestAnimationFrame(step);
+    },
+    [cancelFlyAnimation, writeTransformNow]
+  );
+
+  useEffect(() => {
+    return () => cancelFlyAnimation();
+  }, [cancelFlyAnimation]);
+
+  // Mantém o DOM sincronizado sempre que a câmera muda por programação
+  useLayoutEffect(() => {
+    writeTransformNow(cam);
+  }, [cam, writeTransformNow]);
+
+  useEffect(() => {
+    return () => {
+      if (rafCamRef.current !== null) cancelAnimationFrame(rafCamRef.current);
+      if (wheelSyncTimerRef.current) clearTimeout(wheelSyncTimerRef.current);
+    };
+  }, []);
 
   const neighborWorlds = useMemo(
     () => allWorlds.filter((w) => w.disciplineId !== world.disciplineId),
@@ -333,15 +442,15 @@ export default function GamifiedMapViewport({
         Math.min(MAX_SCALE, targetScale ?? defaultScale)
       );
 
-      setIsAnimating(animate);
-      setCam({
+      const nextCam = {
         scale: clampedScale,
         x: Math.round(rect.width / 2 - worldX * clampedScale),
         y: Math.round(rect.height * verticalAnchor - worldY * clampedScale),
-      });
+      };
+      animateCameraTo(nextCam, animate ? 360 : 0);
       return true;
     },
-    []
+    [animateCameraTo]
   );
 
   const focusOnNode = useCallback(
@@ -534,7 +643,7 @@ export default function GamifiedMapViewport({
     activeFocusIdx,
   ]);
 
-  // Zoom no cursor via scroll
+  // Zoom no cursor via scroll (GPU direta + sync leve)
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -547,55 +656,69 @@ export default function GamifiedMapViewport({
       const factor = e.deltaY < 0 ? 1.12 : 0.89;
 
       userInteractedRef.current = true;
+      if (worldLayerRef.current) {
+        worldLayerRef.current.style.transition = 'none';
+      }
       setIsAnimating(false);
-      setCam((prev) => {
-        const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor));
-        const ratio = nextScale / prev.scale;
-        return {
-          scale: nextScale,
-          x: mouseX - (mouseX - prev.x) * ratio,
-          y: mouseY - (mouseY - prev.y) * ratio,
-        };
+
+      const prev = camRef.current;
+      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor));
+      const ratio = nextScale / prev.scale;
+      applyLiveTransform({
+        scale: nextScale,
+        x: mouseX - (mouseX - prev.x) * ratio,
+        y: mouseY - (mouseY - prev.y) * ratio,
       });
+
+      if (wheelSyncTimerRef.current) clearTimeout(wheelSyncTimerRef.current);
+      wheelSyncTimerRef.current = setTimeout(() => {
+        setCam({ ...camRef.current });
+      }, 95);
     };
 
     el.addEventListener('wheel', handleWheel, { passive: false });
     return () => el.removeEventListener('wheel', handleWheel);
-  }, []);
+  }, [applyLiveTransform]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('[data-map-control="true"]')) return;
 
+    cancelFlyAnimation();
     userInteractedRef.current = true;
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (worldLayerRef.current) {
+        worldLayerRef.current.style.transition = 'none';
+      }
     setIsAnimating(false);
 
+    const cur = camRef.current;
     if (pointersRef.current.size === 1) {
       didDragRef.current = false;
-      setIsDragging(true);
       dragStartRef.current = {
         x: e.clientX,
         y: e.clientY,
-        camX: cam.x,
-        camY: cam.y,
+        camX: cur.x,
+        camY: cur.y,
       };
       pinchStartRef.current = null;
     } else if (pointersRef.current.size === 2) {
-      const pts = Array.from(pointersRef.current.values()) as PointerPos[];
+      const pts = Array.from(pointersRef.current.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
       const rect = containerRef.current?.getBoundingClientRect();
       const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left || 0);
       const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top || 0);
       pinchStartRef.current = {
         dist,
-        scale: cam.scale,
+        scale: cur.scale,
         midX,
         midY,
-        camX: cam.x,
-        camY: cam.y,
+        camX: cur.x,
+        camY: cur.y,
       };
       dragStartRef.current = null;
       didDragRef.current = true;
+      setIsDragging(true);
     }
   };
 
@@ -604,7 +727,7 @@ export default function GamifiedMapViewport({
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointersRef.current.size === 2 && pinchStartRef.current) {
-      const pts = Array.from(pointersRef.current.values()) as PointerPos[];
+      const pts = Array.from(pointersRef.current.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
       const p0 = pinchStartRef.current;
       const nextScale = Math.max(
@@ -612,7 +735,7 @@ export default function GamifiedMapViewport({
         Math.min(MAX_SCALE, p0.scale * (dist / p0.dist))
       );
       const ratio = nextScale / p0.scale;
-      setCam({
+      applyLiveTransform({
         scale: nextScale,
         x: p0.midX - (p0.midX - p0.camX) * ratio,
         y: p0.midY - (p0.midY - p0.camY) * ratio,
@@ -625,18 +748,17 @@ export default function GamifiedMapViewport({
       const dy = e.clientY - dragStartRef.current.y;
       if (!didDragRef.current && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
         didDragRef.current = true;
+        setIsDragging(true);
         try {
           (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
         } catch {}
       }
       if (didDragRef.current) {
-        const nextX = dragStartRef.current.camX + dx;
-        const nextY = dragStartRef.current.camY + dy;
-        setCam((prev) => ({
-          ...prev,
-          x: nextX,
-          y: nextY,
-        }));
+        applyLiveTransform({
+          scale: camRef.current.scale,
+          x: dragStartRef.current.camX + dx,
+          y: dragStartRef.current.camY + dy,
+        });
       }
     }
   };
@@ -648,10 +770,36 @@ export default function GamifiedMapViewport({
       }
     } catch {}
     pointersRef.current.delete(e.pointerId);
+
+    // Se soltou apenas 1 dos 2 dedos da pinça, continua arrastando sem pulo
+    if (pointersRef.current.size === 1) {
+      const remaining = Array.from(pointersRef.current.values())[0];
+      const cur = camRef.current;
+      dragStartRef.current = {
+        x: remaining.x,
+        y: remaining.y,
+        camX: cur.x,
+        camY: cur.y,
+      };
+      pinchStartRef.current = null;
+      return;
+    }
+
     if (pointersRef.current.size === 0) {
+      if (rafCamRef.current !== null) {
+        cancelAnimationFrame(rafCamRef.current);
+        rafCamRef.current = null;
+      }
       setIsDragging(false);
       dragStartRef.current = null;
       pinchStartRef.current = null;
+      if (didDragRef.current) {
+        setCam({
+          scale: Math.round(camRef.current.scale * 1000) / 1000,
+          x: Math.round(camRef.current.x),
+          y: Math.round(camRef.current.y),
+        });
+      }
     }
   };
 
@@ -662,16 +810,17 @@ export default function GamifiedMapViewport({
     const rect = el.getBoundingClientRect();
     const cx = rect.width / 2;
     const cy = rect.height / 2;
-    setIsAnimating(true);
-    setCam((prev) => {
-      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale + delta));
-      const ratio = nextScale / prev.scale;
-      return {
+    const prev = camRef.current;
+    const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale + delta));
+    const ratio = nextScale / prev.scale;
+    animateCameraTo(
+      {
         scale: nextScale,
-        x: cx - (cx - prev.x) * ratio,
-        y: cy - (cy - prev.y) * ratio,
-      };
-    });
+        x: Math.round(cx - (cx - prev.x) * ratio),
+        y: Math.round(cy - (cy - prev.y) * ratio),
+      },
+      260
+    );
   };
 
   const handleCenterCurrent = () => {
@@ -692,7 +841,6 @@ export default function GamifiedMapViewport({
     const rect = el.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
-    // Quando há ilhas vizinhas na trilha, abre um pouco mais o panorama para exibi-las no horizonte!
     const hasNeighbors = neighborWorlds.length > 0 && Boolean(onSwitchWorld);
     const spanW = hasNeighbors ? layout.worldWidth + 1150 : layout.worldWidth;
     const spanH = hasNeighbors ? layout.worldHeight + 920 : layout.worldHeight;
@@ -704,13 +852,19 @@ export default function GamifiedMapViewport({
         Math.min((rect.width - 36) / spanW, (rect.height - 36) / spanH)
       )
     );
-    setIsAnimating(true);
-    setCam({
+    const nextCam = {
       scale: fitScale,
       x: Math.round((rect.width - layout.worldWidth * fitScale) / 2),
       y: Math.round((rect.height - layout.worldHeight * fitScale) / 2),
-    });
-  }, [layout.worldWidth, layout.worldHeight, neighborWorlds.length, onSwitchWorld]);
+    };
+    animateCameraTo(nextCam, 360);
+  }, [
+    layout.worldWidth,
+    layout.worldHeight,
+    neighborWorlds.length,
+    onSwitchWorld,
+    animateCameraTo,
+  ]);
 
   return (
     <div
@@ -726,17 +880,35 @@ export default function GamifiedMapViewport({
         background: `radial-gradient(ellipse at 50% 38%, ${islandTheme.palette.oceanShallow} 0%, ${islandTheme.palette.oceanDeep} 60%, #041122 100%)`,
       }}
     >
-      {/* MUNDO 2D (ABRE JÁ ENQUADRADO NA FASE ATUAL SEM SALTO BRUSCO) */}
+      {/* Pausa animações pesadas de tela cheia no APK/Mobile e durante arraste (zero flicker na WebView) */}
+      <style>{`
+        .rk-apk-static-fx .rk-ocean-wave,
+        .rk-apk-static-fx .rk-map-path-flow,
+        .rk-apk-static-fx .rk-shore-foam {
+          animation: none !important;
+        }
+        .rk-map-interacting .rk-ocean-wave,
+        .rk-map-interacting .rk-map-path-flow,
+        .rk-map-interacting .rk-shore-foam,
+        .rk-map-interacting .rk-waterfall-flow,
+        .rk-map-interacting .rk-boat-bob,
+        .rk-map-interacting .rk-map-node-pulse,
+        .rk-map-interacting .rk-map-float {
+          animation-play-state: paused !important;
+        }
+      `}</style>
+
+      {/* MUNDO 2D (transform controlado 100% via ref — zero conflito com React e zero flash na WebView) */}
       <div
-        className="absolute top-0 left-0 origin-top-left"
+        ref={worldLayerRef}
+        className={`absolute top-0 left-0 origin-top-left ${
+          isLowOverheadDevice ? 'rk-apk-static-fx' : ''
+        } ${isDragging ? 'rk-map-interacting' : ''}`}
         style={{
           width: `${layout.worldWidth}px`,
           height: `${layout.worldHeight}px`,
-          opacity: isCameraReady && !isTravelFadeOut ? 1 : 0,
-          transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})`,
-          transition: isAnimating
-            ? 'transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease-out'
-            : 'opacity 0.22s ease-out',
+          visibility: isCameraReady ? 'visible' : 'hidden',
+          opacity: isTravelFadeOut ? 0 : undefined,
         }}
       >
         {/* CAMADA 1: ARTE 2.5D DA ILHA, RELEVO, CACHOEIRA, RIACHO E MONUMENTOS */}
@@ -769,15 +941,7 @@ export default function GamifiedMapViewport({
           viewBox={`0 0 ${layout.worldWidth} ${layout.worldHeight}`}
           className="absolute inset-0 pointer-events-none z-10"
         >
-          <defs>
-            <filter id="rkRoadGlow2D">
-              <feGaussianBlur stdDeviation="5" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
+          <defs />
 
           {/* BASE DAS PONTES (ADAPTADAS AO ESTILO DA VIA) */}
           {layout.bridges.map((br) => (
@@ -880,10 +1044,18 @@ export default function GamifiedMapViewport({
                       d={edge.pathD}
                       fill="none"
                       stroke={edge.isSpecialist ? '#fde047' : '#34d399'}
+                      strokeWidth={edge.isBranch ? 12 : isUrbanStreet ? 18 : 16}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity="0.28"
+                    />
+                    <path
+                      d={edge.pathD}
+                      fill="none"
+                      stroke={edge.isSpecialist ? '#fde047' : '#34d399'}
                       strokeWidth={edge.isBranch ? 6 : isUrbanStreet ? 10 : 9}
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      filter="url(#rkRoadGlow2D)"
                     />
                     {edge.isActive && (
                       <path
@@ -1420,7 +1592,7 @@ export default function GamifiedMapViewport({
                   type="button"
                   data-map-node="true"
                   onClick={handleNodeClick}
-                  className={`absolute top-1/2 -translate-y-1/2 w-[235px] text-left px-3.5 py-2.5 rounded-2xl border backdrop-blur-xl shadow-[0_14px_30px_rgba(0,0,0,0.48)] transition-all cursor-pointer ${
+                  className={`absolute top-1/2 -translate-y-1/2 w-[235px] text-left px-3.5 py-2.5 rounded-2xl border shadow-[0_14px_28px_rgba(0,0,0,0.5)] transition-colors cursor-pointer ${
                     labelOnRight ? 'left-[calc(100%+16px)]' : 'right-[calc(100%+16px)]'
                   } ${
                     isHighlighted
@@ -1518,8 +1690,12 @@ export default function GamifiedMapViewport({
         })}
       </div>
 
-      {/* ATMOSFERA LEVE POR BIOMA (NUVENS, NEVE NÓRDICA, BRISA SOLAR, PULSO CYBER) */}
-      <IslandAtmosphereOverlay theme={islandTheme} />
+      {/* ATMOSFERA LEVE POR BIOMA (ESTÁTICA E ZERO-FLICKER NO APK, ANIMADA NO DESKTOP) */}
+      <IslandAtmosphereOverlay
+        theme={islandTheme}
+        paused={isDragging}
+        staticMode={isLowOverheadDevice}
+      />
 
       {/* MINIMAPA RADAR VIVO E CLICÁVEL (DESKTOP) */}
       <GamifiedMapMinimap
@@ -1704,11 +1880,6 @@ export default function GamifiedMapViewport({
         <span>{neighborWorlds.length > 0 ? 'Ilhas' : 'Mapa'}</span>
       </button>
 
-      {/* Dica discreta de exploração (Desktop) */}
-      <div className="hidden sm:flex absolute top-4 left-4 z-30 items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#091526]/75 border border-white/10 text-[10px] font-bold text-slate-300/80 backdrop-blur-md pointer-events-none">
-        <Move size={12} className="text-cyan-400" /> Arraste • Scroll zoom • Setas + Enter iniciar
-        {neighborWorlds.length > 0 ? ' • Rosa dos Ventos para ilhas' : ''}
-      </div>
     </div>
   );
 }

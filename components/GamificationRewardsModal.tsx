@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Trophy,
@@ -63,29 +63,33 @@ const MedalIcon: React.FC<{ iconKey: GamificationMedal['iconKey']; size?: number
 
 const TIER_STYLES: Record<
   GamificationMedal['tier'],
-  { label: string; badge: string; iconBg: string; border: string }
+  { label: string; badgeDark: string; badgeLight: string; iconBg: string; border: string }
 > = {
   bronze: {
     label: 'Bronze',
-    badge: 'bg-orange-500/15 text-orange-400',
+    badgeDark: 'bg-orange-500/15 text-orange-400',
+    badgeLight: 'bg-orange-100 text-orange-700',
     iconBg: 'from-orange-600 to-amber-500 text-white',
     border: 'border-orange-500/40',
   },
   silver: {
     label: 'Prata',
-    badge: 'bg-slate-400/20 text-slate-300',
+    badgeDark: 'bg-slate-400/20 text-slate-300',
+    badgeLight: 'bg-slate-200 text-slate-700',
     iconBg: 'from-slate-400 to-slate-200 text-slate-950',
-    border: 'border-slate-300/45',
+    border: 'border-slate-400/50',
   },
   gold: {
     label: 'Ouro',
-    badge: 'bg-amber-400/20 text-amber-400',
+    badgeDark: 'bg-amber-400/20 text-amber-300',
+    badgeLight: 'bg-amber-100 text-amber-800',
     iconBg: 'from-amber-400 to-yellow-300 text-slate-950',
     border: 'border-amber-400/55',
   },
   legendary: {
     label: 'Lendária',
-    badge: 'bg-purple-500/20 text-purple-300',
+    badgeDark: 'bg-purple-500/20 text-purple-300',
+    badgeLight: 'bg-purple-100 text-purple-700',
     iconBg: 'from-purple-500 via-fuchsia-500 to-amber-400 text-white',
     border: 'border-purple-400/65',
   },
@@ -101,7 +105,16 @@ export default function GamificationRewardsModal({
   const [activeTab, setActiveTab] = useState<'medals' | 'missions'>(initialTab);
   const { medals, reviewMissions, summary } = mapData;
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   const unlockedCount = medals.filter((m) => m.unlocked).length;
+  const roundedElo = Math.round(summary.userElo);
   const surfaceCls = isLight ? 'bg-fundo border-borda' : 'bg-[#0e1621] border-white/10';
 
   return (
@@ -144,42 +157,54 @@ export default function GamificationRewardsModal({
 
         {/* Painel de Indicadores Rápidos */}
         <div
-          className={`px-5 py-3.5 border-b grid grid-cols-4 gap-2 shrink-0 ${
+          className={`px-3 sm:px-5 py-3 border-b grid grid-cols-4 gap-1.5 sm:gap-2 shrink-0 ${
             isLight ? 'bg-fundo/70 border-borda' : 'bg-[#0c141e] border-white/10'
           }`}
         >
-          <div className={`p-2.5 rounded-xl border text-center ${surfaceCls}`}>
-            <span className="flex items-center justify-center gap-1 text-base md:text-lg font-black text-orange-500">
-              <Flame size={16} className="fill-orange-500/30" /> {summary.studyStreakDays}d
+          <div className={`p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
+            <span className="flex items-center justify-center gap-1 text-sm sm:text-lg font-black text-orange-500 tabular-nums">
+              <Flame size={14} className="fill-orange-500/30 shrink-0 sm:w-4 sm:h-4" /> {summary.studyStreakDays}d
             </span>
-            <span className="text-[9px] font-bold uppercase tracking-wider text-opaco">
+            <span className="block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
               Sequência
             </span>
           </div>
 
-          <div className={`p-2.5 rounded-xl border text-center ${surfaceCls}`}>
-            <span className="flex items-center justify-center gap-1 text-base md:text-lg font-black text-amber-400">
-              <Award size={16} /> {unlockedCount}/{medals.length}
+          <div className={`p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
+            <span
+              className={`flex items-center justify-center gap-1 text-sm sm:text-lg font-black tabular-nums ${
+                isLight ? 'text-amber-600' : 'text-amber-400'
+              }`}
+            >
+              <Award size={14} className="shrink-0 sm:w-4 sm:h-4" /> {unlockedCount}/{medals.length}
             </span>
-            <span className="text-[9px] font-bold uppercase tracking-wider text-opaco">
+            <span className="block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
               Medalhas
             </span>
           </div>
 
-          <div className={`p-2.5 rounded-xl border text-center ${surfaceCls}`}>
-            <span className="flex items-center justify-center gap-1 text-base md:text-lg font-black text-yellow-400">
-              <Crown size={16} /> {summary.specialistStages}
+          <div className={`p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
+            <span
+              className={`flex items-center justify-center gap-1 text-sm sm:text-lg font-black tabular-nums ${
+                isLight ? 'text-amber-700' : 'text-yellow-400'
+              }`}
+            >
+              <Crown size={14} className="shrink-0 sm:w-4 sm:h-4" /> {summary.specialistStages}
             </span>
-            <span className="text-[9px] font-bold uppercase tracking-wider text-opaco">
+            <span className="block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
               Especialista
             </span>
           </div>
 
-          <div className={`p-2.5 rounded-xl border text-center ${surfaceCls}`}>
-            <span className="flex items-center justify-center gap-1 text-base md:text-lg font-black text-cyan-400">
-              {summary.userElo}
+          <div className={`p-2 sm:p-2.5 rounded-xl border text-center min-w-0 ${surfaceCls}`}>
+            <span
+              className={`flex items-center justify-center gap-1 text-sm sm:text-lg font-black tabular-nums ${
+                isLight ? 'text-sky-600' : 'text-cyan-400'
+              }`}
+            >
+              {roundedElo}
             </span>
-            <span className="text-[9px] font-bold uppercase tracking-wider text-opaco">
+            <span className="block truncate text-[8.5px] sm:text-[9px] font-bold uppercase tracking-normal sm:tracking-wider text-opaco mt-0.5">
               XP / ELO
             </span>
           </div>
@@ -205,18 +230,21 @@ export default function GamificationRewardsModal({
           <button
             type="button"
             onClick={() => setActiveTab('missions')}
-            className={`px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`relative px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'missions'
                 ? 'bg-sky-600 text-white shadow-sm'
                 : 'text-opaco hover:text-texto hover:bg-hover'
             }`}
           >
             <Sparkles size={14} /> Missões de Revisão ({reviewMissions.length})
+            {reviewMissions.length > 0 && activeTab !== 'missions' && (
+              <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+            )}
           </button>
         </div>
 
         {/* Corpo */}
-        <div className="flex-1 overflow-y-auto p-5 custom-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 pb-8 custom-scrollbar">
           {activeTab === 'medals' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {medals.map((medal) => {
@@ -250,7 +278,11 @@ export default function GamificationRewardsModal({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1.5 mb-0.5">
                           <span className="font-black text-sm truncate">{medal.title}</span>
-                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${style.badge}`}>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 ${
+                              isLight ? style.badgeLight : style.badgeDark
+                            }`}
+                          >
                             {style.label}
                           </span>
                         </div>
@@ -273,7 +305,11 @@ export default function GamificationRewardsModal({
                           {medal.current}/{medal.target}
                         </span>
                       </div>
-                      <div className="w-full h-1.5 rounded-full bg-black/20 overflow-hidden">
+                      <div
+                        className={`w-full h-1.5 rounded-full overflow-hidden ${
+                          isLight ? 'bg-slate-200' : 'bg-white/10'
+                        }`}
+                      >
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${
                             medal.unlocked
@@ -305,20 +341,26 @@ export default function GamificationRewardsModal({
                       ? {
                           icon: <Target size={20} />,
                           box: 'from-red-600 to-rose-500 text-white',
-                          badge: 'bg-red-500/15 text-red-400 border-red-500/30',
+                          badge: isLight
+                            ? 'bg-red-100 text-red-700 border-red-200'
+                            : 'bg-red-500/15 text-red-400 border-red-500/30',
                           btn: 'bg-red-600 hover:bg-red-700 text-white',
                         }
                       : mission.id === 'fsrs_due'
                       ? {
                           icon: <Zap size={20} />,
                           box: 'from-orange-500 to-amber-500 text-white',
-                          badge: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
+                          badge: isLight
+                            ? 'bg-orange-100 text-orange-700 border-orange-200'
+                            : 'bg-orange-500/15 text-orange-400 border-orange-500/30',
                           btn: 'bg-orange-500 hover:bg-orange-600 text-white',
                         }
                       : {
                           icon: <Sparkles size={20} />,
                           box: 'from-purple-600 to-indigo-500 text-white',
-                          badge: 'bg-purple-500/15 text-purple-400 border-purple-500/30',
+                          badge: isLight
+                            ? 'bg-purple-100 text-purple-700 border-purple-200'
+                            : 'bg-purple-500/15 text-purple-400 border-purple-500/30',
                           btn: 'bg-purple-600 hover:bg-purple-700 text-white',
                         };
 

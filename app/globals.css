@@ -1736,6 +1736,12 @@ body {
   box-shadow: var(--rk-pill-shadow) !important;
 }
 
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header button.rounded-lg.bg-white:hover,
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-directory-header button.rounded-lg.bg-white:active {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+}
+
 /* Botões Primários e Chips de Filtro dentro de Cards */
 [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-sky-600,
 [data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-card button.bg-\[\#00a8e1\] {
@@ -3182,12 +3188,12 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
 
 @keyframes rkMapNodePulse {
   0%, 100% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55);
+    transform: scale(0.94);
+    opacity: 0.72;
   }
   50% {
-    transform: scale(1.06);
-    box-shadow: 0 0 0 14px rgba(56, 189, 248, 0);
+    transform: scale(1.16);
+    opacity: 0.18;
   }
 }
 
@@ -3387,4 +3393,277 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
 .rk-celebration-star {
   opacity: 0;
   animation: rkStarBurst 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ========================================================= */
+/* 8.17 MODO AVENTURA: CABEÇALHO E PAINEL LATERAL POR TEMA   */
+/* (Mantém o Tema Escuro 100% original em glassmorphism)     */
+/* ========================================================= */
+
+/* 1. CABEÇALHO DO MAPA (Claro + Todos os Temas Estilizados) */
+[data-system-theme]:not([data-system-theme="dark"]) .rk-map-header {
+  background: var(--rk-header-bg) !important;
+  border-bottom: var(--rk-header-border) !important;
+  color: var(--rk-header-text, #ffffff) !important;
+  backdrop-filter: none !important;
+}
+
+[data-system-theme="light"] .rk-map-header {
+  background: linear-gradient(135deg, #121f38 0%, #1b2f52 100%) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.25) !important;
+}
+
+/* Subtítulo da disciplina no cabeçalho com contraste nítido */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-header span.text-slate-400 {
+  color: var(--rk-header-subtext, rgba(255, 255, 255, 0.85)) !important;
+  opacity: 0.9;
+}
+
+/* Pílula central de progresso no cabeçalho (contraste sólido) */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-header .xl\:flex {
+  background: rgba(15, 23, 42, 0.32) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.22) !important;
+}
+
+/* Botões do cabeçalho nos temas 3D (Palco Quiz Show e Neo-Pop HQ) */
+[data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400),
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) {
+  background: var(--rk-card-bg) !important;
+  color: var(--rk-header-btn-text, #111827) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+[data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400):hover,
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400):hover {
+  transform: translateY(-1px);
+}
+
+[data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400):active,
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400):active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #111827 !important;
+}
+
+/* Ícones dos botões claros do cabeçalho (garante leitura nítida no branco) */
+[data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400) svg.text-cyan-300,
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) svg.text-cyan-300 {
+  color: #0284c7 !important;
+}
+[data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400) svg.text-amber-300,
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) svg.text-amber-300 {
+  color: #d97706 !important;
+}
+[data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400) svg.text-sky-300,
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) svg.text-sky-300 {
+  color: #6d28d9 !important;
+}
+[data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400) span.text-slate-100,
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) span.text-slate-100 {
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-map-header button:not(.from-amber-400) span.text-slate-400,
+[data-system-theme="neopop"] .rk-map-header button:not(.from-amber-400) span.text-slate-400 {
+  color: #475569 !important;
+}
+
+/* Botões do cabeçalho nos temas escuros estilizados (Duel e Cyber) */
+[data-system-theme="duel"] .rk-map-header button:not(.from-amber-400),
+[data-system-theme="cyber"] .rk-map-header button:not(.from-amber-400) {
+  background: var(--rk-card-bg) !important;
+  border: var(--rk-pill-border) !important;
+  color: var(--color-texto) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+}
+
+/* Botão "+ Jornada" acompanhando o FAB/Acento do tema */
+[data-system-theme="gameshow"] .rk-map-header button.from-amber-400,
+[data-system-theme="neopop"] .rk-map-header button.from-amber-400,
+[data-system-theme="duel"] .rk-map-header button.from-amber-400,
+[data-system-theme="cyber"] .rk-map-header button.from-amber-400 {
+  background: var(--rk-fab-bg) !important;
+  color: var(--rk-fab-text) !important;
+  border: var(--rk-fab-border) !important;
+  box-shadow: var(--rk-fab-shadow) !important;
+}
+
+/* 2. PAINEL LATERAL DIREITO (DESKTOP) & GAVETA MOBILE */
+[data-system-theme]:not([data-system-theme="dark"]) .rk-map-aside {
+  background: var(--rk-modal-sidebar-bg, var(--color-fundo)) !important;
+  border-left: var(--rk-sidebar-border, 1px solid var(--color-borda)) !important;
+  color: var(--color-texto) !important;
+  backdrop-filter: none !important;
+}
+
+[data-system-theme="light"] .rk-map-aside {
+  background: #e8edf5 !important;
+  border-left: 1px solid rgba(15, 23, 42, 0.14) !important;
+  color: #0f172a !important;
+}
+
+[data-system-theme="duel"] .rk-map-aside,
+[data-system-theme="cyber"] .rk-map-aside {
+  background: var(--rk-sidebar-bg) !important;
+  border-left: var(--rk-sidebar-border) !important;
+}
+
+/* Card principal e legenda inferior nos temas de painel claro */
+[data-system-theme="light"] .rk-map-aside > div:first-child,
+[data-system-theme="gameshow"] .rk-map-aside > div:first-child,
+[data-system-theme="neopop"] .rk-map-aside > div:first-child,
+[data-system-theme="light"] .rk-map-drawer > div:first-child,
+[data-system-theme="gameshow"] .rk-map-drawer > div:first-child,
+[data-system-theme="neopop"] .rk-map-drawer > div:first-child,
+[data-system-theme="light"] .rk-map-aside > div:last-child,
+[data-system-theme="gameshow"] .rk-map-aside > div:last-child,
+[data-system-theme="neopop"] .rk-map-aside > div:last-child {
+  background: var(--rk-card-bg, #ffffff) !important;
+  border: var(--rk-card-border, 1px solid rgba(15, 23, 42, 0.12)) !important;
+  box-shadow: var(--rk-card-shadow, 0 8px 24px rgba(15, 23, 42, 0.08)) !important;
+  color: #0f172a !important;
+}
+
+/* Subcards internos (Melhor Nota, Questões, Flashcards, Rumo a Especialista) */
+[data-system-theme="light"] .rk-map-aside [class*="bg-white/"],
+[data-system-theme="gameshow"] .rk-map-aside [class*="bg-white/"],
+[data-system-theme="neopop"] .rk-map-aside [class*="bg-white/"],
+[data-system-theme="light"] .rk-map-drawer [class*="bg-white/"],
+[data-system-theme="gameshow"] .rk-map-drawer [class*="bg-white/"],
+[data-system-theme="neopop"] .rk-map-drawer [class*="bg-white/"] {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+
+/* Bloco Rumo a Especialista (fundo âmbar suave + borda definida) */
+[data-system-theme="light"] .rk-map-aside [class*="bg-amber-"],
+[data-system-theme="gameshow"] .rk-map-aside [class*="bg-amber-"],
+[data-system-theme="neopop"] .rk-map-aside [class*="bg-amber-"],
+[data-system-theme="light"] .rk-map-drawer [class*="bg-amber-"],
+[data-system-theme="gameshow"] .rk-map-drawer [class*="bg-amber-"],
+[data-system-theme="neopop"] .rk-map-drawer [class*="bg-amber-"] {
+  background: #fef3c7 !important;
+  border-color: #f59e0b !important;
+}
+
+/* Força a descrição de meta/liberação dentro do bloco a ficar preta nos temas claros */
+[data-system-theme="light"] .rk-map-aside [class*="bg-amber-"] p,
+[data-system-theme="gameshow"] .rk-map-aside [class*="bg-amber-"] p,
+[data-system-theme="neopop"] .rk-map-aside [class*="bg-amber-"] p,
+[data-system-theme="light"] .rk-map-drawer [class*="bg-amber-"] p,
+[data-system-theme="gameshow"] .rk-map-drawer [class*="bg-amber-"] p,
+[data-system-theme="neopop"] .rk-map-drawer [class*="bg-amber-"] p,
+[data-system-theme="light"] .rk-map-aside [class*="bg-amber-"] [class*="text-amber-"],
+[data-system-theme="gameshow"] .rk-map-aside [class*="bg-amber-"] [class*="text-amber-"],
+[data-system-theme="neopop"] .rk-map-aside [class*="bg-amber-"] [class*="text-amber-"],
+[data-system-theme="light"] .rk-map-drawer [class*="bg-amber-"] [class*="text-amber-"],
+[data-system-theme="gameshow"] .rk-map-drawer [class*="bg-amber-"] [class*="text-amber-"],
+[data-system-theme="neopop"] .rk-map-drawer [class*="bg-amber-"] [class*="text-amber-"] {
+  color: #111827 !important;
+}
+
+/* Contraste rigoroso de todos os textos claros dentro do painel nos temas claros */
+[data-system-theme="light"] .rk-map-aside .text-white:not(button):not(button *),
+[data-system-theme="gameshow"] .rk-map-aside .text-white:not(button):not(button *),
+[data-system-theme="neopop"] .rk-map-aside .text-white:not(button):not(button *),
+[data-system-theme="light"] .rk-map-drawer .text-white:not(button):not(button *),
+[data-system-theme="gameshow"] .rk-map-drawer .text-white:not(button):not(button *),
+[data-system-theme="neopop"] .rk-map-drawer .text-white:not(button):not(button *) {
+  color: #0f172a !important;
+}
+
+[data-system-theme="light"] .rk-map-aside .text-slate-200,
+[data-system-theme="gameshow"] .rk-map-aside .text-slate-200,
+[data-system-theme="neopop"] .rk-map-aside .text-slate-200,
+[data-system-theme="light"] .rk-map-aside .text-slate-300,
+[data-system-theme="gameshow"] .rk-map-aside .text-slate-300,
+[data-system-theme="neopop"] .rk-map-aside .text-slate-300,
+[data-system-theme="light"] .rk-map-aside .text-slate-400,
+[data-system-theme="gameshow"] .rk-map-aside .text-slate-400,
+[data-system-theme="neopop"] .rk-map-aside .text-slate-400,
+[data-system-theme="light"] .rk-map-drawer .text-slate-200,
+[data-system-theme="gameshow"] .rk-map-drawer .text-slate-200,
+[data-system-theme="neopop"] .rk-map-drawer .text-slate-200,
+[data-system-theme="light"] .rk-map-drawer .text-slate-300,
+[data-system-theme="gameshow"] .rk-map-drawer .text-slate-300,
+[data-system-theme="neopop"] .rk-map-drawer .text-slate-300,
+[data-system-theme="light"] .rk-map-drawer .text-slate-400,
+[data-system-theme="gameshow"] .rk-map-drawer .text-slate-400,
+[data-system-theme="neopop"] .rk-map-drawer .text-slate-400 {
+  color: #334155 !important;
+}
+
+/* Badges e rótulos coloridos (antes claros demais sobre fundo branco/creme) */
+[data-system-theme="light"] .rk-map-aside .text-sky-300,
+[data-system-theme="gameshow"] .rk-map-aside .text-sky-300,
+[data-system-theme="neopop"] .rk-map-aside .text-sky-300,
+[data-system-theme="light"] .rk-map-aside .text-cyan-300,
+[data-system-theme="gameshow"] .rk-map-aside .text-cyan-300,
+[data-system-theme="neopop"] .rk-map-aside .text-cyan-300,
+[data-system-theme="light"] .rk-map-drawer .text-sky-300,
+[data-system-theme="gameshow"] .rk-map-drawer .text-sky-300,
+[data-system-theme="neopop"] .rk-map-drawer .text-sky-300,
+[data-system-theme="light"] .rk-map-drawer .text-cyan-300,
+[data-system-theme="gameshow"] .rk-map-drawer .text-cyan-300,
+[data-system-theme="neopop"] .rk-map-drawer .text-cyan-300 {
+  color: #0369a1 !important;
+}
+
+[data-system-theme="light"] .rk-map-aside .text-amber-200,
+[data-system-theme="gameshow"] .rk-map-aside .text-amber-200,
+[data-system-theme="neopop"] .rk-map-aside .text-amber-200,
+[data-system-theme="light"] .rk-map-aside .text-amber-300,
+[data-system-theme="gameshow"] .rk-map-aside .text-amber-300,
+[data-system-theme="neopop"] .rk-map-aside .text-amber-300,
+[data-system-theme="light"] .rk-map-aside .text-amber-100,
+[data-system-theme="gameshow"] .rk-map-aside .text-amber-100,
+[data-system-theme="neopop"] .rk-map-aside .text-amber-100,
+[data-system-theme="light"] .rk-map-drawer .text-amber-200,
+[data-system-theme="gameshow"] .rk-map-drawer .text-amber-200,
+[data-system-theme="neopop"] .rk-map-drawer .text-amber-200,
+[data-system-theme="light"] .rk-map-drawer .text-amber-300,
+[data-system-theme="gameshow"] .rk-map-drawer .text-amber-300,
+[data-system-theme="neopop"] .rk-map-drawer .text-amber-300 {
+  color: #92400e !important;
+}
+
+[data-system-theme="light"] .rk-map-aside .text-emerald-300,
+[data-system-theme="gameshow"] .rk-map-aside .text-emerald-300,
+[data-system-theme="neopop"] .rk-map-aside .text-emerald-300,
+[data-system-theme="light"] .rk-map-drawer .text-emerald-300,
+[data-system-theme="gameshow"] .rk-map-drawer .text-emerald-300,
+[data-system-theme="neopop"] .rk-map-drawer .text-emerald-300 {
+  color: #047857 !important;
+}
+
+/* Estrelas vazias visíveis em "Melhor Nota" */
+[data-system-theme="light"] .rk-map-aside svg.text-slate-600,
+[data-system-theme="gameshow"] .rk-map-aside svg.text-slate-600,
+[data-system-theme="neopop"] .rk-map-aside svg.text-slate-600,
+[data-system-theme="light"] .rk-map-aside svg[class*="text-white/"],
+[data-system-theme="gameshow"] .rk-map-aside svg[class*="text-white/"],
+[data-system-theme="neopop"] .rk-map-aside svg[class*="text-white/"] {
+  color: #cbd5e1 !important;
+}
+
+/* 3. BOTÃO PRINCIPAL DE AÇÃO ("Iniciar Questões / Flashcards / Mix") POR TEMA */
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-aside button[class*="bg-gradient-to-"],
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-drawer button[class*="bg-gradient-to-"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-btn-shadow) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease !important;
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-aside button[class*="bg-gradient-to-"]:hover:not(:disabled),
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-drawer button[class*="bg-gradient-to-"]:hover:not(:disabled) {
+  background: var(--rk-btn-hover-bg) !important;
+  transform: translateY(-1px);
+}
+
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-aside button[class*="bg-gradient-to-"]:active:not(:disabled),
+[data-system-theme]:not([data-system-theme="dark"]):not([data-system-theme="light"]) .rk-map-drawer button[class*="bg-gradient-to-"]:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #111827 !important;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   X,
   Sliders,
@@ -62,6 +62,23 @@ export default function GamificationConfigModal({
     starThresholds: { ...journey.rules.starThresholds },
   });
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    setJourneyName(journey.name);
+    setPreset(journey.preset);
+    setRules({
+      ...journey.rules,
+      progressiveSizes: [...journey.rules.progressiveSizes],
+      starThresholds: { ...journey.rules.starThresholds },
+    });
+  }, [journey.id]);
+
+  const formatPresetLabel = (p: GamificationPreset) => {
+    if (p === 'flexible') return 'Flexível';
+    if (p === 'balanced') return 'Equilibrada';
+    if (p === 'challenging') return 'Desafiadora';
+    return 'Personalizada';
+  };
 
   const handleSelectPreset = (key: Exclude<GamificationPreset, 'custom'>) => {
     setPreset(key);
@@ -252,7 +269,8 @@ export default function GamificationConfigModal({
         </div>
 
         {/* Corpo Rolável */}
-        <div className="flex-1 overflow-y-auto p-5 md:p-6 custom-scrollbar flex flex-col gap-5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 md:p-6 pb-8 custom-scrollbar">
+          <div className="flex flex-col gap-5">
           {activeTab === 'rules' ? (
             <>
               {/* Nome da Jornada Ativa */}
@@ -633,7 +651,9 @@ export default function GamificationConfigModal({
                             className={`p-2 rounded-lg border text-center transition-all cursor-pointer ${
                               active
                                 ? 'bg-amber-500 text-slate-950 border-amber-500 font-black'
-                                : 'bg-black/10 border-borda/50 text-opaco hover:text-texto'
+                                : isLight
+                                ? 'bg-fundo border-borda text-opaco hover:text-texto'
+                                : 'bg-black/15 border-white/10 text-opaco hover:text-texto'
                             }`}
                           >
                             <span className="block text-[11px] font-black">{opt.label}</span>
@@ -711,7 +731,7 @@ export default function GamificationConfigModal({
           ) : (
             /* ABA 2: MINHAS JORNADAS */
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <p className="text-xs text-opaco">
                   Cada jornada mantém regras e progresso próprios usando os mesmos conteúdos da trilha.
                 </p>
@@ -721,7 +741,7 @@ export default function GamificationConfigModal({
                     onClose();
                     onOpenNewCustomJourney();
                   }}
-                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
+                  className="w-full sm:w-auto justify-center px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
                 >
                   <Plus size={14} /> Nova Personalizada
                 </button>
@@ -759,8 +779,8 @@ export default function GamificationConfigModal({
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-opaco capitalize">
-                          Perfil: {j.preset}
+                        <span className="text-[11px] text-opaco">
+                          Perfil: {formatPresetLabel(j.preset)}
                         </span>
                       </div>
 
@@ -806,6 +826,7 @@ export default function GamificationConfigModal({
               </div>
             </div>
           )}
+          </div>
         </div>
 
         {/* Rodapé */}

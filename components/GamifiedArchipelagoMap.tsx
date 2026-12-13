@@ -67,7 +67,6 @@ const CentralTrackHubSvg: React.FC<{
     height="226"
     viewBox="0 0 340 226"
     fill="none"
-    className="drop-shadow-[0_22px_40px_rgba(2,10,26,0.72)]"
   >
     {/* Aura náutica + anel de bússola no oceano */}
     <ellipse cx="170" cy="122" rx="156" ry="90" fill={primary} opacity="0.14" />
@@ -342,15 +341,60 @@ export default function GamifiedArchipelagoMap({
     null
   );
 
+  const [isLowOverheadDevice, setIsLowOverheadDevice] = useState(false);
+
+  const worldLayerRef = useRef<HTMLDivElement | null>(null);
+  const camRef = useRef(cam);
+  const rafCamRef = useRef<number | null>(null);
+  const wheelSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const pointersRef = useRef(new Map<number, PointerPos>());
   const dragStartRef = useRef<DragState | null>(null);
   const pinchStartRef = useRef<PinchState | null>(null);
   const didDragRef = useRef(false);
   const enterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  useLayoutEffect(() => {
+    const isNative = Boolean(
+      typeof window !== 'undefined' &&
+        (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+          .Capacitor?.isNativePlatform?.()
+    );
+    const isTouchMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024);
+    setIsLowOverheadDevice(isNative || isTouchMobile);
+  }, []);
+
+  const writeTransformNow = useCallback((c: { x: number; y: number; scale: number }) => {
+    const el = worldLayerRef.current;
+    if (!el) return;
+    el.style.transform = `translate(${Math.round(c.x)}px, ${Math.round(c.y)}px) scale(${
+      Math.round(c.scale * 1000) / 1000
+    })`;
+  }, []);
+
+  const applyLiveTransform = useCallback(
+    (next: { x: number; y: number; scale: number }) => {
+      camRef.current = next;
+      if (rafCamRef.current !== null) return;
+      rafCamRef.current = requestAnimationFrame(() => {
+        rafCamRef.current = null;
+        writeTransformNow(camRef.current);
+      });
+    },
+    [writeTransformNow]
+  );
+
+  useLayoutEffect(() => {
+    writeTransformNow(cam);
+  }, [cam, writeTransformNow]);
+
   useEffect(() => {
     return () => {
       if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
+      if (rafCamRef.current !== null) cancelAnimationFrame(rafCamRef.current);
+      if (wheelSyncTimerRef.current) clearTimeout(wheelSyncTimerRef.current);
     };
   }, []);
 
@@ -372,18 +416,25 @@ export default function GamifiedArchipelagoMap({
         )
       );
 
-      setIsAnimating(animate);
-      setCam({
+      const nextCam = {
         scale: fitScale,
         x: Math.round((rect.width - constellation.mapWidth * fitScale) / 2),
         y: Math.round((rect.height - constellation.mapHeight * fitScale) / 2),
-      });
+      };
+      camRef.current = nextCam;
+      if (worldLayerRef.current) {
+        worldLayerRef.current.style.transition = animate
+          ? 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)'
+          : 'none';
+      }
+      writeTransformNow(nextCam);
+      setIsAnimating(animate);
+      setCam(nextCam);
       setIsReady(true);
     },
-    [constellation.mapWidth, constellation.mapHeight]
+    [constellation.mapWidth, constellation.mapHeight, writeTransformNow]
   );
 
-  // Enquadra o arquipélago antes da primeira pintura (zero pulo brusco no Mobile e Desktop)
   useLayoutEffect(() => {
     centerOnArchipelago(false);
     const el = containerRef.current;
@@ -395,7 +446,6 @@ export default function GamifiedArchipelagoMap({
     return () => ro.disconnect();
   }, [centerOnArchipelago]);
 
-  // Zoom no cursor via scroll
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -405,30 +455,39 @@ export default function GamifiedArchipelagoMap({
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
       const factor = e.deltaY < 0 ? 1.1 : 0.91;
+      if (worldLayerRef.current) {
+        worldLayerRef.current.style.transition = 'none';
+      }
       setIsAnimating(false);
-      setCam((prev) => {
-        const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor));
-        const ratio = nextScale / prev.scale;
-        return {
-          scale: nextScale,
-          x: mx - (mx - prev.x) * ratio,
-          y: my - (my - prev.y) * ratio,
-        };
+      const prev = camRef.current;
+      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor));
+      const ratio = nextScale / prev.scale;
+      applyLiveTransform({
+        scale: nextScale,
+        x: mx - (mx - prev.x) * ratio,
+        y: my - (my - prev.y) * ratio,
       });
+      if (wheelSyncTimerRef.current) clearTimeout(wheelSyncTimerRef.current);
+      wheelSyncTimerRef.current = setTimeout(() => {
+        setCam({ ...camRef.current });
+      }, 95);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, []);
+  }, [applyLiveTransform]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('[data-map-control="true"]')) return;
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (worldLayerRef.current) {
+        worldLayerRef.current.style.transition = 'none';
+      }
     setIsAnimating(false);
 
+    const cur = camRef.current;
     if (pointersRef.current.size === 1) {
       didDragRef.current = false;
-      setIsDragging(true);
-      dragStartRef.current = { x: e.clientX, y: e.clientY, camX: cam.x, camY: cam.y };
+      dragStartRef.current = { x: e.clientX, y: e.clientY, camX: cur.x, camY: cur.y };
       pinchStartRef.current = null;
     } else if (pointersRef.current.size === 2) {
       const pts = Array.from(pointersRef.current.values());
@@ -438,14 +497,15 @@ export default function GamifiedArchipelagoMap({
       const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top || 0);
       pinchStartRef.current = {
         dist,
-        scale: cam.scale,
+        scale: cur.scale,
         midX,
         midY,
-        camX: cam.x,
-        camY: cam.y,
+        camX: cur.x,
+        camY: cur.y,
       };
       dragStartRef.current = null;
       didDragRef.current = true;
+      setIsDragging(true);
     }
   };
 
@@ -462,7 +522,7 @@ export default function GamifiedArchipelagoMap({
         Math.min(MAX_SCALE, p0.scale * (dist / p0.dist))
       );
       const ratio = nextScale / p0.scale;
-      setCam({
+      applyLiveTransform({
         scale: nextScale,
         x: p0.midX - (p0.midX - p0.camX) * ratio,
         y: p0.midY - (p0.midY - p0.camY) * ratio,
@@ -473,19 +533,44 @@ export default function GamifiedArchipelagoMap({
     if (pointersRef.current.size === 1 && dragStartRef.current) {
       const dx = e.clientX - dragStartRef.current.x;
       const dy = e.clientY - dragStartRef.current.y;
-      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) didDragRef.current = true;
-      const nextX = dragStartRef.current.camX + dx;
-      const nextY = dragStartRef.current.camY + dy;
-      setCam((prev) => ({ ...prev, x: nextX, y: nextY }));
+      if (!didDragRef.current && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+        didDragRef.current = true;
+        setIsDragging(true);
+      }
+      if (didDragRef.current) {
+        applyLiveTransform({
+          scale: camRef.current.scale,
+          x: dragStartRef.current.camX + dx,
+          y: dragStartRef.current.camY + dy,
+        });
+      }
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size === 1) {
+      const remaining = Array.from(pointersRef.current.values())[0];
+      const cur = camRef.current;
+      dragStartRef.current = { x: remaining.x, y: remaining.y, camX: cur.x, camY: cur.y };
+      pinchStartRef.current = null;
+      return;
+    }
     if (pointersRef.current.size === 0) {
+      if (rafCamRef.current !== null) {
+        cancelAnimationFrame(rafCamRef.current);
+        rafCamRef.current = null;
+      }
       setIsDragging(false);
       dragStartRef.current = null;
       pinchStartRef.current = null;
+      if (didDragRef.current) {
+        setCam({
+          scale: Math.round(camRef.current.scale * 1000) / 1000,
+          x: Math.round(camRef.current.x),
+          y: Math.round(camRef.current.y),
+        });
+      }
     }
   };
 
@@ -495,16 +580,21 @@ export default function GamifiedArchipelagoMap({
     const rect = el.getBoundingClientRect();
     const cx = rect.width / 2;
     const cy = rect.height / 2;
+    if (worldLayerRef.current) {
+      worldLayerRef.current.style.transition =
+        'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)';
+    }
     setIsAnimating(true);
-    setCam((prev) => {
-      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale + delta));
-      const ratio = nextScale / prev.scale;
-      return {
-        scale: nextScale,
-        x: cx - (cx - prev.x) * ratio,
-        y: cy - (cy - prev.y) * ratio,
-      };
-    });
+    const prev = camRef.current;
+    const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale + delta));
+    const ratio = nextScale / prev.scale;
+    const nextCam = {
+      scale: nextScale,
+      x: Math.round(cx - (cx - prev.x) * ratio),
+      y: Math.round(cy - (cy - prev.y) * ratio),
+    };
+    camRef.current = nextCam;
+    setCam(nextCam);
   };
 
   // Zoom suave direto na ilha clicada antes de entrar no mapa dela
@@ -515,13 +605,19 @@ export default function GamifiedArchipelagoMap({
 
     if (el) {
       const rect = el.getBoundingClientRect();
-      const targetScale = Math.min(MAX_SCALE, Math.max(1.25, cam.scale * 1.5));
-      setIsAnimating(true);
-      setCam({
+      const targetScale = Math.min(MAX_SCALE, Math.max(1.25, camRef.current.scale * 1.5));
+      const nextCam = {
         scale: targetScale,
         x: Math.round(rect.width / 2 - ix * targetScale),
         y: Math.round(rect.height / 2 - iy * targetScale),
-      });
+      };
+      camRef.current = nextCam;
+      if (worldLayerRef.current) {
+        worldLayerRef.current.style.transition =
+          'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease-out';
+      }
+      setIsAnimating(true);
+      setCam(nextCam);
     }
 
     enterTimerRef.current = setTimeout(() => {
@@ -557,16 +653,28 @@ export default function GamifiedArchipelagoMap({
         background: `radial-gradient(ellipse at 50% 44%, ${trackTheme.palette.oceanShallow} 0%, ${trackTheme.palette.oceanDeep} 58%, #041020 100%)`,
       }}
     >
+      <style>{`
+        .rk-arch-static-fx .rk-ocean-wave,
+        .rk-arch-static-fx .rk-map-path-flow {
+          animation: none !important;
+        }
+        .rk-arch-interacting .rk-ocean-wave,
+        .rk-arch-interacting .rk-map-path-flow,
+        .rk-arch-interacting .rk-map-float {
+          animation-play-state: paused !important;
+        }
+      `}</style>
+
       <div
-        className="absolute top-0 left-0 origin-top-left"
+        ref={worldLayerRef}
+        className={`absolute top-0 left-0 origin-top-left ${
+          isLowOverheadDevice ? 'rk-arch-static-fx' : ''
+        } ${isDragging ? 'rk-arch-interacting' : ''}`}
         style={{
           width: `${constellation.mapWidth}px`,
           height: `${constellation.mapHeight}px`,
-          opacity: isReady ? (enteringWorld ? 0.35 : 1) : 0,
-          transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})`,
-          transition: isAnimating
-            ? 'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease-out'
-            : 'opacity 0.18s ease-out',
+          visibility: isReady ? 'visible' : 'hidden',
+          opacity: enteringWorld ? 0.35 : undefined,
         }}
       >
         {/* CAMADA 1: CARTA NÁUTICA, ONDAS SUAVES E ROTAS RADIAIS SAINDO DA ILHA CENTRAL */}
@@ -719,7 +827,7 @@ export default function GamifiedArchipelagoMap({
           />
 
           {/* Placa nobre da Trilha ancorada na base da Ilha Central */}
-          <div className="-mt-8 px-5 py-2.5 rounded-2xl bg-[#071324]/92 border border-amber-300/40 backdrop-blur-xl shadow-[0_18px_40px_rgba(0,0,0,0.68)] text-center min-w-[230px] max-w-[310px]">
+          <div className="-mt-8 px-5 py-2.5 rounded-2xl bg-[#071324]/95 border border-amber-300/40 shadow-[0_14px_30px_rgba(0,0,0,0.62)] text-center min-w-[230px] max-w-[310px]">
             <span className="inline-flex items-center gap-1.5 text-[9.5px] font-black uppercase tracking-[0.18em] text-amber-300">
               <Compass size={11} /> Arquipélago da Trilha
             </span>
@@ -758,11 +866,6 @@ export default function GamifiedArchipelagoMap({
                 }`}
                 title={`Explorar ${world.name}`}
               >
-                {/* Brilho sutil da ilha no hover */}
-                <div
-                  className="absolute top-6 w-[250px] h-[145px] rounded-full blur-2xl opacity-22 group-hover:opacity-48 transition-opacity pointer-events-none"
-                  style={{ background: theme.palette.primary }}
-                />
 
                 {/* Coroa flutuante se a ilha for 100% Especialista */}
                 {world.isWorldSpecialist && (
@@ -784,12 +887,12 @@ export default function GamifiedArchipelagoMap({
 
                 {/* Placa Premium de Progresso ancorada na borda inferior da ilha */}
                 <div
-                  className={`-mt-7 w-[312px] rounded-2xl border backdrop-blur-2xl shadow-[0_18px_38px_rgba(0,0,0,0.62)] p-3.5 text-left transition-all ${
+                  className={`-mt-7 w-[312px] rounded-2xl border shadow-[0_14px_28px_rgba(0,0,0,0.58)] p-3.5 text-left transition-colors ${
                     isEntering
                       ? 'bg-[#08192e]/96 border-cyan-300 ring-2 ring-cyan-400/50'
                       : world.isWorldSpecialist
-                      ? 'bg-[#081526]/92 border-amber-400/65 group-hover:border-amber-300'
-                      : 'bg-[#081526]/90 border-white/18 group-hover:border-cyan-300/75 group-hover:bg-[#0b1c33]/95'
+                      ? 'bg-[#081526]/95 border-amber-400/65 group-hover:border-amber-300'
+                      : 'bg-[#081526]/95 border-white/18 group-hover:border-cyan-300/75 group-hover:bg-[#0b1c33]/96'
                   }`}
                 >
                   {/* Cabeçalho da placa: Ilha + Selo + Estrelas */}

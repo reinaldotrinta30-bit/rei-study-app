@@ -1486,10 +1486,7 @@ function GamifiedIslandArtInner({ biome, layout, disciplineName }: GamifiedIslan
             )}
           </pattern>
 
-          <filter id={`rk25dSoftShadow-${uid}`} x="-10%" y="-10%" width="120%" height="125%">
-            <feDropShadow dx="0" dy="18" stdDeviation="14" floodColor="#020814" floodOpacity="0.48" />
-          </filter>
-        </defs>
+          </defs>
 
         {/* 1. BRILHO SOLAR + ONDAS NO OCEANO */}
         <ellipse
@@ -1605,9 +1602,19 @@ function GamifiedIslandArtInner({ biome, layout, disciplineName }: GamifiedIslan
           />
         )}
 
-        {/* 5. RELEVO INTERMEDIÁRIO: 2 PLATÔS INDEPENDENTES (OCULTOS NA CIDADE PLANA) */}
+        {/* 5. RELEVO INTERMEDIÁRIO: 2 PLATÔS INDEPENDENTES (SOMBRA VETORIAL LEVE PARA GPU MOBILE) */}
         {terrain.hasSidePlateaus && terrain.westHighlandPath && (
-          <g filter={`url(#rk25dSoftShadow-${uid})`}>
+          <g>
+            <path
+              d={terrain.westHighlandPath}
+              fill="rgba(2, 8, 20, 0.2)"
+              transform={`translate(0, ${terrain.westCliffH + 18})`}
+            />
+            <path
+              d={terrain.westHighlandPath}
+              fill="rgba(2, 8, 20, 0.34)"
+              transform={`translate(0, ${terrain.westCliffH + 8})`}
+            />
             <path
               d={terrain.westHighlandPath}
               fill={`url(#rk25dCliffWall-${uid})`}
@@ -1624,7 +1631,17 @@ function GamifiedIslandArtInner({ biome, layout, disciplineName }: GamifiedIslan
         )}
 
         {terrain.hasSidePlateaus && terrain.eastRidgePath && (
-          <g filter={`url(#rk25dSoftShadow-${uid})`}>
+          <g>
+            <path
+              d={terrain.eastRidgePath}
+              fill="rgba(2, 8, 20, 0.2)"
+              transform={`translate(0, ${terrain.eastCliffH + 18})`}
+            />
+            <path
+              d={terrain.eastRidgePath}
+              fill="rgba(2, 8, 20, 0.34)"
+              transform={`translate(0, ${terrain.eastCliffH + 8})`}
+            />
             <path
               d={terrain.eastRidgePath}
               fill={`url(#rk25dCliffWall-${uid})`}
@@ -1641,7 +1658,17 @@ function GamifiedIslandArtInner({ biome, layout, disciplineName }: GamifiedIslan
         )}
 
         {/* 6. RELEVO DO PICO NORTE (ACRÓPOLE / CENTRO FINANCEIRO DO BOSS) */}
-        <g filter={`url(#rk25dSoftShadow-${uid})`}>
+        <g>
+          <path
+            d={terrain.summitPlateauPath}
+            fill="rgba(2, 8, 20, 0.22)"
+            transform={`translate(0, ${terrain.summitCliffH + 22})`}
+          />
+          <path
+            d={terrain.summitPlateauPath}
+            fill="rgba(2, 8, 20, 0.36)"
+            transform={`translate(0, ${terrain.summitCliffH + 10})`}
+          />
           <path
             d={terrain.summitPlateauPath}
             fill={`url(#rk25dCliffWall-${uid})`}
