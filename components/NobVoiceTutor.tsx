@@ -14,6 +14,7 @@ import {
   Sparkles,
   AlertCircle,
   RotateCcw,
+  GripVertical,
 } from 'lucide-react';
 import {
   NOB_MODE_META,
@@ -130,6 +131,214 @@ export default function NobVoiceTutor({
   const activeItemIdRef = useRef<string>(context.itemId);
   const hadGlobalModalRef = useRef<boolean>(false);
   const transcriptEndRef = useRef<HTMLDivElement>(null);
+
+  // === POSIÇÃO FLUTUANTE MÓVEL DO MINI-DOCK (ARRASTÁVEL) ===
+  const DOCK_POS_STORAGE_KEY = 'reino_nob_voice_dock_pos_v1';
+  const dockRef = useRef<HTMLDivElement>(null);
+  const dockPosRef = useRef<{ x: number; y: number } | null>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    originLeft: number;
+    originTop: number;
+    width: number;
+    height: number;
+    moved: boolean;
+  } | null>(null);
+
+  const [dockPos, setDockPos] = useState<{ x: number; y: number } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = localStorage.getItem(DOCK_POS_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (typeof parsed?.x === 'number' && typeof parsed?.y === 'number') {
+        return { x: parsed.x, y: parsed.y };
+      }
+    } catch {}
+    return null;
+  });
+  const [isDraggingDock, setIsDraggingDock] = useState(false);
+
+  useEffect(() => {
+    dockPosRef.current = dockPos;
+  }, [dockPos]);
+
+  const clampDockPosition = useCallback((x: number, y: number, w?: number, h?: number) => {
+    if (typeof window === 'undefined') return { x, y };
+    const margin = 8;
+    const rect = dockRef.current?.getBoundingClientRect();
+    const width = w ?? rect?.width ?? 280;
+    const height = h ?? rect?.height ?? 60;
+    const maxX = Math.max(margin, window.innerWidth - width - margin);
+    const maxY = Math.max(margin, window.innerHeight - height - margin);
+    return {
+      x: Math.round(Math.min(Math.max(x, margin), maxX)),
+      y: Math.round(Math.min(Math.max(y, margin), maxY)),
+    };
+  }, []);
+
+  // Reajusta o dock para dentro da tela ao abrir, redimensionar ou girar o aparelho
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const ensureInsideViewport = () => {
+      if (!dockPosRef.current) return;
+      const clamped = clampDockPosition(dockPosRef.current.x, dockPosRef.current.y);
+      if (clamped.x !== dockPosRef.current.x || clamped.y !== dockPosRef.current.y) {
+        setDockPos(clamped);
+      }
+    };
+    const raf = requestAnimationFrame(ensureInsideViewport);
+    window.addEventListener('resize', ensureInsideViewport);
+    window.addEventListener('orientationchange', ensureInsideViewport);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', ensureInsideViewport);
+      window.removeEventListener('orientationchange', ensureInsideViewport);
+    };
+  }, [isOpen, clampDockPosition]);
+
+  const handleDockPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // Mantém todos os botões 100% responsivos sem conflito com arraste
+    if ((e.target as HTMLElement).closest('button, select, input, textarea')) return;
+
+    const rect = dockRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      originLeft: rect.left,
+      originTop: rect.top,
+      width: rect.width,
+      height: rect.height,
+      moved: false,
+    };
+  }, []);
+
+  const handleDockPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = dragStateRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+
+      const dx = e.clientX - drag.startClientX;
+      const dy = e.clientY - drag.startClientY;
+
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        setIsDraggingDock(true);
+      }
+
+      const next = clampDockPosition(
+        drag.originLeft + dx,
+        drag.originTop + dy,
+        drag.width,
+        drag.height
+      );
+      setDockPos(next);
+    },
+    [clampDockPosition]
+  );
+
+  const handleDockPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+
+    if (drag.moved && dockPosRef.current && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(DOCK_POS_STORAGE_KEY, JSON.stringify(dockPosRef.current));
+      } catch {}
+    }
+
+    dragStateRef.current = null;
+    setIsDraggingDock(false);
+  }, []);
+
+  const handleDockResetPosition = useCallback(() => {
+    setDockPos(null);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(DOCK_POS_STORAGE_KEY);
+      } catch {}
+    }
+  }, []);
+
+  // === POSICIONAMENTO ADAPTATIVO DA GAVETA DE TEXTO NO DESKTOP (>= 768px) ===
+  const [desktopDrawer, setDesktopDrawer] = useState<{
+    style: React.CSSProperties;
+    placement: 'above' | 'below';
+  } | null>(null);
+
+  const computeDesktopDrawerLayout = useCallback((): {
+    style: React.CSSProperties;
+    placement: 'above' | 'below';
+  } | null => {
+    if (typeof window === 'undefined' || window.innerWidth < 768) return null;
+    const rect = dockRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 12;
+    const gap = 12;
+    const drawerWidth = Math.min(410, vw - margin * 2);
+
+    const spaceAbove = Math.max(0, rect.top - gap - margin);
+    const spaceBelow = Math.max(0, vh - rect.bottom - gap - margin);
+    const preferredMaxH = Math.round(vh * 0.68);
+
+    // Prefere abrir acima; se a barra estiver próxima do topo, abre logo abaixo
+    const openBelow = spaceAbove < 300 && spaceBelow > spaceAbove;
+
+    const dockCenterX = rect.left + rect.width / 2;
+    const left = Math.round(
+      Math.min(Math.max(dockCenterX - drawerWidth / 2, margin), vw - drawerWidth - margin)
+    );
+
+    if (openBelow) {
+      const top = Math.round(rect.bottom + gap);
+      const maxHeight = Math.max(180, Math.min(preferredMaxH, spaceBelow));
+      return {
+        placement: 'below',
+        style: {
+          position: 'fixed',
+          left: `${left}px`,
+          top: `${top}px`,
+          bottom: 'auto',
+          width: `${drawerWidth}px`,
+          maxHeight: `${maxHeight}px`,
+        },
+      };
+    }
+
+    const bottom = Math.round(vh - (rect.top - gap));
+    const maxHeight = Math.max(180, Math.min(preferredMaxH, spaceAbove));
+    return {
+      placement: 'above',
+      style: {
+        position: 'fixed',
+        left: `${left}px`,
+        bottom: `${bottom}px`,
+        top: 'auto',
+        width: `${drawerWidth}px`,
+        maxHeight: `${maxHeight}px`,
+      },
+    };
+  }, []);
 
   const [voiceState, setVoiceState] = useState<NobVoiceState>('idle');
   const [mode, setMode] = useState<NobTutorMode>(() => resolveNobTutorMode(context));
@@ -282,6 +491,23 @@ export default function NobVoiceTutor({
     onClose,
     onAudioActivityChange,
   ]);
+
+  // Atualiza a posição da gaveta no Desktop sempre que o dock se mover ou a tela redimensionar
+  useEffect(() => {
+    if (!isOpen || !isDrawerOpen || typeof window === 'undefined') return;
+
+    const syncLayout = () => {
+      setDesktopDrawer(computeDesktopDrawerLayout());
+    };
+
+    syncLayout();
+    const raf = requestAnimationFrame(syncLayout);
+    window.addEventListener('resize', syncLayout);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', syncLayout);
+    };
+  }, [isOpen, isDrawerOpen, dockPos, computeDesktopDrawerLayout]);
 
   // Scroll automático da transcrição na gaveta
   useEffect(() => {
@@ -468,7 +694,12 @@ export default function NobVoiceTutor({
           <section
             role="dialog"
             aria-label="Transcrição do Tutor por Voz NOB"
-            className="rk-vt-drawer pointer-events-auto relative z-10 w-full md:w-[410px] max-h-[76dvh] md:max-h-[68dvh] flex flex-col bg-superficie border-t md:border border-borda-forte rounded-t-3xl md:rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-200"
+            style={desktopDrawer?.style}
+            className={`rk-vt-drawer pointer-events-auto relative z-10 w-full md:w-[410px] max-h-[76dvh] md:max-h-[68dvh] flex flex-col bg-superficie border-t md:border border-borda-forte rounded-t-3xl md:rounded-2xl shadow-2xl overflow-hidden animate-in duration-200 ${
+              desktopDrawer?.placement === 'below'
+                ? 'slide-in-from-bottom-4 md:slide-in-from-top-2'
+                : 'slide-in-from-bottom-4 md:slide-in-from-bottom-2'
+            }`}
           >
             {/* Cabeçalho da Gaveta */}
             <div className="rk-vt-drawer-head flex items-center justify-between gap-2 px-4 py-3 border-b border-borda bg-fundo/60 shrink-0">
@@ -659,13 +890,44 @@ export default function NobVoiceTutor({
       )}
 
       {/* ================================================================= */}
-      {/* ORBE / MINI-DOCK FLUTUANTE (NUNCA TAMPA ENUNCIADO OU ALTERNATIVAS) */}
+      {/* ORBE / MINI-DOCK FLUTUANTE MÓVEL (ARRASTÁVEL PELA TELA)           */}
       {/* ================================================================= */}
-      <div className="fixed bottom-[76px] md:bottom-5 right-3 md:right-6 z-[96] pointer-events-none flex justify-end max-w-[calc(100vw-24px)]">
+      <div
+        ref={dockRef}
+        style={
+          dockPos
+            ? {
+                left: `${dockPos.x}px`,
+                top: `${dockPos.y}px`,
+                right: 'auto',
+                bottom: 'auto',
+              }
+            : undefined
+        }
+        className={`fixed z-[96] pointer-events-none flex justify-end max-w-[calc(100vw-16px)] ${
+          dockPos ? '' : 'bottom-[76px] md:bottom-5 right-3 md:right-6'
+        }`}
+      >
         <div
           data-state={isOffline ? 'offline' : voiceState}
-          className="rk-vt-dock pointer-events-auto flex items-center gap-2.5 pl-2 pr-2.5 py-2 rounded-full bg-superficie/95 backdrop-blur-xl border border-borda-forte shadow-[0_12px_36px_rgba(0,0,0,0.45)] max-w-full transition-all"
+          data-dragging={isDraggingDock ? 'true' : 'false'}
+          onPointerDown={handleDockPointerDown}
+          onPointerMove={handleDockPointerMove}
+          onPointerUp={handleDockPointerUp}
+          onPointerCancel={handleDockPointerUp}
+          style={{ touchAction: 'none' }}
+          className={`rk-vt-dock pointer-events-auto flex items-center gap-2 pl-2 pr-2.5 py-2 rounded-full bg-superficie/95 backdrop-blur-xl border border-borda-forte shadow-[0_12px_36px_rgba(0,0,0,0.45)] max-w-full select-none ${
+            isDraggingDock ? 'cursor-grabbing scale-[1.02] shadow-2xl' : 'cursor-grab transition-shadow'
+          }`}
         >
+          {/* Alça discreta de arraste (duplo toque/clique restaura posição inicial) */}
+          <div
+            onDoubleClick={handleDockResetPosition}
+            title="Arraste para mover • Clique 2x para restaurar posição padrão"
+            className="rk-vt-grip flex items-center justify-center pl-0.5 text-opaco/70 hover:text-texto shrink-0"
+          >
+            <GripVertical size={14} />
+          </div>
           {/* ORBE INTERATIVO PRINCIPAL */}
           <button
             type="button"
@@ -766,7 +1028,13 @@ export default function NobVoiceTutor({
             {/* Botão discreto "Ver texto" */}
             <button
               type="button"
-              onClick={() => setIsDrawerOpen((prev) => !prev)}
+              onClick={() => {
+                setIsDrawerOpen((prev) => {
+                  const next = !prev;
+                  if (next) setDesktopDrawer(computeDesktopDrawerLayout());
+                  return next;
+                });
+              }}
               data-active={isDrawerOpen ? 'true' : 'false'}
               title={isDrawerOpen ? 'Ocultar texto' : 'Ver texto'}
               className={`rk-vt-text-btn relative h-8 px-2.5 rounded-full flex items-center gap-1.5 text-[11px] font-bold transition-all cursor-pointer ${
