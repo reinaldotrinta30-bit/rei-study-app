@@ -2552,7 +2552,7 @@ const bgImages = [
                       <span className={`text-[9px] md:text-[10px] font-bold uppercase tracking-widest truncate block ${theme === 'light' ? 'text-purple-600' : 'text-purple-500'}`}>Simulado Inteligente</span>
                     </div>
                   </div>
-                  <p className="text-opaco text-xs md:text-sm mb-6 flex-1 transition-colors duration-300 relative z-10 whitespace-normal">Um mix perfeito de <strong className="text-texto">10 questões e 10 flashcards</strong> gerado aleatoriamente para o seu treino de hoje.</p>
+                  <p className="text-opaco text-xs md:text-sm mb-6 flex-1 transition-colors duration-300 relative z-10 whitespace-normal">Um mix perfeito de <strong className="text-texto">questões e flashcards</strong> gerado especialmente para o seu treino de hoje.</p>
                   <button
  type="button"
  data-state="active"

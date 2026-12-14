@@ -400,16 +400,106 @@ function getCapacitorPlugin(name: string): any | null {
 /**
  * Lista vozes pt-BR disponíveis no navegador (ou nativas se suportado), ordenando as mais naturais primeiro.
  */
-export async function listAvailablePtBrVoices(): Promise<{ uri: string; name: string; lang: string; local: boolean }[]> {
-  if (typeof window === 'undefined') return [];
+const DEFAULT_API_BASE = 'https://rei-study-app.vercel.app';
+const NEURAL_VOICE_PREFIX = 'neural:';
+const DEFAULT_NEURAL_VOICE_ID = 'pt-BR-FranciscaNeural';
 
-  // 1. Plugin nativo Capacitor TextToSpeech (quando instalado na Etapa 5)
+export const NEURAL_PT_BR_VOICES = [
+  {
+    uri: `${NEURAL_VOICE_PREFIX}pt-BR-FranciscaNeural`,
+    name: '★ Francisca Neural (Feminina • HD)',
+    lang: 'pt-BR',
+    local: false,
+  },
+  {
+    uri: `${NEURAL_VOICE_PREFIX}pt-BR-AntonioNeural`,
+    name: '★ Antonio Neural (Masculina • HD)',
+    lang: 'pt-BR',
+    local: false,
+  },
+  {
+    uri: `${NEURAL_VOICE_PREFIX}pt-BR-ThalitaMultilingualNeural`,
+    name: '★ Thalita Neural (Feminina • Multilíngue HD)',
+    lang: 'pt-BR',
+    local: false,
+  },
+];
+
+function getNobApiBase(): string {
+  return (
+    (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_URL) ||
+    DEFAULT_API_BASE
+  );
+}
+
+/**
+ * Decide qual voz Neural HD usar:
+ * - '' (Automática): usa Francisca Neural HD quando online (com fallback local automático).
+ * - 'neural:...': usa a voz Neural HD escolhida.
+ * - Qualquer outra string: respeita a voz local explícita do dispositivo.
+ */
+function resolveNeuralVoiceId(voiceURI: string): string | null {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return null;
+  }
+  if (!voiceURI) return DEFAULT_NEURAL_VOICE_ID;
+  if (voiceURI.startsWith(NEURAL_VOICE_PREFIX)) {
+    return voiceURI.slice(NEURAL_VOICE_PREFIX.length) || DEFAULT_NEURAL_VOICE_ID;
+  }
+  return null;
+}
+
+async function fetchNeuralTtsBlob(
+  text: string,
+  voiceId: string,
+  rate: number,
+  externalSignal?: AbortSignal
+): Promise<Blob | null> {
+  if (externalSignal?.aborted) return null;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 9500);
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+
+  try {
+    const response = await fetch(`${getNobApiBase()}/api/nob/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        text,
+        voice: voiceId,
+        rate,
+      }),
+    });
+
+    if (!response.ok) return null;
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('audio')) return null;
+
+    const blob = await response.blob();
+    return blob.size > 0 ? blob : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+export async function listAvailablePtBrVoices(): Promise<{ uri: string; name: string; lang: string; local: boolean }[]> {
+  if (typeof window === 'undefined') return [...NEURAL_PT_BR_VOICES];
+
+  let deviceVoices: { uri: string; name: string; lang: string; local: boolean }[] = [];
+
+  // 1. Plugin nativo Capacitor TextToSpeech (Android)
   const nativeTts = isCapacitorNative() ? getCapacitorPlugin('TextToSpeech') : null;
   if (nativeTts && typeof nativeTts.getSupportedVoices === 'function') {
     try {
       const res = await nativeTts.getSupportedVoices();
       const voices = Array.isArray(res?.voices) ? res.voices : [];
-      return voices
+      deviceVoices = voices
         .filter((v: any) => String(v.lang || '').toLowerCase().startsWith('pt'))
         .map((v: any) => ({
           uri: v.voiceURI || v.name,
@@ -418,35 +508,37 @@ export async function listAvailablePtBrVoices(): Promise<{ uri: string; name: st
           local: Boolean(v.localService),
         }));
     } catch {}
+  } else if ('speechSynthesis' in window) {
+    // 2. Web Speech Synthesis (Navegador / Electron)
+    const readVoices = () => {
+      const all = window.speechSynthesis.getVoices() || [];
+      const pt = all.filter((v) => v.lang.toLowerCase().startsWith('pt'));
+      pt.sort((a, b) => scoreVoiceQuality(b) - scoreVoiceQuality(a));
+      return pt.map((v) => ({
+        uri: v.voiceURI,
+        name: v.name,
+        lang: v.lang,
+        local: v.localService,
+      }));
+    };
+
+    const immediate = readVoices();
+    if (immediate.length > 0) {
+      deviceVoices = immediate;
+    } else {
+      deviceVoices = await new Promise((resolve) => {
+        const timeout = setTimeout(() => resolve(readVoices()), 600);
+        const handler = () => {
+          clearTimeout(timeout);
+          window.speechSynthesis.removeEventListener('voiceschanged', handler);
+          resolve(readVoices());
+        };
+        window.speechSynthesis.addEventListener('voiceschanged', handler);
+      });
+    }
   }
 
-  // 2. Web Speech Synthesis
-  if (!('speechSynthesis' in window)) return [];
-
-  const readVoices = () => {
-    const all = window.speechSynthesis.getVoices() || [];
-    const pt = all.filter((v) => v.lang.toLowerCase().startsWith('pt'));
-    pt.sort((a, b) => scoreVoiceQuality(b) - scoreVoiceQuality(a));
-    return pt.map((v) => ({
-      uri: v.voiceURI,
-      name: v.name,
-      lang: v.lang,
-      local: v.localService,
-    }));
-  };
-
-  const immediate = readVoices();
-  if (immediate.length > 0) return immediate;
-
-  return new Promise((resolve) => {
-    const timeout = setTimeout(() => resolve(readVoices()), 600);
-    const handler = () => {
-      clearTimeout(timeout);
-      window.speechSynthesis.removeEventListener('voiceschanged', handler);
-      resolve(readVoices());
-    };
-    window.speechSynthesis.addEventListener('voiceschanged', handler);
-  });
+  return [...NEURAL_PT_BR_VOICES, ...deviceVoices];
 }
 
 function scoreVoiceQuality(voice: SpeechSynthesisVoice): number {
@@ -481,14 +573,26 @@ function pickBestWebVoice(preferredURI: string): SpeechSynthesisVoice | null {
 // 6. FILA DE SÍNTESE DE VOZ (TTS STREAMING POR FRASE)
 // ============================================================================
 
+interface QueuedSpeechItem {
+  text: string;
+  abortController: AbortController;
+  neuralBlobPromise: Promise<Blob | null> | null;
+}
+
 class SpeechQueue {
-  private queue: string[] = [];
+  private queue: QueuedSpeechItem[] = [];
   private speaking = false;
   private cancelled = false;
   private generation = 0;
   private prefs: NobVoicePreferences;
   private onSpeakingChange: (speaking: boolean) => void;
   private onQueueEmpty: () => void;
+
+  // Controle de reprodução de áudio HTML5 (Vozes Neurais HD)
+  private activeAudio: HTMLAudioElement | null = null;
+  private activeAudioUrl: string | null = null;
+  private activeAudioResolver: (() => void) | null = null;
+  private activeItemAbort: AbortController | null = null;
 
   constructor(
     prefs: NobVoicePreferences,
@@ -508,7 +612,21 @@ class SpeechQueue {
     const spoken = formatTextForSpeech(rawSentence);
     if (!spoken) return;
     this.cancelled = false;
-    this.queue.push(spoken);
+
+    const abortController = new AbortController();
+    const neuralVoiceId = resolveNeuralVoiceId(this.prefs.voiceURI);
+
+    // Prefetch imediato em paralelo: enquanto a frase atual toca, a próxima já baixa o MP3 HD
+    const neuralBlobPromise = neuralVoiceId
+      ? fetchNeuralTtsBlob(spoken, neuralVoiceId, this.prefs.speechRate, abortController.signal)
+      : null;
+
+    this.queue.push({
+      text: spoken,
+      abortController,
+      neuralBlobPromise,
+    });
+
     if (!this.speaking) {
       void this.pump();
     }
@@ -525,7 +643,24 @@ class SpeechQueue {
   async cancel(): Promise<void> {
     this.generation += 1;
     this.cancelled = true;
+
+    // Aborta todos os downloads pendentes na fila
+    for (const item of this.queue) {
+      try {
+        item.abortController.abort();
+      } catch {}
+    }
     this.queue = [];
+
+    if (this.activeItemAbort) {
+      try {
+        this.activeItemAbort.abort();
+      } catch {}
+      this.activeItemAbort = null;
+    }
+
+    this.stopActiveAudioElement();
+
     const wasSpeaking = this.speaking;
     this.speaking = false;
 
@@ -545,17 +680,46 @@ class SpeechQueue {
     }
   }
 
+  private stopActiveAudioElement(): void {
+    if (this.activeAudio) {
+      try {
+        this.activeAudio.onended = null;
+        this.activeAudio.onerror = null;
+        this.activeAudio.pause();
+        this.activeAudio.removeAttribute('src');
+        this.activeAudio.load();
+      } catch {}
+      this.activeAudio = null;
+    }
+    if (this.activeAudioUrl) {
+      try {
+        URL.revokeObjectURL(this.activeAudioUrl);
+      } catch {}
+      this.activeAudioUrl = null;
+    }
+    if (this.activeAudioResolver) {
+      const resolve = this.activeAudioResolver;
+      this.activeAudioResolver = null;
+      resolve();
+    }
+  }
+
   private async pump(): Promise<void> {
     const myGen = this.generation;
     this.speaking = true;
     this.onSpeakingChange(true);
 
     while (this.queue.length > 0 && !this.cancelled && myGen === this.generation) {
-      const nextText = this.queue.shift()!;
+      const nextItem = this.queue.shift()!;
+      this.activeItemAbort = nextItem.abortController;
       try {
-        await this.speakSingle(nextText, myGen);
+        await this.speakItem(nextItem, myGen);
       } catch {
         // Continua a fila mesmo se uma frase isolada falhar
+      } finally {
+        if (this.activeItemAbort === nextItem.abortController) {
+          this.activeItemAbort = null;
+        }
       }
     }
 
@@ -568,19 +732,86 @@ class SpeechQueue {
     }
   }
 
-  private async speakSingle(text: string, expectedGen: number): Promise<void> {
+  private async speakItem(item: QueuedSpeechItem, expectedGen: number): Promise<void> {
     if (this.cancelled || expectedGen !== this.generation) return;
+
+    // 1. Tenta reproduzir o áudio Neural HD pré-carregado
+    if (item.neuralBlobPromise) {
+      const blob = await item.neuralBlobPromise;
+      if (this.cancelled || expectedGen !== this.generation) return;
+
+      if (blob) {
+        const played = await this.playAudioBlob(blob, expectedGen);
+        if (played || this.cancelled || expectedGen !== this.generation) {
+          return;
+        }
+      }
+    }
+
+    // 2. Fallback automático para TTS local (Capacitor nativo no Android ou Web Speech API)
+    await this.speakSingleLocal(item.text, expectedGen);
+  }
+
+  private async playAudioBlob(blob: Blob, expectedGen: number): Promise<boolean> {
+    if (typeof window === 'undefined' || this.cancelled || expectedGen !== this.generation) {
+      return false;
+    }
+
+    return new Promise<boolean>((resolve) => {
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.src = url;
+
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(safetyTimer);
+        if (this.activeAudio === audio) this.activeAudio = null;
+        if (this.activeAudioUrl === url) this.activeAudioUrl = null;
+        if (this.activeAudioResolver) this.activeAudioResolver = null;
+        audio.onended = null;
+        audio.onerror = null;
+        try {
+          audio.pause();
+        } catch {}
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+        resolve(ok);
+      };
+
+      const safetyTimer = setTimeout(() => finish(true), 45000);
+
+      this.activeAudio = audio;
+      this.activeAudioUrl = url;
+      this.activeAudioResolver = () => finish(true);
+
+      audio.onended = () => finish(true);
+      audio.onerror = () => finish(false);
+
+      audio.play().catch(() => finish(false));
+    });
+  }
+
+  private async speakSingleLocal(text: string, expectedGen: number): Promise<void> {
+    if (this.cancelled || expectedGen !== this.generation) return;
+
+    const localVoiceURI = this.prefs.voiceURI.startsWith(NEURAL_VOICE_PREFIX)
+      ? ''
+      : this.prefs.voiceURI;
 
     // 1. Preferência no Android nativo: plugin @capacitor-community/text-to-speech
     const nativeTts = isCapacitorNative() ? getCapacitorPlugin('TextToSpeech') : null;
     if (nativeTts && typeof nativeTts.speak === 'function') {
       let voiceIndex: number | undefined = undefined;
-      if (this.prefs.voiceURI && typeof nativeTts.getSupportedVoices === 'function') {
+      if (localVoiceURI && typeof nativeTts.getSupportedVoices === 'function') {
         try {
           const res = await nativeTts.getSupportedVoices();
           const list = Array.isArray(res?.voices) ? res.voices : [];
           const foundIdx = list.findIndex(
-            (v: any) => v?.voiceURI === this.prefs.voiceURI || v?.name === this.prefs.voiceURI
+            (v: any) => v?.voiceURI === localVoiceURI || v?.name === localVoiceURI
           );
           if (foundIdx >= 0) voiceIndex = foundIdx;
         } catch {}
@@ -613,7 +844,7 @@ class SpeechQueue {
       utterance.rate = this.prefs.speechRate;
       utterance.pitch = 1.0;
 
-      const voice = pickBestWebVoice(this.prefs.voiceURI);
+      const voice = pickBestWebVoice(localVoiceURI);
       if (voice) utterance.voice = voice;
 
       let settled = false;
@@ -643,8 +874,6 @@ class SpeechQueue {
 // ============================================================================
 // 7. MOTOR V1 GRATUITO: PIPELINE MODULAR (STT -> /api/nob SSE -> TTS por frase)
 // ============================================================================
-
-const DEFAULT_API_BASE = 'https://rei-study-app.vercel.app';
 
 export class ModularNobVoiceEngine implements NobVoiceEngine {
   readonly kind: NobVoiceEngineKind = 'modular_v1';
@@ -1319,7 +1548,40 @@ export async function requestNobTextCompletion(params: {
 // 10. PRÉVIA DE VOZ PARA O SETTINGS MODAL (Oratória real pt-BR)
 // ============================================================================
 
+let previewAbortController: AbortController | null = null;
+let previewAudio: HTMLAudioElement | null = null;
+let previewAudioUrl: string | null = null;
+let previewAudioResolver: (() => void) | null = null;
+
 export async function stopNobVoicePreview(): Promise<void> {
+  if (previewAbortController) {
+    try {
+      previewAbortController.abort();
+    } catch {}
+    previewAbortController = null;
+  }
+  if (previewAudio) {
+    try {
+      previewAudio.onended = null;
+      previewAudio.onerror = null;
+      previewAudio.pause();
+      previewAudio.removeAttribute('src');
+      previewAudio.load();
+    } catch {}
+    previewAudio = null;
+  }
+  if (previewAudioUrl) {
+    try {
+      URL.revokeObjectURL(previewAudioUrl);
+    } catch {}
+    previewAudioUrl = null;
+  }
+  if (previewAudioResolver) {
+    const resolve = previewAudioResolver;
+    previewAudioResolver = null;
+    resolve();
+  }
+
   const nativeTts = isCapacitorNative() ? getCapacitorPlugin('TextToSpeech') : null;
   if (nativeTts && typeof nativeTts.stop === 'function') {
     try {
@@ -1347,15 +1609,62 @@ export async function previewNobVoice(
 
   await stopNobVoicePreview();
 
+  // 1. Tenta prévia com Voz Neural HD (quando Automática ou voz Neural selecionada)
+  const neuralVoiceId = resolveNeuralVoiceId(prefs.voiceURI);
+  if (neuralVoiceId && typeof window !== 'undefined') {
+    const controller = new AbortController();
+    previewAbortController = controller;
+
+    const blob = await fetchNeuralTtsBlob(spoken, neuralVoiceId, prefs.speechRate, controller.signal);
+    if (controller.signal.aborted) return;
+
+    if (blob) {
+      const played = await new Promise<boolean>((resolve) => {
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio();
+        audio.preload = 'auto';
+        audio.src = url;
+
+        let settled = false;
+        const finish = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          if (previewAudio === audio) previewAudio = null;
+          if (previewAudioUrl === url) previewAudioUrl = null;
+          if (previewAudioResolver) previewAudioResolver = null;
+          audio.onended = null;
+          audio.onerror = null;
+          try {
+            URL.revokeObjectURL(url);
+          } catch {}
+          resolve(ok);
+        };
+
+        previewAudio = audio;
+        previewAudioUrl = url;
+        previewAudioResolver = () => finish(true);
+
+        audio.onended = () => finish(true);
+        audio.onerror = () => finish(false);
+        audio.play().catch(() => finish(false));
+      });
+
+      if (played || controller.signal.aborted) return;
+    }
+  }
+
+  // 2. Fallback para voz local (Android nativo ou Web Speech Synthesis)
+  const localVoiceURI = prefs.voiceURI.startsWith(NEURAL_VOICE_PREFIX) ? '' : prefs.voiceURI;
+
   const nativeTts = isCapacitorNative() ? getCapacitorPlugin('TextToSpeech') : null;
   if (nativeTts && typeof nativeTts.speak === 'function') {
     let voiceIndex: number | undefined = undefined;
-    if (prefs.voiceURI && typeof nativeTts.getSupportedVoices === 'function') {
+    if (localVoiceURI && typeof nativeTts.getSupportedVoices === 'function') {
       try {
         const res = await nativeTts.getSupportedVoices();
         const list = Array.isArray(res?.voices) ? res.voices : [];
         const foundIdx = list.findIndex(
-          (v: any) => v?.voiceURI === prefs.voiceURI || v?.name === prefs.voiceURI
+          (v: any) => v?.voiceURI === localVoiceURI || v?.name === localVoiceURI
         );
         if (foundIdx >= 0) voiceIndex = foundIdx;
       } catch {}
@@ -1379,7 +1688,7 @@ export async function previewNobVoice(
     utterance.lang = 'pt-BR';
     utterance.rate = prefs.speechRate;
     utterance.pitch = 1.0;
-    const voice = pickBestWebVoice(prefs.voiceURI);
+    const voice = pickBestWebVoice(localVoiceURI);
     if (voice) utterance.voice = voice;
     utterance.onend = () => resolve();
     utterance.onerror = () => resolve();
