@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, forwardRef, useImperativeHandle } from 'react';
 import {
   FilePlus2,
   Zap,
@@ -20,6 +20,11 @@ import {
   saveDoubtFlashcardToDb,
 } from '../utils/nobTutorActions';
 
+export interface NobTutorDbActionsHandle {
+  triggerAppendComment: () => Promise<void>;
+  triggerCreateFlashcard: () => Promise<void>;
+}
+
 export interface NobTutorDbActionsProps {
   messages: NobTutorMessage[];
   context: NobTutorContext;
@@ -29,14 +34,18 @@ export interface NobTutorDbActionsProps {
   onFlashcardCreated?: (newCardId: string) => void;
 }
 
-export default function NobTutorDbActions({
-  messages,
-  context,
-  provider,
-  isBusy,
-  onExplanationUpdated,
-  onFlashcardCreated,
-}: NobTutorDbActionsProps) {
+const NobTutorDbActions = forwardRef<NobTutorDbActionsHandle, NobTutorDbActionsProps>(
+  function NobTutorDbActions(
+    {
+      messages,
+      context,
+      provider,
+      isBusy,
+      onExplanationUpdated,
+      onFlashcardCreated,
+    },
+    ref
+  ) {
   const [commentStatus, setCommentStatus] = useState<'idle' | 'loading' | 'saved'>('idle');
   const [fcStatus, setFcStatus] = useState<'idle' | 'generating' | 'editing' | 'saving' | 'saved'>('idle');
   const [fcFront, setFcFront] = useState('');
@@ -121,6 +130,11 @@ export default function NobTutorDbActions({
       setActionError(err?.message || 'Erro ao salvar o flashcard.');
     }
   };
+
+  useImperativeHandle(ref, () => ({
+    triggerAppendComment: handleAppendComment,
+    triggerCreateFlashcard: handleStartFlashcardDraft,
+  }));
 
   const destinationLabel = [context.disciplineName, context.topicName]
     .filter(Boolean)
@@ -292,4 +306,6 @@ export default function NobTutorDbActions({
       )}
     </div>
   );
-}
+});
+
+export default NobTutorDbActions;

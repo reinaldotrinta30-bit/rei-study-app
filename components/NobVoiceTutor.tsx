@@ -35,9 +35,15 @@ import {
   createNobVoiceEngine,
   loadNobVoicePreferences,
   saveNobVoicePreferences,
+  unlockNobAudioPlayback,
 } from '../utils/nobVoiceEngine';
+import {
+  NobVoicePlayerActions,
+  buildSpokenItemText,
+  parseNobVoiceCommand,
+} from '../utils/nobVoiceCommands';
 import { setPlayerSoundMutedByVoice } from '../utils/playerSkins';
-import NobTutorDbActions from './NobTutorDbActions';
+import NobTutorDbActions, { NobTutorDbActionsHandle } from './NobTutorDbActions';
 
 // ============================================================================
 // PILHA DE BACK BUTTON (ANDROID / CAPACITOR) COMPARTILHADA COM OS PLAYERS
@@ -115,6 +121,7 @@ export interface NobVoiceTutorProps {
    * Quando omitido, usa automaticamente NobTutorDbActions (Anexar ao Comentário / Virar Flashcard).
    */
   renderDrawerActions?: (params: NobVoiceDrawerActionsParams) => React.ReactNode;
+  playerActions?: NobVoicePlayerActions;
   onExplanationUpdated?: (updatedExplanationHtml: string, itemId: string) => void;
   onFlashcardCreated?: (newCardId: string) => void;
   onAudioActivityChange?: (active: boolean) => void;
@@ -125,6 +132,7 @@ export default function NobVoiceTutor({
   onClose,
   context,
   renderDrawerActions,
+  playerActions,
   onExplanationUpdated,
   onFlashcardCreated,
   onAudioActivityChange,
@@ -387,6 +395,202 @@ export default function NobVoiceTutor({
 
   const [prefs, setPrefs] = useState<NobVoicePreferences>(() => loadNobVoicePreferences());
 
+  // Refs sempre atualizadas para os comandos de voz sem recriar o motor
+  const contextRef = useRef<NobTutorContext>(context);
+  const playerActionsRef = useRef<NobVoicePlayerActions | undefined>(playerActions);
+  const messagesRef = useRef<NobTutorMessage[]>(messages);
+  const dbActionsRef = useRef<NobTutorDbActionsHandle | null>(null);
+  const keepOpenOnNextItemRef = useRef(false);
+  const commandToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    contextRef.current = context;
+  }, [context]);
+
+  useEffect(() => {
+    playerActionsRef.current = playerActions;
+  }, [playerActions]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  const showQuickToast = useCallback((text: string, ms = 2600) => {
+    if (commandToastTimerRef.current) clearTimeout(commandToastTimerRef.current);
+    setModeToast(text);
+    commandToastTimerRef.current = setTimeout(() => {
+      setModeToast(null);
+      commandToastTimerRef.current = null;
+    }, ms);
+  }, []);
+
+  const tryExecuteVoiceCommand = useCallback(
+    async (rawUtterance: string): Promise<boolean> => {
+      const engine = engineRef.current;
+      const ctx = contextRef.current;
+      const actions = playerActionsRef.current;
+      if (!engine || !ctx) return false;
+
+      const match = parseNobVoiceCommand(rawUtterance, ctx);
+      if (!match) return false;
+
+      showQuickToast(match.label);
+
+      if (match.blockedSpeech) {
+        await engine.speakDirect(match.blockedSpeech);
+        return true;
+      }
+
+      const act = match.action;
+
+      switch (act.type) {
+        case 'read_item':
+          await engine.speakDirect(buildSpokenItemText(ctx, 'item'));
+          return true;
+
+        case 'read_options':
+          await engine.speakDirect(buildSpokenItemText(ctx, 'options'));
+          return true;
+
+        case 'read_full':
+          await engine.speakDirect(buildSpokenItemText(ctx, 'full'));
+          return true;
+
+        case 'read_explanation':
+          await engine.speakDirect(buildSpokenItemText(ctx, 'explanation'));
+          return true;
+
+        case 'read_back':
+          await engine.speakDirect(buildSpokenItemText(ctx, 'back'));
+          return true;
+
+        case 'select_option':
+          if (actions?.onSelectOption) {
+            actions.onSelectOption(act.optionId);
+            const spokenChoice =
+              ctx.itemKind === 'true_false'
+                ? act.optionId === 'C'
+                  ? 'Marcado como Certo. Diga confirmar para enviar.'
+                  : 'Marcado como Errado. Diga confirmar para enviar.'
+                : `Letra ${act.optionId} marcada. Diga confirmar para enviar.`;
+            await engine.speakDirect(spokenChoice);
+            return true;
+          }
+          return false;
+
+        case 'confirm_answer':
+          if (actions?.onConfirmAnswer) {
+            actions.onConfirmAnswer();
+            await engine.speakDirect('Resposta confirmada.');
+            return true;
+          }
+          return false;
+
+        case 'flip_card':
+          if (actions?.onFlipCard) {
+            const wasFlipped = Boolean(ctx.isCardFlipped);
+            actions.onFlipCard();
+            await engine.speakDirect(wasFlipped ? 'Mostrando a frente.' : 'Carta virada.');
+            return true;
+          }
+          return false;
+
+        case 'review_flashcard':
+          if (actions?.onReviewFlashcard) {
+            keepOpenOnNextItemRef.current = true;
+            await engine.interrupt({ resumeListening: false });
+            actions.onReviewFlashcard(act.status);
+            return true;
+          }
+          return false;
+
+        case 'next_item':
+          if (actions?.onNextItem) {
+            keepOpenOnNextItemRef.current = true;
+            await engine.interrupt({ resumeListening: false });
+            actions.onNextItem();
+            return true;
+          }
+          return false;
+
+        case 'previous_item':
+          if (actions?.onPreviousItem) {
+            keepOpenOnNextItemRef.current = true;
+            await engine.interrupt({ resumeListening: false });
+            actions.onPreviousItem();
+            return true;
+          }
+          return false;
+
+        case 'toggle_attention':
+          if (actions?.onToggleAttention) {
+            actions.onToggleAttention();
+            await engine.speakDirect('Marcação de atenção atualizada.');
+            return true;
+          }
+          return false;
+
+        case 'append_comment': {
+          const hasReply = messagesRef.current.some(
+            (m) => m.role === 'nob' && m.text.trim().length > 0
+          );
+          if (!hasReply) {
+            await engine.speakDirect(
+              'Converse comigo sobre esta questão primeiro para eu resumir no comentário.'
+            );
+            return true;
+          }
+          setIsOrbOnly(false);
+          setIsDrawerOpen(true);
+          setDesktopDrawer(computeDesktopDrawerLayout());
+          setTimeout(() => {
+            void dbActionsRef.current?.triggerAppendComment();
+          }, 80);
+          await engine.speakDirect('Resumindo e anexando ao comentário.');
+          return true;
+        }
+
+        case 'create_flashcard': {
+          const hasReply = messagesRef.current.some(
+            (m) => m.role === 'nob' && m.text.trim().length > 0
+          );
+          if (!hasReply) {
+            await engine.speakDirect(
+              'Converse comigo sobre sua dúvida primeiro para eu criar o flashcard.'
+            );
+            return true;
+          }
+          setIsOrbOnly(false);
+          setIsDrawerOpen(true);
+          setDesktopDrawer(computeDesktopDrawerLayout());
+          setTimeout(() => {
+            void dbActionsRef.current?.triggerCreateFlashcard();
+          }, 80);
+          await engine.speakDirect('Gerando sugestão de flashcard na tela.');
+          return true;
+        }
+
+        case 'open_text':
+          setIsOrbOnly(false);
+          setIsDrawerOpen(true);
+          setDesktopDrawer(computeDesktopDrawerLayout());
+          return true;
+
+        case 'close_text':
+          setIsDrawerOpen(false);
+          return true;
+
+        case 'close_nob':
+          onClose();
+          return true;
+
+        default:
+          return false;
+      }
+    },
+    [computeDesktopDrawerLayout, onClose, showQuickToast]
+  );
+
   // Ref de estados para o interceptador do botão Voltar sem recriar listeners
   const backStateRef = useRef({ isOpen, isDrawerOpen, onClose });
   useEffect(() => {
@@ -461,6 +665,7 @@ export default function NobVoiceTutor({
         onPartialTranscript: (partial) => {
           setPartialTranscript(partial);
         },
+        onSpeechFinalized: (spoken) => tryExecuteVoiceCommand(spoken),
         onMessagesChange: (nextMessages) => {
           setMessages(nextMessages);
         },
@@ -501,6 +706,24 @@ export default function NobVoiceTutor({
 
     if (activeItemIdRef.current !== context.itemId) {
       activeItemIdRef.current = context.itemId;
+
+      // Se a troca de questão/card veio de comando de voz ("próxima", "anterior", "acertei"),
+      // limpa a conversa anterior e mantém o NOB aberto para continuar no modo mãos-livres.
+      if (keepOpenOnNextItemRef.current) {
+        keepOpenOnNextItemRef.current = false;
+        setIsDrawerOpen(false);
+        engineRef.current.updateContext(context);
+        showQuickToast(context.itemKind === 'flashcard' ? 'Novo card pronto' : 'Nova questão pronta');
+        if (engineRef.current.getPreferences().handsFree) {
+          setTimeout(() => {
+            if (engineRef.current && engineRef.current.getState() === 'idle') {
+              void engineRef.current.startListening();
+            }
+          }, 420);
+        }
+        return;
+      }
+
       void engineRef.current.dispose();
       engineRef.current = null;
       setPlayerSoundMutedByVoice(false);
@@ -625,6 +848,7 @@ export default function NobVoiceTutor({
       suppressOrbClickRef.current = false;
       return;
     }
+    unlockNobAudioPlayback();
     const engine = engineRef.current;
     if (!engine) return;
 
@@ -664,11 +888,23 @@ export default function NobVoiceTutor({
 
   const handleSendTyped = useCallback(async () => {
     const clean = typedInput.trim();
-    if (!clean || !engineRef.current || isOffline) return;
+    if (!clean || !engineRef.current) return;
+    unlockNobAudioPlayback();
     setTypedInput('');
     setErrorInfo(null);
+
+    const handledLocally = await tryExecuteVoiceCommand(clean);
+    if (handledLocally) return;
+
+    if (isOffline) {
+      setErrorInfo({
+        code: 'offline',
+        message: 'Você está offline. Conecte-se à internet para conversar com o NOB.',
+      });
+      return;
+    }
     await engineRef.current.sendText(clean);
-  }, [typedInput, isOffline]);
+  }, [typedInput, isOffline, tryExecuteVoiceCommand]);
 
   const handleResetConversation = useCallback(async () => {
     if (!engineRef.current) return;
@@ -827,6 +1063,28 @@ export default function NobVoiceTutor({
                       ? 'Explique em voz alta o que você lembra antes de virar a carta. O NOB compara com o verso e dá feedback rápido.'
                       : 'Discuta livremente o gabarito, pegadinhas das alternativas, macetes ou peça exemplos práticos.'}
                   </p>
+
+                  {/* Atalhos rápidos de comandos de voz (1 clique ou fale) */}
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2 max-w-[320px]">
+                    {(context.itemKind === 'flashcard'
+                      ? ['Lê a frente', 'Virar carta', 'Próxima']
+                      : context.sourcePlayer === 'simulado_review'
+                      ? ['Lê a questão', 'Lê o comentário']
+                      : ['Lê a questão', 'Lê as alternativas', 'Próxima']
+                    ).map((cmdPhrase) => (
+                      <button
+                        key={cmdPhrase}
+                        type="button"
+                        onClick={() => {
+                          unlockNobAudioPlayback();
+                          void tryExecuteVoiceCommand(cmdPhrase);
+                        }}
+                        className="rk-vt-action-btn px-2.5 py-1 rounded-full text-[10px] font-bold bg-fundo border border-borda text-opaco hover:text-texto hover:border-[#00a8e1]/50 transition-all cursor-pointer"
+                      >
+                        “{cmdPhrase}”
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 messages.map((msg) => (
@@ -883,6 +1141,7 @@ export default function NobVoiceTutor({
                   })
                 ) : (
                   <NobTutorDbActions
+                    ref={dbActionsRef}
                     messages={messages}
                     context={context}
                     provider={prefs.provider}

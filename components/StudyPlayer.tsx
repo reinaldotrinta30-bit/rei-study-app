@@ -1197,6 +1197,13 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
           isOpen={isNobVoiceOpen}
           onClose={() => setIsNobVoiceOpen(false)}
           context={nobTutorContext}
+          playerActions={{
+            onSelectOption: (optId) => handleSelectOption(optId, true),
+            onConfirmAnswer: handleSubmitAnswer,
+            onNextItem: () => (isAnswered ? handleNext() : handleSkip()),
+            onPreviousItem: handlePrevious,
+            onToggleAttention: toggleAttention,
+          }}
           onExplanationUpdated={handleNobExplanationUpdated}
         />
       )}

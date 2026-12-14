@@ -1075,6 +1075,16 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
           isOpen={isNobVoiceOpen}
           onClose={() => setIsNobVoiceOpen(false)}
           context={nobTutorContext}
+          playerActions={{
+            onFlipCard: () => {
+              setIsFlipped((prev) => !prev);
+              playPlayerSound('flip');
+            },
+            onReviewFlashcard: handleReview,
+            onNextItem: handleSkip,
+            onPreviousItem: handlePrevious,
+            onToggleAttention: toggleAttention,
+          }}
         />
       )}
 

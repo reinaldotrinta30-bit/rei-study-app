@@ -47,6 +47,7 @@ export interface NobVoiceError {
 export interface NobVoiceEngineCallbacks {
   onStateChange?: (state: NobVoiceState) => void;
   onPartialTranscript?: (text: string) => void;
+  onSpeechFinalized?: (transcript: string) => boolean | void | Promise<boolean | void>;
   onMessagesChange?: (messages: NobTutorMessage[]) => void;
   onModeChange?: (mode: NobTutorMode, previousMode: NobTutorMode) => void;
   onAudioActivityChange?: (active: boolean) => void; // true enquanto ouvindo ou falando (para silenciar playPlayerSound)
@@ -65,6 +66,7 @@ export interface NobVoiceEngine {
   startListening(): Promise<void>;
   stopListening(): Promise<void>;
   sendText(text: string): Promise<void>;
+  speakDirect(text: string): Promise<void>;
   interrupt(options?: { resumeListening?: boolean }): Promise<void>;
 
   updateContext(nextContext: NobTutorContext): void;
@@ -1278,6 +1280,29 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
     }
   }
 
+  /**
+   * Lê um texto diretamente pela fila de voz (Neural HD ou TTS local) sem chamar o LLM.
+   * Usado para comandos locais como "lê a questão", "lê as alternativas" e confirmações curtas.
+   */
+  async speakDirect(text: string): Promise<void> {
+    const clean = text.trim();
+    if (!clean || this.disposed) return;
+
+    await this.interrupt({ resumeListening: false });
+    this.streamFinished = false;
+
+    const buffer = new SentenceStreamBuffer();
+    const sentences = [...buffer.push(clean), ...buffer.flush()];
+    for (const s of sentences) {
+      this.speechQueue.enqueue(s);
+    }
+
+    this.streamFinished = true;
+    if (!this.speechQueue.hasPending()) {
+      this.setState('idle');
+    }
+  }
+
   async clearSession(): Promise<void> {
     await this.interrupt({ resumeListening: false });
     this.messages = [];
@@ -1300,7 +1325,24 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
     }
   }
 
-  // ---- Privados: STT Nativo e Web ----
+  // ---- Privados: Roteamento de Fala Capturada + STT Nativo e Web ----
+
+  private async handleCapturedTranscript(rawSpoken: string): Promise<void> {
+    const spoken = rawSpoken.trim();
+    if (this.state === 'listening') {
+      this.setState('idle');
+    }
+    if (!spoken || this.disposed) return;
+
+    if (this.callbacks.onSpeechFinalized) {
+      try {
+        const handled = await this.callbacks.onSpeechFinalized(spoken);
+        if (handled) return;
+      } catch {}
+    }
+
+    await this.sendText(spoken);
+  }
 
   private async startNativeListening(nativeStt: any): Promise<void> {
     try {
@@ -1332,11 +1374,7 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
             const finalSpoken = this.latestPartialTranscript.trim();
             this.latestPartialTranscript = '';
             this.callbacks.onPartialTranscript?.('');
-            if (finalSpoken) {
-              void this.sendText(finalSpoken);
-            } else {
-              this.setState('idle');
-            }
+            void this.handleCapturedTranscript(finalSpoken);
           }
         });
         if (stateHandle) this.nativeSttListeners.push(stateHandle);
@@ -1356,11 +1394,7 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
         const finalSpoken = String(result.matches[0]).trim();
         this.latestPartialTranscript = '';
         this.callbacks.onPartialTranscript?.('');
-        if (finalSpoken) {
-          void this.sendText(finalSpoken);
-        } else {
-          this.setState('idle');
-        }
+        void this.handleCapturedTranscript(finalSpoken);
       }
     } catch (err: any) {
       await this.cleanupNativeSttListeners();
@@ -1447,10 +1481,8 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
 
         if (this.disposed) return;
 
-        if (spoken && this.state === 'listening') {
-          void this.sendText(spoken);
-        } else if (this.state === 'listening') {
-          this.setState('idle');
+        if (this.state === 'listening') {
+          void this.handleCapturedTranscript(spoken);
         }
       };
 
@@ -1547,6 +1579,28 @@ export async function requestNobTextCompletion(params: {
 // ============================================================================
 // 10. PRÉVIA DE VOZ PARA O SETTINGS MODAL (Oratória real pt-BR)
 // ============================================================================
+
+let audioPlaybackUnlocked = false;
+
+/**
+ * Libera o canal de reprodução de áudio HTML5 dentro de um gesto real do usuário
+ * (evita bloqueio de autoplay em MP3 assíncrono no WebView Android/Safari).
+ */
+export function unlockNobAudioPlayback(): void {
+  if (audioPlaybackUnlocked || typeof window === 'undefined') return;
+  try {
+    const silentWav =
+      'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+    const audio = new Audio(silentWav);
+    audio.volume = 0.01;
+    const p = audio.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        audioPlaybackUnlocked = true;
+      }).catch(() => {});
+    }
+  } catch {}
+}
 
 let previewAbortController: AbortController | null = null;
 let previewAudio: HTMLAudioElement | null = null;

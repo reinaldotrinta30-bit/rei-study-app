@@ -1568,6 +1568,20 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
           isOpen={isNobVoiceOpen}
           onClose={() => setIsNobVoiceOpen(false)}
           context={nobLiveContext}
+          playerActions={{
+            onSelectOption: (optId) => handleSelectOption(optId, true),
+            onConfirmAnswer: () => {
+              void handleSubmitQuestion();
+            },
+            onFlipCard: () => {
+              setIsFlipped((prev) => !prev);
+              playPlayerSound('flip');
+            },
+            onReviewFlashcard: handleSubmitFlashcard,
+            onNextItem: () => (isAnswered ? handleNext() : handleSkip()),
+            onPreviousItem: handlePrevious,
+            onToggleAttention: toggleAttention,
+          }}
           onExplanationUpdated={handleNobExplanationUpdated}
         />
       )}
