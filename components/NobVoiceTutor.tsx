@@ -15,6 +15,8 @@ import {
   AlertCircle,
   RotateCcw,
   GripVertical,
+  Minimize2,
+  Maximize2,
 } from 'lucide-react';
 import {
   NOB_MODE_META,
@@ -160,10 +162,17 @@ export default function NobVoiceTutor({
     return null;
   });
   const [isDraggingDock, setIsDraggingDock] = useState(false);
+  const [isOrbOnly, setIsOrbOnly] = useState(false);
+  const isOrbOnlyRef = useRef(false);
+  const suppressOrbClickRef = useRef(false);
 
   useEffect(() => {
     dockPosRef.current = dockPos;
   }, [dockPos]);
+
+  useEffect(() => {
+    isOrbOnlyRef.current = isOrbOnly;
+  }, [isOrbOnly]);
 
   const clampDockPosition = useCallback((x: number, y: number, w?: number, h?: number) => {
     if (typeof window === 'undefined') return { x, y };
@@ -179,7 +188,7 @@ export default function NobVoiceTutor({
     };
   }, []);
 
-  // Reajusta o dock para dentro da tela ao abrir, redimensionar ou girar o aparelho
+  // Reajusta o dock para dentro da tela ao abrir, alternar Só Orbe, redimensionar ou girar o aparelho
   useEffect(() => {
     if (!isOpen || typeof window === 'undefined') return;
     const ensureInsideViewport = () => {
@@ -197,19 +206,29 @@ export default function NobVoiceTutor({
       window.removeEventListener('resize', ensureInsideViewport);
       window.removeEventListener('orientationchange', ensureInsideViewport);
     };
-  }, [isOpen, clampDockPosition]);
+  }, [isOpen, isOrbOnly, clampDockPosition]);
 
   const handleDockPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    // Mantém todos os botões 100% responsivos sem conflito com arraste
-    if ((e.target as HTMLElement).closest('button, select, input, textarea')) return;
+
+    const targetEl = e.target as HTMLElement;
+    if (targetEl.closest('select, input, textarea')) return;
+
+    const clickedButton = targetEl.closest('button');
+    // No modo expandido, os botões não iniciam arraste.
+    // No modo "Só Orbe", o próprio Orbe permite toque curto (falar) OU arraste (mover).
+    const isDraggableOrb = Boolean(clickedButton?.classList.contains('rk-vt-orb') && isOrbOnlyRef.current);
+    if (clickedButton && !isDraggableOrb) return;
 
     const rect = dockRef.current?.getBoundingClientRect();
     if (!rect) return;
 
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {}
+    // Captura imediata fora do botão; no Orbe só captura após cruzar o limiar de arraste
+    if (!isDraggableOrb) {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {}
+    }
 
     dragStateRef.current = {
       pointerId: e.pointerId,
@@ -231,10 +250,15 @@ export default function NobVoiceTutor({
       const dx = e.clientX - drag.startClientX;
       const dy = e.clientY - drag.startClientY;
 
-      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      if (!drag.moved && Math.hypot(dx, dy) < 5) return;
       if (!drag.moved) {
         drag.moved = true;
         setIsDraggingDock(true);
+        try {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+        } catch {}
       }
 
       const next = clampDockPosition(
@@ -258,10 +282,17 @@ export default function NobVoiceTutor({
       }
     } catch {}
 
-    if (drag.moved && dockPosRef.current && typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(DOCK_POS_STORAGE_KEY, JSON.stringify(dockPosRef.current));
-      } catch {}
+    if (drag.moved) {
+      suppressOrbClickRef.current = true;
+      setTimeout(() => {
+        suppressOrbClickRef.current = false;
+      }, 90);
+
+      if (dockPosRef.current && typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(DOCK_POS_STORAGE_KEY, JSON.stringify(dockPosRef.current));
+        } catch {}
+      }
     }
 
     dragStateRef.current = null;
@@ -407,6 +438,7 @@ export default function NobVoiceTutor({
       setPartialTranscript('');
       setErrorInfo(null);
       setIsDrawerOpen(false);
+      setIsOrbOnly(false);
       setTypedInput('');
       setModeToast(null);
       return;
@@ -589,6 +621,10 @@ export default function NobVoiceTutor({
 
   // Ações de interação com o Orbe
   const handleOrbClick = useCallback(async () => {
+    if (suppressOrbClickRef.current) {
+      suppressOrbClickRef.current = false;
+      return;
+    }
     const engine = engineRef.current;
     if (!engine) return;
 
@@ -911,23 +947,28 @@ export default function NobVoiceTutor({
         <div
           data-state={isOffline ? 'offline' : voiceState}
           data-dragging={isDraggingDock ? 'true' : 'false'}
+          data-compact={isOrbOnly ? 'true' : 'false'}
           onPointerDown={handleDockPointerDown}
           onPointerMove={handleDockPointerMove}
           onPointerUp={handleDockPointerUp}
           onPointerCancel={handleDockPointerUp}
           style={{ touchAction: 'none' }}
-          className={`rk-vt-dock pointer-events-auto flex items-center gap-2 pl-2 pr-2.5 py-2 rounded-full bg-superficie/95 backdrop-blur-xl border border-borda-forte shadow-[0_12px_36px_rgba(0,0,0,0.45)] max-w-full select-none ${
+          className={`rk-vt-dock pointer-events-auto flex items-center rounded-full bg-superficie/95 backdrop-blur-xl border border-borda-forte shadow-[0_12px_36px_rgba(0,0,0,0.45)] max-w-full select-none ${
+            isOrbOnly ? 'gap-1.5 p-1.5 pr-2' : 'gap-2 pl-2 pr-2.5 py-2'
+          } ${
             isDraggingDock ? 'cursor-grabbing scale-[1.02] shadow-2xl' : 'cursor-grab transition-shadow'
           }`}
         >
-          {/* Alça discreta de arraste (duplo toque/clique restaura posição inicial) */}
-          <div
-            onDoubleClick={handleDockResetPosition}
-            title="Arraste para mover • Clique 2x para restaurar posição padrão"
-            className="rk-vt-grip flex items-center justify-center pl-0.5 text-opaco/70 hover:text-texto shrink-0"
-          >
-            <GripVertical size={14} />
-          </div>
+          {/* Alça discreta de arraste no modo expandido (duplo clique restaura posição padrão) */}
+          {!isOrbOnly && (
+            <div
+              onDoubleClick={handleDockResetPosition}
+              title="Arraste para mover • Clique 2x para restaurar posição padrão"
+              className="rk-vt-grip flex items-center justify-center pl-0.5 text-opaco/70 hover:text-texto shrink-0"
+            >
+              <GripVertical size={14} />
+            </div>
+          )}
           {/* ORBE INTERATIVO PRINCIPAL */}
           <button
             type="button"
@@ -979,88 +1020,121 @@ export default function NobVoiceTutor({
             )}
           </button>
 
-          {/* STATUS + TAG DISCRETA DO MODO + PRÉVIA CURTA */}
-          <div className="flex flex-col min-w-0 max-w-[165px] sm:max-w-[215px]">
-            <div className="flex items-center gap-1.5">
-              <span className="rk-vt-status text-[11px] font-black text-texto leading-none truncate">
-                {statusLabel}
-              </span>
-              <span
-                data-mode={mode}
-                className={`rk-vt-mode-pill px-1.5 py-[2px] rounded-full text-[9px] font-extrabold uppercase tracking-wider leading-none shrink-0 ${
-                  mode === 'norteador'
-                    ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
-                    : mode === 'prova_oral'
-                    ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30'
-                    : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                }`}
-              >
-                {modeMeta.shortLabel}
-              </span>
-            </div>
-            <span className="rk-vt-sub text-[10px] text-opaco truncate mt-1 leading-tight">
-              {statusSubtitle}
-            </span>
-          </div>
-
-          {/* CONTROLES DISCRETOS DO DOCK */}
-          <div className="flex items-center gap-1 pl-1 border-l border-borda shrink-0">
-            {/* Modo Contínuo / Mãos-livres */}
+          {isOrbOnly ? (
+            /* CONTROLE COMPACTO NO MODO "SÓ ORBE" */
             <button
               type="button"
-              onClick={handleToggleHandsFree}
-              data-active={prefs.handsFree ? 'true' : 'false'}
-              title={
-                prefs.handsFree
-                  ? 'Modo contínuo (mãos-livres) ativado'
-                  : 'Ativar modo contínuo (mãos-livres)'
-              }
-              aria-label="Modo contínuo mãos-livres"
-              className={`rk-vt-dock-btn w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-                prefs.handsFree
-                  ? 'bg-[#00a8e1]/20 text-[#00a8e1] border border-[#00a8e1]/45'
-                  : 'text-opaco hover:text-texto hover:bg-hover'
-              }`}
+              onClick={() => setIsOrbOnly(false)}
+              onDoubleClick={handleDockResetPosition}
+              title={`Expandir barra NOB (${modeMeta.shortLabel} • ${statusLabel})`}
+              aria-label="Expandir barra do Tutor por Voz"
+              className="rk-vt-text-btn relative w-7 h-7 rounded-full flex items-center justify-center bg-fundo/70 border border-borda text-opaco hover:text-texto transition-all cursor-pointer shrink-0"
             >
-              <Headphones size={14} />
-            </button>
-
-            {/* Botão discreto "Ver texto" */}
-            <button
-              type="button"
-              onClick={() => {
-                setIsDrawerOpen((prev) => {
-                  const next = !prev;
-                  if (next) setDesktopDrawer(computeDesktopDrawerLayout());
-                  return next;
-                });
-              }}
-              data-active={isDrawerOpen ? 'true' : 'false'}
-              title={isDrawerOpen ? 'Ocultar texto' : 'Ver texto'}
-              className={`rk-vt-text-btn relative h-8 px-2.5 rounded-full flex items-center gap-1.5 text-[11px] font-bold transition-all cursor-pointer ${
-                isDrawerOpen
-                  ? 'bg-[#00a8e1] text-white'
-                  : 'bg-fundo/70 border border-borda text-texto hover:border-[#00a8e1]/50'
-              }`}
-            >
-              <MessageSquareText size={13} />
-              <span className="hidden sm:inline">Ver texto</span>
-              {messages.length > 0 && !isDrawerOpen && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#00a8e1] shrink-0" />
+              <Maximize2 size={12} />
+              {messages.length > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#00a8e1] ring-2 ring-superficie" />
               )}
             </button>
+          ) : (
+            <>
+              {/* STATUS + TAG DISCRETA DO MODO + PRÉVIA CURTA */}
+              <div className="flex flex-col min-w-0 max-w-[165px] sm:max-w-[215px]">
+                <div className="flex items-center gap-1.5">
+                  <span className="rk-vt-status text-[11px] font-black text-texto leading-none truncate">
+                    {statusLabel}
+                  </span>
+                  <span
+                    data-mode={mode}
+                    className={`rk-vt-mode-pill px-1.5 py-[2px] rounded-full text-[9px] font-extrabold uppercase tracking-wider leading-none shrink-0 ${
+                      mode === 'norteador'
+                        ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                        : mode === 'prova_oral'
+                        ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30'
+                        : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                    }`}
+                  >
+                    {modeMeta.shortLabel}
+                  </span>
+                </div>
+                <span className="rk-vt-sub text-[10px] text-opaco truncate mt-1 leading-tight">
+                  {statusSubtitle}
+                </span>
+              </div>
 
-            {/* Encerrar sessão */}
-            <button
-              type="button"
-              onClick={onClose}
-              title="Encerrar Tutor por Voz"
-              aria-label="Encerrar Tutor por Voz"
-              className="rk-vt-close-btn w-8 h-8 rounded-full text-opaco hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-all cursor-pointer"
-            >
-              <X size={15} />
-            </button>
-          </div>
+              {/* CONTROLES DISCRETOS DO DOCK */}
+              <div className="flex items-center gap-1 pl-1 border-l border-borda shrink-0">
+                {/* Modo Contínuo / Mãos-livres */}
+                <button
+                  type="button"
+                  onClick={handleToggleHandsFree}
+                  data-active={prefs.handsFree ? 'true' : 'false'}
+                  title={
+                    prefs.handsFree
+                      ? 'Modo contínuo (mãos-livres) ativado'
+                      : 'Ativar modo contínuo (mãos-livres)'
+                  }
+                  aria-label="Modo contínuo mãos-livres"
+                  className={`rk-vt-dock-btn w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                    prefs.handsFree
+                      ? 'bg-[#00a8e1]/20 text-[#00a8e1] border border-[#00a8e1]/45'
+                      : 'text-opaco hover:text-texto hover:bg-hover'
+                  }`}
+                >
+                  <Headphones size={14} />
+                </button>
+
+                {/* Botão discreto "Ver texto" */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsDrawerOpen((prev) => {
+                      const next = !prev;
+                      if (next) setDesktopDrawer(computeDesktopDrawerLayout());
+                      return next;
+                    });
+                  }}
+                  data-active={isDrawerOpen ? 'true' : 'false'}
+                  title={isDrawerOpen ? 'Ocultar texto' : 'Ver texto'}
+                  className={`rk-vt-text-btn relative h-8 px-2.5 rounded-full flex items-center gap-1.5 text-[11px] font-bold transition-all cursor-pointer ${
+                    isDrawerOpen
+                      ? 'bg-[#00a8e1] text-white'
+                      : 'bg-fundo/70 border border-borda text-texto hover:border-[#00a8e1]/50'
+                  }`}
+                >
+                  <MessageSquareText size={13} />
+                  <span className="hidden sm:inline">Ver texto</span>
+                  {messages.length > 0 && !isDrawerOpen && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#00a8e1] shrink-0" />
+                  )}
+                </button>
+
+                {/* Recolher para Modo "Só Orbe" */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsDrawerOpen(false);
+                    setIsOrbOnly(true);
+                  }}
+                  title="Recolher para Modo Só Orbe"
+                  aria-label="Recolher para Modo Só Orbe"
+                  className="rk-vt-dock-btn w-8 h-8 rounded-full text-opaco hover:text-texto hover:bg-hover flex items-center justify-center transition-all cursor-pointer"
+                >
+                  <Minimize2 size={14} />
+                </button>
+
+                {/* Encerrar sessão */}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  title="Encerrar Tutor por Voz"
+                  aria-label="Encerrar Tutor por Voz"
+                  className="rk-vt-close-btn w-8 h-8 rounded-full text-opaco hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-all cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </>

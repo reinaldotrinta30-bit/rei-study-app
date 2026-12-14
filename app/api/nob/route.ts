@@ -52,38 +52,80 @@ async function getGeminiEmbedding(text: string, apiKey: string) {
 
 
 // ============================================================================
-// 1. INTEGRAÇÃO COM GOOGLE GEMINI (Auto-Discovery)
+// 1. INTEGRAÇÃO COM GOOGLE GEMINI (Auto-Discovery: Flash / Flash Lite)
 // ============================================================================
 
-let cachedLatestGeminiModel = '';
+type GeminiTier = 'flash' | 'flash_lite';
 
-async function autoDiscoverLatestGemini(apiKey: string) {
-  if (cachedLatestGeminiModel) return cachedLatestGeminiModel;
+const cachedGeminiModels: Partial<Record<GeminiTier, string>> = {};
+
+function getGeminiApiKey(tier: GeminiTier): string {
+  const flashKey = process.env.GEMINI_FLASH_API_KEY?.trim();
+  const defaultKey = process.env.GEMINI_API_KEY?.trim();
+  if (tier === 'flash') {
+    return flashKey || defaultKey || '';
+  }
+  return defaultKey || flashKey || '';
+}
+
+function isExcludedGeminiVariant(name: string): boolean {
+  return /(image|tts|audio|live|embedding|aqa|vision|robotics|computer-use|deep-research|learnlm|customtools)/i.test(
+    name
+  );
+}
+
+async function autoDiscoverGeminiModel(apiKey: string, tier: GeminiTier): Promise<string> {
+  if (cachedGeminiModels[tier]) return cachedGeminiModels[tier]!;
+
+  const fallbackByTier: Record<GeminiTier, string> = {
+    flash: 'gemini-2.5-flash',
+    flash_lite: 'gemini-2.5-flash-lite',
+  };
 
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1/models?key=${apiKey}`);
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+      headers: { 'x-goog-api-key': apiKey },
+    });
     const data = await response.json();
-    
-    if (!data.models) throw new Error("Falha ao ler modelos do Google.");
+    if (!Array.isArray(data.models)) throw new Error("Falha ao ler modelos do Google.");
 
-    const flashModels = data.models.filter((m: any) => 
-      m.name.includes('flash') && 
-      !m.name.includes('lite') && 
-      !m.name.includes('image') &&
-      m.supportedGenerationMethods.includes('generateContent')
-    );
+    const candidates = data.models.filter((m: any) => {
+      const name = String(m.name || '').toLowerCase();
+      const methods: string[] = Array.isArray(m.supportedGenerationMethods)
+        ? m.supportedGenerationMethods
+        : [];
+      if (!name.includes('gemini') || !name.includes('flash') || !methods.includes('generateContent')) {
+        return false;
+      }
+      if (isExcludedGeminiVariant(name)) return false;
+      return tier === 'flash_lite' ? name.includes('lite') : !name.includes('lite');
+    });
 
-    flashModels.sort((a: any, b: any) => b.name.localeCompare(a.name));
-    const bestModel = flashModels[0]?.name.replace('models/', '');
-    
-    cachedLatestGeminiModel = bestModel || 'gemini-3.6-flash';
-    console.log(`🤖 [NOB] Auto-Discovery Concluído. Motor engatado: ${cachedLatestGeminiModel}`);
-    
-    return cachedLatestGeminiModel;
+    candidates.sort((a: any, b: any) => {
+      const na = String(a.name || '');
+      const nb = String(b.name || '');
+      const aExp = /(preview|exp)/i.test(na) ? 1 : 0;
+      const bExp = /(preview|exp)/i.test(nb) ? 1 : 0;
+      if (aExp !== bExp) return aExp - bExp;
+      return nb.localeCompare(na, undefined, { numeric: true });
+    });
+
+    const bestModel = candidates[0]?.name?.replace(/^models\//, '') || fallbackByTier[tier];
+    cachedGeminiModels[tier] = bestModel;
+    console.log(`🤖 [NOB] Auto-Discovery (${tier.toUpperCase()}): ${bestModel}`);
+    return bestModel;
   } catch (error) {
-    console.error("❌ [NOB] Erro no Auto-Discovery. Usando fallback.", error);
-    return 'gemini-3.6-flash';
+    console.error(`❌ [NOB] Erro no Auto-Discovery (${tier}). Usando fallback.`, error);
+    return fallbackByTier[tier];
   }
+}
+
+function extractVisibleGeminiText(parts: any[]): string {
+  if (!Array.isArray(parts)) return '';
+  return parts
+    .filter((p: any) => p && typeof p.text === 'string' && !p.thought)
+    .map((p: any) => p.text)
+    .join('');
 }
 
 interface NobGenerationOptions {
@@ -94,15 +136,14 @@ interface NobGenerationOptions {
 async function callGemini(
   systemInstruction: string,
   messages: any[],
-  modelOverride?: string,
+  tier: GeminiTier = 'flash',
   genOptions?: NobGenerationOptions
 ) {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = getGeminiApiKey(tier);
   if (!apiKey) throw new Error("Chave do Gemini ausente.");
 
-  // Se houver uma ordem direta (fallback), ele obedece. Se não, busca o mais potente.
-  const targetModel = modelOverride || await autoDiscoverLatestGemini(apiKey);
-  const url = `https://generativelanguage.googleapis.com/v1/models/${targetModel}:generateContent`;
+  const targetModel = await autoDiscoverGeminiModel(apiKey, tier);
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent`;
 
   const contents = messages.map(msg => {
     const parts: any[] = [{ text: msg.text }];
@@ -129,13 +170,13 @@ async function callGemini(
     generationConfig
   };
 
-  console.log(`📡 [NOB] Enviando requisição para o Google Gemini (${targetModel})...`);
+  console.log(`📡 [NOB] Enviando requisição para o Google Gemini (${tier}: ${targetModel})...`);
 
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 
+    headers: {
       'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey 
+      'x-goog-api-key': apiKey
     },
     body: JSON.stringify(payload)
   });
@@ -154,20 +195,21 @@ async function callGemini(
     console.error("❌ [NOB] Erro ao decodificar a resposta do Google:", rawText);
     throw new Error("O Google retornou um formato inválido.");
   }
-  
-  return data.candidates[0].content.parts[0].text;
+
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  return extractVisibleGeminiText(parts);
 }
 
 async function openGeminiStream(
   systemInstruction: string,
   messages: any[],
-  modelOverride?: string,
+  tier: GeminiTier = 'flash',
   genOptions?: NobGenerationOptions
 ): Promise<Response> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = getGeminiApiKey(tier);
   if (!apiKey) throw new Error("Chave do Gemini ausente.");
 
-  const targetModel = modelOverride || await autoDiscoverLatestGemini(apiKey);
+  const targetModel = await autoDiscoverGeminiModel(apiKey, tier);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:streamGenerateContent?alt=sse`;
 
   const contents = messages.map(msg => ({
@@ -197,7 +239,7 @@ async function openGeminiStream(
 
   if (!response.ok || !response.body) {
     const rawErr = await response.text().catch(() => '');
-    throw new Error(`Recusa do Google Stream: ${rawErr}`);
+    throw new Error(`Recusa do Google Stream (${targetModel}): ${rawErr}`);
   }
   return response;
 }
@@ -331,7 +373,7 @@ function buildNormalizedSseResponse(
               if (format === 'gemini') {
                 const parts = parsed?.candidates?.[0]?.content?.parts;
                 if (Array.isArray(parts)) {
-                  delta = parts.map((p: any) => p.text || '').join('');
+                  delta = extractVisibleGeminiText(parts);
                 }
               } else {
                 delta = parsed?.choices?.[0]?.delta?.content || '';
@@ -615,16 +657,16 @@ export async function POST(req: Request) {
           const upstream = await openOpenAICompatibleStream(provider, systemInstruction, processedMessages, genOptions);
           return buildNormalizedSseResponse(upstream, 'openai', corsHeaders);
         } else if (provider === 'gemini_lite') {
-          const upstream = await openGeminiStream(systemInstruction, processedMessages, 'gemini-3.5-flash-lite', genOptions);
+          const upstream = await openGeminiStream(systemInstruction, processedMessages, 'flash_lite', genOptions);
           return buildNormalizedSseResponse(upstream, 'gemini', corsHeaders);
         } else {
-          const upstream = await openGeminiStream(systemInstruction, processedMessages, undefined, genOptions);
+          const upstream = await openGeminiStream(systemInstruction, processedMessages, 'flash', genOptions);
           return buildNormalizedSseResponse(upstream, 'gemini', corsHeaders);
         }
       } catch (streamPrimaryErr: any) {
         console.error(`Falha no stream ${provider}:`, streamPrimaryErr.message);
         try {
-          const fallbackStream = await openGeminiStream(systemInstruction, processedMessages, 'gemini-3.5-flash-lite', genOptions);
+          const fallbackStream = await openGeminiStream(systemInstruction, processedMessages, 'flash_lite', genOptions);
           return buildNormalizedSseResponse(fallbackStream, 'gemini', corsHeaders);
         } catch {
           // Se o stream de fallback também falhar, cai para o caminho JSON clássico abaixo
@@ -640,19 +682,18 @@ export async function POST(req: Request) {
         responseText = await callOpenAICompatible(provider, systemInstruction, processedMessages, genOptions);
       } else if (provider === 'gemini_lite') {
         // Se o usuário selecionou o Lite manualmente no menu
-        responseText = await callGemini(systemInstruction, processedMessages, 'gemini-3.5-flash-lite', genOptions);
+        responseText = await callGemini(systemInstruction, processedMessages, 'flash_lite', genOptions);
       } else {
-        // Padrão: Usa o Auto-Discovery para pegar o modelo Flash mais potente
-        responseText = await callGemini(systemInstruction, processedMessages, undefined, genOptions);
+        // Padrão: Usa a chave GEMINI_FLASH_API_KEY + Auto-Discovery do Flash
+        responseText = await callGemini(systemInstruction, processedMessages, 'flash', genOptions);
       }
     } catch (primaryError: any) {
       console.error(`Falha no provedor ${provider}:`, primaryError.message);
-      
-      // Fallback Universal: Se QUALQUER provedor falhar (inclusive o Gemini principal congestionado),
-      // força a requisição para a versão leve e gratuita como último recurso.
-      console.log("Acionando modo de emergência: Redirecionando para o Gemini 3.5 Flash Lite...");
-      responseText = await callGemini(systemInstruction, processedMessages, 'gemini-3.5-flash-lite', genOptions);
-      providerUsed = 'gemini-3.5-flash-lite (fallback)';
+
+      // Fallback Universal: se qualquer provedor falhar, cai para o Flash Lite gratuito
+      console.log("Acionando modo de emergência: Redirecionando para o Gemini Flash Lite...");
+      responseText = await callGemini(systemInstruction, processedMessages, 'flash_lite', genOptions);
+      providerUsed = 'gemini_flash_lite (fallback)';
     }
 
     return NextResponse.json({ 

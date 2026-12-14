@@ -42,18 +42,33 @@ export function usePlayerShortcuts(config: PlayerShortcutsConfig) {
       const cfg = configRef.current;
       if (!cfg.enabled) return;
 
-      // Não intercepta teclas enquanto o usuário digita em inputs, selects ou editores
-      const target = (e.target || document.activeElement) as HTMLElement | null;
-      if (target) {
-        const tag = target.tagName;
+      // Não intercepta teclas enquanto o usuário digita em inputs, selects, editores
+      // ou interage com o Tutor por Voz do NOB (gaveta aberta ou foco no dock)
+      const isEditableOrVoiceTarget = (el: HTMLElement | null) => {
+        if (!el) return false;
+        const tag = el.tagName;
         if (
           tag === 'INPUT' ||
           tag === 'TEXTAREA' ||
           tag === 'SELECT' ||
-          target.isContentEditable
+          el.isContentEditable
         ) {
-          return;
+          return true;
         }
+        if (typeof el.closest === 'function' && el.closest('.rk-vt-drawer, .rk-vt-dock')) {
+          return true;
+        }
+        return false;
+      };
+
+      const target = e.target as HTMLElement | null;
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (
+        isEditableOrVoiceTarget(target) ||
+        isEditableOrVoiceTarget(activeEl) ||
+        document.querySelector('.rk-vt-drawer')
+      ) {
+        return;
       }
 
       const keyLower = e.key.toLowerCase();
