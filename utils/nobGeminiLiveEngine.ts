@@ -108,6 +108,137 @@ function parseSampleRateFromMime(mimeType?: string): number {
     : DEFAULT_OUTPUT_SAMPLE_RATE;
 }
 
+/**
+ * Declara as ferramentas nativas do StudyKing disponíveis na sessão Gemini Live
+ * de acordo com o tipo de item atual (Questão, Flashcard ou Revisão de Simulado).
+ */
+function buildLiveToolDeclarations(ctx: NobTutorContext): any[] {
+  const isFlashcard = ctx.itemKind === 'flashcard';
+  const isReviewOnly = ctx.sourcePlayer === 'simulado_review';
+  const declarations: any[] = [];
+
+  if (!isFlashcard && !isReviewOnly) {
+    const validIds = (ctx.options || []).map((o) => String(o.id).toUpperCase());
+    const idsHint =
+      ctx.itemKind === 'true_false'
+        ? '"C" para Certo ou "E" para Errado'
+        : validIds.length > 0
+        ? `uma das letras: ${validIds.join(', ')}`
+        : '"A", "B", "C", "D" ou "E"';
+
+    declarations.push(
+      {
+        name: 'select_option',
+        description:
+          'Seleciona/marca uma alternativa na tela da questão atual sem confirmar ainda. Use SOMENTE quando o aluno pedir explicitamente para marcar, escolher ou selecionar uma opção.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            optionId: {
+              type: 'STRING',
+              description: `ID da alternativa a marcar (${idsHint}).`,
+            },
+          },
+          required: ['optionId'],
+        },
+      },
+      {
+        name: 'confirm_answer',
+        description:
+          'Confirma/envia a resposta da questão atual na tela e revela o gabarito. Se o aluno pediu para marcar e confirmar de uma vez (ex: "marca e confirma a C" ou "responde errado"), informe também optionId.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            optionId: {
+              type: 'STRING',
+              description: `Opcional. ID da alternativa (${idsHint}) caso o aluno queira marcar e confirmar no mesmo comando.`,
+            },
+          },
+        },
+      }
+    );
+  }
+
+  if (isFlashcard && !isReviewOnly) {
+    declarations.push(
+      {
+        name: 'flip_card',
+        description:
+          'Vira o flashcard atual na tela para mostrar o verso (ou voltar para a frente). Use somente quando o aluno pedir para virar a carta ou mostrar o verso.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {},
+        },
+      },
+      {
+        name: 'review_flashcard',
+        description:
+          'Registra a autoavaliação do flashcard atual (após virar a carta) e avança para o próximo.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            status: {
+              type: 'STRING',
+              enum: ['acertou', 'errou', 'duvida'],
+              description: 'Resultado informado pelo aluno: acertou, errou ou duvida.',
+            },
+          },
+          required: ['status'],
+        },
+      }
+    );
+  }
+
+  if (!isReviewOnly) {
+    declarations.push(
+      {
+        name: 'navigate_item',
+        description:
+          'Avança para a próxima questão/flashcard ou volta para o item anterior quando o aluno pedir.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            direction: {
+              type: 'STRING',
+              enum: ['next', 'previous'],
+              description: '"next" para próxima/pular, "previous" para anterior.',
+            },
+          },
+          required: ['direction'],
+        },
+      },
+      {
+        name: 'toggle_attention',
+        description:
+          'Marca ou desmarca o item atual na Central de Atenção quando o aluno pedir.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {},
+        },
+      }
+    );
+  }
+
+  declarations.push({
+    name: 'drawer_action',
+    description:
+      'Executa ações na gaveta do NOB: anexar resumo da conversa ao comentário da questão (append_comment), criar flashcard da dúvida (create_flashcard), abrir/fechar texto (open_text/close_text) ou encerrar o NOB (close_nob).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        action: {
+          type: 'STRING',
+          enum: ['append_comment', 'create_flashcard', 'open_text', 'close_text', 'close_nob'],
+          description: 'Ação solicitada pelo aluno.',
+        },
+      },
+      required: ['action'],
+    },
+  });
+
+  return declarations;
+}
+
 // ============================================================================
 // REPRODUTOR PCM 24KHZ GAPLESS (WEB AUDIO API) COM INTERRUPÇÃO INSTANTÂNEA
 // ============================================================================
@@ -248,6 +379,7 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
   private currentUserTranscript = '';
   private currentNobMsgId: string | null = null;
   private currentNobTranscript = '';
+  private lastToolTransitionAt = 0;
 
   constructor(
     initialContext: NobTutorContext,
@@ -309,6 +441,12 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
     // Transição pedagógica ao vivo no mesmo item sem derrubar o WebSocket
     if (prevMode !== nextMode) {
       this.callbacks.onModeChange?.(nextMode, prevMode);
+
+      // Se a transição acabou de ocorrer via toolCall (ex: confirm_answer/flip_card),
+      // o próprio toolResponse já informou o novo modo ao Gemini Live.
+      if (Date.now() - this.lastToolTransitionAt < 1800) {
+        return;
+      }
 
       if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isSetupComplete) {
         let notice = '';
@@ -531,8 +669,15 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
     const baseInstruction = buildTutorSystemPrompt(this.context);
     const liveSystemInstruction = `${baseInstruction}
 
-=== REGRA ADICIONAL DE SESSÃO AO VIVO ===
-- Se você receber uma mensagem iniciada por "[ATUALIZAÇÃO DE TELA DO SISTEMA]", obedeça imediatamente à mudança de modo (ex.: liberar o Modo Diálogo Livre após o aluno confirmar a resposta na tela), mantendo a naturalidade da conversa.`;
+=== REGRA ADICIONAL DE SESSÃO AO VIVO E COMANDOS DE TELA ===
+- Você possui ferramentas conectadas diretamente à tela do StudyKing (select_option, confirm_answer, flip_card, review_flashcard, navigate_item, toggle_attention, drawer_action).
+- NUNCA acione essas ferramentas se o aluno estiver apenas pensando alto ou perguntando uma dúvida (ex.: "será que é a B?", "acho que está certo?").
+- Acione a ferramenta IMEDIATAMENTE quando o aluno der um comando claro de ação (ex.: "marca a letra C", "marca errado", "confirma", "marca e confirma a B", "vira o card", "próxima questão", "anexa no comentário", "cria um flashcard").
+- Ao chamar select_option no Modo Norteador, confirme apenas que a opção foi marcada na tela e pergunte se deseja confirmar — NUNCA revele se está certa ou errada antes de confirm_answer retornar sucesso.
+- Assim que confirm_answer ou flip_card retornar que o Modo Diálogo Livre foi liberado, comente o resultado e explique livremente na mesma resposta.
+- Se você receber uma mensagem iniciada por "[ATUALIZAÇÃO DE TELA DO SISTEMA]", obedeça imediatamente à mudança de modo, mantendo a naturalidade da conversa.`;
+
+    const toolDeclarations = buildLiveToolDeclarations(this.context);
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -549,7 +694,7 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
       }, 12000);
 
       ws.onopen = () => {
-        const setupPayload = {
+        const setupPayload: Record<string, any> = {
           setup: {
             model: modelName.startsWith('models/') ? modelName : `models/${modelName}`,
             generationConfig: {
@@ -567,6 +712,9 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
             },
             inputAudioTranscription: {},
             outputAudioTranscription: {},
+            ...(toolDeclarations.length > 0
+              ? { tools: [{ functionDeclarations: toolDeclarations }] }
+              : {}),
           },
         };
         this.sendWsJson(setupPayload);
@@ -628,6 +776,16 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
   }
 
   private handleServerMessage(payload: any): void {
+    // 0. Chamadas de ferramentas do Gemini Live (comandos de tela em tempo real)
+    if (Array.isArray(payload?.toolCall?.functionCalls) && payload.toolCall.functionCalls.length > 0) {
+      void this.handleToolCalls(payload.toolCall.functionCalls);
+      return;
+    }
+
+    if (payload?.toolCallCancellation) {
+      return;
+    }
+
     const serverContent = payload?.serverContent;
     if (!serverContent) return;
 
@@ -683,6 +841,56 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
           this.setState('idle');
         }
       }
+    }
+  }
+
+  private async handleToolCalls(
+    functionCalls: Array<{ id?: string; name?: string; args?: Record<string, any> }>
+  ): Promise<void> {
+    this.commitPendingUserTranscript();
+
+    const functionResponses: Array<{
+      id?: string;
+      name: string;
+      response: Record<string, any>;
+    }> = [];
+
+    for (const call of functionCalls) {
+      const name = String(call?.name || '').trim();
+      const args = call?.args && typeof call.args === 'object' ? call.args : {};
+      if (!name) continue;
+
+      if (name === 'confirm_answer' || name === 'flip_card') {
+        this.lastToolTransitionAt = Date.now();
+      }
+
+      let result: Record<string, any>;
+      if (this.callbacks.onLiveToolCall) {
+        try {
+          result = await this.callbacks.onLiveToolCall(name, args);
+        } catch (err: any) {
+          result = {
+            ok: false,
+            error: err?.message || 'Erro ao executar comando na tela.',
+          };
+        }
+      } else {
+        result = { ok: false, error: 'Ação não conectada neste player.' };
+      }
+
+      functionResponses.push({
+        ...(call.id ? { id: call.id } : {}),
+        name,
+        response: result,
+      });
+    }
+
+    if (functionResponses.length > 0 && this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.sendWsJson({
+        toolResponse: {
+          functionResponses,
+        },
+      });
     }
   }
 

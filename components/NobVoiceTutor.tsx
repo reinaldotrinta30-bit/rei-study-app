@@ -591,6 +591,278 @@ export default function NobVoiceTutor({
     [computeDesktopDrawerLayout, onClose, showQuickToast]
   );
 
+  const handleLiveToolCall = useCallback(
+    async (name: string, args: Record<string, any>): Promise<Record<string, any>> => {
+      const ctx = contextRef.current;
+      const actions = playerActionsRef.current;
+      if (!ctx) return { ok: false, error: 'Contexto indisponível.' };
+
+      const normalizeOptionId = (raw: any): string => {
+        const cleaned = String(raw || '')
+          .trim()
+          .toUpperCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        if (ctx.itemKind === 'true_false') {
+          if (cleaned === 'C' || cleaned.startsWith('CERT') || cleaned.startsWith('VERD')) return 'C';
+          if (cleaned === 'E' || cleaned.startsWith('ERR') || cleaned.startsWith('FALS')) return 'E';
+        }
+        const match = cleaned.match(/([A-E])\b/);
+        return match ? match[1] : cleaned;
+      };
+
+      switch (name) {
+        case 'select_option': {
+          if (ctx.itemKind === 'flashcard') {
+            return { ok: false, error: 'O item atual é um flashcard.' };
+          }
+          if (ctx.isAnswered) {
+            return { ok: false, error: 'Esta questão já foi respondida.' };
+          }
+          const optId = normalizeOptionId(args?.optionId);
+          const exists = (ctx.options || []).some(
+            (o) => String(o.id).toUpperCase() === optId
+          );
+          if (!optId || !exists) {
+            return {
+              ok: false,
+              error: `Alternativa "${args?.optionId || ''}" não existe nesta questão.`,
+            };
+          }
+          if (!actions?.onSelectOption) {
+            return { ok: false, error: 'Seleção não disponível nesta tela.' };
+          }
+          actions.onSelectOption(optId);
+          showQuickToast(
+            ctx.itemKind === 'true_false'
+              ? optId === 'C'
+                ? 'Marcado: Certo'
+                : 'Marcado: Errado'
+              : `Letra ${optId} marcada`
+          );
+          // Aguarda 1 ciclo de render do React para atualizar selectedOption antes de eventual confirm_answer
+          await new Promise((r) => setTimeout(r, 110));
+          return {
+            ok: true,
+            selectedOption: optId,
+            mode: 'norteador',
+            message:
+              ctx.itemKind === 'true_false'
+                ? `Opção ${optId === 'C' ? 'Certo' : 'Errado'} marcada na tela. Ainda NÃO foi confirmada (continue sem revelar o gabarito).`
+                : `Letra ${optId} marcada na tela. Ainda NÃO foi confirmada (continue sem revelar o gabarito).`,
+          };
+        }
+
+        case 'confirm_answer': {
+          if (ctx.itemKind === 'flashcard') {
+            return { ok: false, error: 'O item atual é um flashcard.' };
+          }
+          if (ctx.isAnswered) {
+            return { ok: false, error: 'A resposta já estava confirmada.' };
+          }
+
+          let chosen = ctx.selectedAnswer ? String(ctx.selectedAnswer).toUpperCase() : '';
+          if (args?.optionId) {
+            const requested = normalizeOptionId(args.optionId);
+            const exists = (ctx.options || []).some(
+              (o) => String(o.id).toUpperCase() === requested
+            );
+            if (!exists) {
+              return {
+                ok: false,
+                error: `Alternativa "${args.optionId}" não existe nesta questão.`,
+              };
+            }
+            if (requested !== chosen && actions?.onSelectOption) {
+              actions.onSelectOption(requested);
+              chosen = requested;
+              // Garante que o state selectedOption do player seja atualizado antes de confirmar
+              await new Promise((r) => setTimeout(r, 120));
+            }
+          }
+
+          const latestCtx = contextRef.current;
+          const latestActions = playerActionsRef.current;
+          const finalSelected = chosen || latestCtx?.selectedAnswer || '';
+
+          if (!finalSelected) {
+            return {
+              ok: false,
+              error: 'Nenhuma alternativa foi marcada ainda. Peça ao aluno qual opção marcar.',
+            };
+          }
+          if (!latestActions?.onConfirmAnswer) {
+            return { ok: false, error: 'Confirmação não disponível nesta tela.' };
+          }
+
+          latestActions.onConfirmAnswer();
+          const official = String(latestCtx?.correctAnswer?.[0] || '').toUpperCase();
+          const isCorrect = official ? finalSelected.toUpperCase() === official : null;
+
+          showQuickToast(
+            isCorrect === true
+              ? 'Resposta confirmada ✓'
+              : isCorrect === false
+              ? 'Resposta confirmada ✗'
+              : 'Resposta confirmada'
+          );
+
+          return {
+            ok: true,
+            selectedOption: finalSelected.toUpperCase(),
+            correctAnswer: official || null,
+            isCorrect,
+            mode: 'dialogo_livre',
+            message:
+              'Resposta confirmada na tela! A trava do Modo Norteador foi liberada: você agora está no MODO DIÁLOGO LIVRE e pode comentar o resultado, o gabarito e a justificativa.',
+          };
+        }
+
+        case 'flip_card': {
+          if (ctx.itemKind !== 'flashcard' || !actions?.onFlipCard) {
+            return { ok: false, error: 'Ação disponível apenas em flashcards.' };
+          }
+          const nextFlipped = !ctx.isCardFlipped;
+          actions.onFlipCard();
+          showQuickToast(nextFlipped ? 'Carta virada' : 'Frente do card');
+          return {
+            ok: true,
+            isCardFlipped: nextFlipped,
+            mode: nextFlipped ? 'dialogo_livre' : 'prova_oral',
+            message: nextFlipped
+              ? 'Flashcard virado na tela! O verso está visível e você agora está no Modo Diálogo Livre.'
+              : 'Flashcard voltou para a frente.',
+          };
+        }
+
+        case 'review_flashcard': {
+          if (ctx.itemKind !== 'flashcard' || !actions?.onReviewFlashcard) {
+            return { ok: false, error: 'Ação disponível apenas em flashcards.' };
+          }
+          const status = args?.status;
+          if (status !== 'acertou' && status !== 'errou' && status !== 'duvida') {
+            return { ok: false, error: 'Status inválido. Use acertou, errou ou duvida.' };
+          }
+          showQuickToast(
+            status === 'acertou' ? 'Acertei' : status === 'errou' ? 'Errei' : 'Dúvida'
+          );
+          keepOpenOnNextItemRef.current = true;
+          setTimeout(() => {
+            playerActionsRef.current?.onReviewFlashcard?.(status);
+          }, 90);
+          return {
+            ok: true,
+            status,
+            message: `Avaliação "${status}" registrada e avançando para o próximo card.`,
+          };
+        }
+
+        case 'navigate_item': {
+          const dir = args?.direction === 'previous' ? 'previous' : 'next';
+          const fn = dir === 'previous' ? actions?.onPreviousItem : actions?.onNextItem;
+          if (!fn) {
+            return { ok: false, error: 'Navegação não disponível nesta tela.' };
+          }
+          showQuickToast(dir === 'previous' ? 'Item anterior' : 'Próximo item');
+          keepOpenOnNextItemRef.current = true;
+          setTimeout(() => {
+            if (dir === 'previous') {
+              playerActionsRef.current?.onPreviousItem?.();
+            } else {
+              playerActionsRef.current?.onNextItem?.();
+            }
+          }, 90);
+          return {
+            ok: true,
+            direction: dir,
+            message:
+              dir === 'previous'
+                ? 'Voltando para o item anterior.'
+                : 'Avançando para o próximo item.',
+          };
+        }
+
+        case 'toggle_attention': {
+          if (!actions?.onToggleAttention) {
+            return { ok: false, error: 'Atenção não disponível nesta tela.' };
+          }
+          actions.onToggleAttention();
+          showQuickToast('Atenção atualizada');
+          return { ok: true, message: 'Marcação de atenção alternada na tela.' };
+        }
+
+        case 'drawer_action': {
+          const act = String(args?.action || '');
+          if (act === 'open_text') {
+            setIsOrbOnly(false);
+            setIsDrawerOpen(true);
+            setDesktopDrawer(computeDesktopDrawerLayout());
+            showQuickToast('Texto aberto');
+            return { ok: true, message: 'Gaveta de texto aberta.' };
+          }
+          if (act === 'close_text') {
+            setIsDrawerOpen(false);
+            showQuickToast('Texto oculto');
+            return { ok: true, message: 'Gaveta de texto fechada.' };
+          }
+          if (act === 'close_nob') {
+            setTimeout(() => onClose(), 120);
+            return { ok: true, message: 'Encerrando o Tutor por Voz.' };
+          }
+          if (act === 'append_comment') {
+            if (ctx.itemKind === 'flashcard') {
+              return { ok: false, error: 'Anexar ao comentário só está disponível em questões.' };
+            }
+            const hasReply = messagesRef.current.some(
+              (m) => m.role === 'nob' && m.text.trim().length > 0
+            );
+            if (!hasReply) {
+              return {
+                ok: false,
+                error: 'Ainda não há explicação suficiente na conversa para resumir.',
+              };
+            }
+            setIsOrbOnly(false);
+            setIsDrawerOpen(true);
+            setDesktopDrawer(computeDesktopDrawerLayout());
+            showQuickToast('Anexando ao comentário...');
+            setTimeout(() => {
+              void dbActionsRef.current?.triggerAppendComment();
+            }, 90);
+            return { ok: true, message: 'Resumo sendo gerado e anexado ao comentário da questão.' };
+          }
+          if (act === 'create_flashcard') {
+            const hasReply = messagesRef.current.some(
+              (m) => m.role === 'nob' && m.text.trim().length > 0
+            );
+            if (!hasReply) {
+              return {
+                ok: false,
+                error: 'Converse sobre a dúvida primeiro para eu montar o flashcard.',
+              };
+            }
+            setIsOrbOnly(false);
+            setIsDrawerOpen(true);
+            setDesktopDrawer(computeDesktopDrawerLayout());
+            showQuickToast('Gerando flashcard...');
+            setTimeout(() => {
+              void dbActionsRef.current?.triggerCreateFlashcard();
+            }, 90);
+            return {
+              ok: true,
+              message: 'Sugestão de flashcard aberta na gaveta para o aluno revisar e salvar.',
+            };
+          }
+          return { ok: false, error: `Ação desconhecida: ${act}` };
+        }
+
+        default:
+          return { ok: false, error: `Ferramenta desconhecida: ${name}` };
+      }
+    },
+    [computeDesktopDrawerLayout, onClose, showQuickToast]
+  );
+
   // Ref de estados para o interceptador do botão Voltar sem recriar listeners
   const backStateRef = useRef({ isOpen, isDrawerOpen, onClose });
   useEffect(() => {
@@ -666,6 +938,7 @@ export default function NobVoiceTutor({
           setPartialTranscript(partial);
         },
         onSpeechFinalized: (spoken) => tryExecuteVoiceCommand(spoken),
+        onLiveToolCall: (name, args) => handleLiveToolCall(name, args),
         onMessagesChange: (nextMessages) => {
           setMessages(nextMessages);
         },

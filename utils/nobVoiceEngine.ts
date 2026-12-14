@@ -49,6 +49,10 @@ export interface NobVoiceEngineCallbacks {
   onStateChange?: (state: NobVoiceState) => void;
   onPartialTranscript?: (text: string) => void;
   onSpeechFinalized?: (transcript: string) => boolean | void | Promise<boolean | void>;
+  onLiveToolCall?: (
+    name: string,
+    args: Record<string, any>
+  ) => Promise<Record<string, any>> | Record<string, any>;
   onMessagesChange?: (messages: NobTutorMessage[]) => void;
   onModeChange?: (mode: NobTutorMode, previousMode: NobTutorMode) => void;
   onAudioActivityChange?: (active: boolean) => void; // true enquanto ouvindo ou falando (para silenciar playPlayerSound)
