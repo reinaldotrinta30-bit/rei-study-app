@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, Loader2, ArrowRight, SkipForward, Clock, BarChart, Target, Zap, RotateCcw, HelpCircle, Bookmark, BookmarkPlus, Scissors, FolderOpen, FastForward, SkipBack, FileSearch, ChevronLeft, ChevronRight, X, Pencil } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { calculateElo, calculateNextReview } from '../utils/algorithms';
@@ -18,6 +18,9 @@ import PlayerJumpBar from './PlayerJumpBar';
 import StudioCreator from './StudioCreator';
 import { parsePlayerContent } from '../utils/parsePlayerContent';
 import { recordGamifiedProgressStep } from '../utils/gamificationEngine';
+import NobVoiceTutor, { NobVoiceTriggerButton, consumeNobVoiceBack } from './NobVoiceTutor';
+import { NobTutorContext } from '../utils/nobQuestionTutor';
+import { fetchQuestionAttemptStats, resolveContextHierarchyNames } from '../utils/nobTutorActions';
 
 interface MixPlayerProps {
   onExit: () => void;
@@ -76,6 +79,21 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   const lastHeaderTapRef = useRef<number>(0);
   const [editingContext, setEditingContext] = useState<any>(null);
   const isEditingRef = useRef(false);
+
+  // === NOB TUTOR POR VOZ ===
+  const [isNobVoiceOpen, setIsNobVoiceOpen] = useState(false);
+  const [nobAnalysisEntry, setNobAnalysisEntry] = useState<{ item: any; response: any } | null>(null);
+  const [nobMeta, setNobMeta] = useState<{
+    disciplineName: string | null;
+    topicName: string | null;
+    previousAttemptsCount: number;
+    previousErrorsCount: number;
+  }>({
+    disciplineName: null,
+    topicName: null,
+    previousAttemptsCount: 0,
+    previousErrorsCount: 0,
+  });
 
   useEffect(() => {
     isEditingRef.current = !!editingContext;
@@ -169,8 +187,10 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   useEffect(() => {
     document.body.classList.add('global-modal-open');
     const handleBackAction = () => {
+      if (consumeNobVoiceBack()) return;
       if (isEditingRef.current) return;
       if (isAnalyzingRef.current) {
+        setNobAnalysisEntry(null);
         setIsAnalyzing(false);
       } else {
         handleSafeClose();
@@ -278,7 +298,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                   : requestedItems.sort(() => Math.random() - 0.5);
 
                 const parsedMix = orderedItems.map((q: any) => ({
-                    id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, topic_id: q.topicId
+                    id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, discipline_id: q.disciplineId, topic_id: q.topicId
                 }));
 
                 setItems(parsedMix);
@@ -324,7 +344,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
             addItems(topicItems, true);
 
             const parsedMix = finalMix.map((q: any) => ({
-              id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, topic_id: q.topicId
+              id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, discipline_id: q.disciplineId, topic_id: q.topicId
             }));
 
             setItems(parsedMix);
@@ -344,6 +364,148 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   const mixCorrectCount = Object.values(responses).filter(r => (r.type === 'question' && r.isCorrect) || (r.type === 'flashcard' && r.status === 'acertou')).length;
   const mixWrongCount = Object.values(responses).filter(r => (r.type === 'question' && r.isCorrect === false && !r.skipped) || (r.type === 'flashcard' && r.status === 'errou')).length;
   const mixDoubtCount = Object.values(responses).filter(r => r.type === 'flashcard' && r.status === 'duvida').length;
+
+  // Item alvo ativo para carregar disciplina/tópico/histórico de erros sob demanda
+  const activeNobTargetItem = isAnalyzing ? nobAnalysisEntry?.item : (isNobVoiceOpen ? currentItem : null);
+
+  useEffect(() => {
+    if (!activeNobTargetItem?.id) return;
+    let cancelled = false;
+
+    const isQ = activeNobTargetItem.type !== 'flashcard';
+    Promise.all([
+      resolveContextHierarchyNames({
+        disciplineId: activeNobTargetItem.discipline_id,
+        topicId: activeNobTargetItem.topic_id,
+      }),
+      isQ ? fetchQuestionAttemptStats(activeNobTargetItem.id) : Promise.resolve({ previousAttemptsCount: 0, previousErrorsCount: 0 }),
+    ]).then(([names, stats]) => {
+      if (cancelled) return;
+      setNobMeta({
+        disciplineName: names.disciplineName,
+        topicName: names.topicName,
+        previousAttemptsCount: stats.previousAttemptsCount,
+        previousErrorsCount: stats.previousErrorsCount,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeNobTargetItem?.id, activeNobTargetItem?.discipline_id, activeNobTargetItem?.topic_id, activeNobTargetItem?.type]);
+
+  // Fecha o tutor de estudo ao finalizar fase ou abrir análise
+  useEffect(() => {
+    if (isFinished) setIsNobVoiceOpen(false);
+    if (!isAnalyzing) setNobAnalysisEntry(null);
+  }, [isFinished, isAnalyzing]);
+
+  // Fecha o tutor da análise ao mudar de página
+  useEffect(() => {
+    setNobAnalysisEntry(null);
+  }, [analysisPage]);
+
+  const nobLiveContext = useMemo<NobTutorContext | null>(() => {
+    if (!currentItem) return null;
+    const isFlash = currentItem.type === 'flashcard';
+    const currentResp = responses[currentIndex];
+    const fallbackMissionName = smartMixPayload?.queue?.[smartMixPayload?.currentIndex]?.discName || null;
+
+    if (isFlash) {
+      return {
+        itemId: currentItem.id,
+        itemKind: 'flashcard',
+        sourcePlayer: 'mix',
+        disciplineId: currentItem.discipline_id ?? null,
+        disciplineName: nobMeta.disciplineName || fallbackMissionName,
+        topicId: currentItem.topic_id ?? null,
+        topicName: nobMeta.topicName,
+        front: currentItem.content?.front || '',
+        back: currentItem.content?.back || '',
+        isAnswered: isFlipped,
+        isCardFlipped: isFlipped,
+      };
+    }
+
+    return {
+      itemId: currentItem.id,
+      itemKind: currentItem.type === 'true_false' ? 'true_false' : 'multiple_choice',
+      sourcePlayer: 'mix',
+      disciplineId: currentItem.discipline_id ?? null,
+      disciplineName: nobMeta.disciplineName || fallbackMissionName,
+      topicId: currentItem.topic_id ?? null,
+      topicName: nobMeta.topicName,
+      prompt: currentItem.content?.prompt || '',
+      options: currentItem.content?.options || [],
+      correctAnswer: currentItem.content?.correct_answer || [],
+      explanation: currentItem.content?.explanation || '',
+      isAnswered,
+      selectedAnswer: isAnswered ? (currentResp?.option ?? selectedOption) : selectedOption,
+      wasCorrect: isAnswered ? Boolean(currentResp?.isCorrect) : null,
+      previousAttemptsCount: nobMeta.previousAttemptsCount,
+      previousErrorsCount: nobMeta.previousErrorsCount,
+    };
+  }, [currentItem, responses, currentIndex, isFlipped, isAnswered, selectedOption, nobMeta, smartMixPayload]);
+
+  const nobAnalysisContext = useMemo<NobTutorContext | null>(() => {
+    if (!nobAnalysisEntry?.item) return null;
+    const item = nobAnalysisEntry.item;
+    const resp = nobAnalysisEntry.response;
+    const isFlash = item.type === 'flashcard';
+    const fallbackMissionName = smartMixPayload?.queue?.[smartMixPayload?.currentIndex]?.discName || null;
+
+    if (isFlash) {
+      return {
+        itemId: item.id,
+        itemKind: 'flashcard',
+        sourcePlayer: 'mix',
+        disciplineId: item.discipline_id ?? null,
+        disciplineName: nobMeta.disciplineName || fallbackMissionName,
+        topicId: item.topic_id ?? null,
+        topicName: nobMeta.topicName,
+        front: item.content?.front || '',
+        back: item.content?.back || '',
+        isAnswered: true,
+        isCardFlipped: true,
+      };
+    }
+
+    return {
+      itemId: item.id,
+      itemKind: item.type === 'true_false' ? 'true_false' : 'multiple_choice',
+      sourcePlayer: 'mix',
+      disciplineId: item.discipline_id ?? null,
+      disciplineName: nobMeta.disciplineName || fallbackMissionName,
+      topicId: item.topic_id ?? null,
+      topicName: nobMeta.topicName,
+      prompt: item.content?.prompt || '',
+      options: item.content?.options || [],
+      correctAnswer: item.content?.correct_answer || [],
+      explanation: item.content?.explanation || '',
+      isAnswered: true,
+      selectedAnswer: resp?.option ?? null,
+      wasCorrect: typeof resp?.isCorrect === 'boolean' ? resp.isCorrect : null,
+      previousAttemptsCount: nobMeta.previousAttemptsCount,
+      previousErrorsCount: nobMeta.previousErrorsCount,
+    };
+  }, [nobAnalysisEntry, nobMeta, smartMixPayload]);
+
+  const handleNobExplanationUpdated = useCallback((updatedExplanationHtml: string, itemId: string) => {
+    const formatted = parsePlayerContent({ explanation: updatedExplanationHtml }, false).explanation || updatedExplanationHtml;
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === itemId
+          ? { ...item, content: { ...item.content, explanation: formatted } }
+          : item
+      )
+    );
+    setNobAnalysisEntry((prev) =>
+      prev && prev.item.id === itemId
+        ? { ...prev, item: { ...prev.item, content: { ...prev.item.content, explanation: formatted } } }
+        : prev
+    );
+    setForceShowExp(true);
+  }, []);
 
   // === CIRURGIA 2: Alternar Status de Atenção (Offline) ===
   const toggleAttention = async () => {
@@ -802,9 +964,20 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                        <span className={`rk-an-item-tag px-2.5 md:px-3 py-1 rounded-lg font-bold text-[10px] md:text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-sm ${isQ ? (isLight ? 'bg-sky-50 text-sky-700 border border-sky-100' : 'bg-[#00a8e1]/10 text-[#00a8e1]') : (isLight ? 'bg-orange-50 text-orange-700 border border-orange-100' : 'bg-orange-500/10 text-orange-500')}`}>
                          {isQ ? <Target size={12} className="md:w-[14px] md:h-[14px]"/> : <Zap size={12} className="md:w-[14px] md:h-[14px]"/>} <span className="hidden md:inline">Item Original</span> {index + 1}
                        </span>
-                       <span data-status={statusKey} className={`rk-an-status-pill font-bold text-[10px] md:text-xs uppercase px-2.5 md:px-3 py-1 rounded-full border shadow-sm ${statusKey === 'skipped' ? (isLight ? 'bg-fundo text-opaco border-borda' : 'bg-white/5 text-[#8197a4] border-white/10') : statusKey === 'doubt' ? (isLight ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20') : (isLight ? 'bg-red-50 text-red-600 border-red-200' : 'bg-red-500/10 text-red-500 border-red-500/20')}`}>
-                         {statusKey === 'skipped' ? 'Não Respondida' : statusKey === 'doubt' ? 'Dúvida' : 'Errou'}
-                       </span>
+                       <div className="flex items-center gap-2">
+                         <NobVoiceTriggerButton
+                           compact
+                           active={nobAnalysisEntry?.item?.id === item.id}
+                           onClick={() =>
+                             setNobAnalysisEntry((prev) =>
+                               prev?.item?.id === item.id ? null : { item, response }
+                             )
+                           }
+                         />
+                         <span data-status={statusKey} className={`rk-an-status-pill font-bold text-[10px] md:text-xs uppercase px-2.5 md:px-3 py-1 rounded-full border shadow-sm ${statusKey === 'skipped' ? (isLight ? 'bg-fundo text-opaco border-borda' : 'bg-white/5 text-[#8197a4] border-white/10') : statusKey === 'doubt' ? (isLight ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20') : (isLight ? 'bg-red-50 text-red-600 border-red-200' : 'bg-red-500/10 text-red-500 border-red-500/20')}`}>
+                           {statusKey === 'skipped' ? 'Não Respondida' : statusKey === 'doubt' ? 'Dúvida' : 'Errou'}
+                         </span>
+                       </div>
                     </div>
 
                     <div className="p-5 md:p-8">
@@ -856,6 +1029,16 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
 
           </div>
         </main>
+
+        {nobAnalysisContext && (
+          <NobVoiceTutor
+            key={nobAnalysisContext.itemId}
+            isOpen={true}
+            onClose={() => setNobAnalysisEntry(null)}
+            context={nobAnalysisContext}
+            onExplanationUpdated={handleNobExplanationUpdated}
+          />
+        )}
       </div>
     );
   }
@@ -1141,7 +1324,11 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                     {currentItem.type === 'multiple_choice' ? 'Múltipla Escolha' : 'Certo / Errado'}
                   </span>
                   
-                  <div className="flex items-center gap-4 md:gap-6">
+                  <div className="flex items-center gap-3 md:gap-5">
+                    <NobVoiceTriggerButton
+                      active={isNobVoiceOpen}
+                      onClick={() => setIsNobVoiceOpen((prev) => !prev)}
+                    />
                     {currentIndex > 0 && (
                       <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
                         <SkipBack size={14}/> <span className="hidden md:inline">Anterior</span>
@@ -1247,25 +1434,36 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
             <div className="w-full max-w-[600px] md:max-w-[660px] flex flex-col items-center animate-in fade-in zoom-in-95">
               
               <div className="rk-flashcard-nav w-full flex items-center justify-between mb-4 px-2">
-                {currentIndex > 0 ? (
-                   <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
-                      <ArrowLeft size={14}/> <span className="hidden md:inline">Anterior</span>
-                   </button>
-                ) : <div/>}
+                <div className="flex-1 flex justify-start">
+                  {currentIndex > 0 && (
+                     <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                        <ArrowLeft size={14}/> <span className="hidden md:inline">Anterior</span>
+                     </button>
+                  )}
+                </div>
+
+                <div className="flex justify-center">
+                  <NobVoiceTriggerButton
+                    active={isNobVoiceOpen}
+                    onClick={() => setIsNobVoiceOpen((prev) => !prev)}
+                  />
+                </div>
                 
-                {(!isAnswered && currentIndex < items.length - 1) ? (
-                   <button onClick={handleSkip} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
-                      <span className="hidden md:inline">Pular / Próxima</span><span className="md:hidden">Pular</span> <SkipForward size={14} className="md:hidden" />
-                   </button>
-                ) : isAnswered ? (
-                   <button onClick={handleNext} className={`text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${isLight ? 'text-orange-600 hover:text-orange-700' : 'text-orange-400 hover:text-orange-300'}`}>
-                      {currentIndex < items.length - 1 ? 'Próxima' : 'Finalizar'} <ArrowRight size={14} />
-                   </button>
-                ) : (
-                   <button onClick={finishPhase} className={`text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${isLight ? 'text-orange-600 hover:text-orange-700' : 'text-orange-400 hover:text-orange-300'}`}>
-                      Finalizar <CheckCircle2 size={14}/>
-                   </button>
-                )}
+                <div className="flex-1 flex justify-end">
+                  {(!isAnswered && currentIndex < items.length - 1) ? (
+                     <button onClick={handleSkip} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                        <span className="hidden md:inline">Pular / Próxima</span><span className="md:hidden">Pular</span> <SkipForward size={14} className="md:hidden" />
+                     </button>
+                  ) : isAnswered ? (
+                     <button onClick={handleNext} className={`text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${isLight ? 'text-orange-600 hover:text-orange-700' : 'text-orange-400 hover:text-orange-300'}`}>
+                        {currentIndex < items.length - 1 ? 'Próxima' : 'Finalizar'} <ArrowRight size={14} />
+                     </button>
+                  ) : (
+                     <button onClick={finishPhase} className={`text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${isLight ? 'text-orange-600 hover:text-orange-700' : 'text-orange-400 hover:text-orange-300'}`}>
+                        Finalizar <CheckCircle2 size={14}/>
+                     </button>
+                  )}
+                </div>
               </div>
 
               <div className="relative w-full h-[65vh] md:h-[600px] perspective-1000 mb-8 md:mb-10 touch-none select-none" style={{ touchAction: 'none' }}>
@@ -1362,6 +1560,16 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
              )}
            </div>
         </div>
+      )}
+
+      {/* TUTOR POR VOZ DO NOB (QUESTÃO E FLASHCARD AO VIVO) */}
+      {nobLiveContext && !editingContext && (
+        <NobVoiceTutor
+          isOpen={isNobVoiceOpen}
+          onClose={() => setIsNobVoiceOpen(false)}
+          context={nobLiveContext}
+          onExplanationUpdated={handleNobExplanationUpdated}
+        />
       )}
 
       {/* OVERLAY DE EDIÇÃO RÁPIDA */}

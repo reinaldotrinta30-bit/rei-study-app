@@ -231,6 +231,15 @@ export function getCompanionMessage(
 
 // === SINTETIZADOR DE SONS TÁTEIS (WEB AUDIO API — 100% OFFLINE) ===
 let sharedAudioCtx: AudioContext | null = null;
+let voiceTutorAudioMuted = false;
+
+export function setPlayerSoundMutedByVoice(muted: boolean) {
+  voiceTutorAudioMuted = Boolean(muted);
+}
+
+export function isPlayerSoundMutedByVoice(): boolean {
+  return voiceTutorAudioMuted;
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -247,6 +256,7 @@ function getAudioContext(): AudioContext | null {
 
 export function playPlayerSound(kind: 'select' | 'correct' | 'wrong' | 'flip', forcePlay: boolean = false) {
   if (!forcePlay) {
+    if (voiceTutorAudioMuted) return;
     const prefs = loadPlayerSkinPreferences();
     if (!prefs.soundEffects) return;
   }

@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   X, Type, Palette, Database, ShieldAlert, Sun, Moon, RotateCcw,
   UploadCloud, RefreshCw, AlertTriangle, Check, AlignLeft, AlignJustify,
-  Sparkles, Loader2, Sliders, Download, Upload, HardDrive, Clock, Gamepad2, Volume2, VolumeX, Crown
+  Sparkles, Loader2, Sliders, Download, Upload, HardDrive, Clock, Gamepad2, Volume2, VolumeX, Crown, Mic, Headphones, Play, Square, Cpu
 } from 'lucide-react';
 import {
   AutoBackupConfig,
@@ -44,6 +44,20 @@ import {
   FontFamilyKey,
   ItemsBoxStyle,
 } from '../utils/readingPreferences';
+import {
+  NOB_PROVIDER_OPTIONS,
+  NobProvider,
+} from '../utils/nobQuestionTutor';
+import {
+  DEFAULT_NOB_VOICE_PREFS,
+  NobVoiceEngineKind,
+  NobVoicePreferences,
+  listAvailablePtBrVoices,
+  loadNobVoicePreferences,
+  previewNobVoice,
+  saveNobVoicePreferences,
+  stopNobVoicePreview,
+} from '../utils/nobVoiceEngine';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -54,7 +68,7 @@ interface SettingsModalProps {
   onSetSystemTheme?: (theme: SystemThemeId) => void;
 }
 
-type SettingsTab = 'typography' | 'appearance' | 'sync' | 'danger';
+type SettingsTab = 'typography' | 'appearance' | 'voice' | 'sync' | 'danger';
 
 export default function SettingsModal({
   isOpen,
@@ -75,6 +89,11 @@ export default function SettingsModal({
   const [backupCfg, setBackupCfg] = useState<AutoBackupConfig>(() => loadAutoBackupConfig());
   const [snapshotMeta, setSnapshotMeta] = useState<{ filename: string; totalRecords: number; savedAt: number } | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement>(null);
+
+  // === PREFERÊNCIAS DO NOB TUTOR POR VOZ ===
+  const [voicePrefs, setVoicePrefs] = useState<NobVoicePreferences>(() => loadNobVoicePreferences());
+  const [availableVoices, setAvailableVoices] = useState<{ uri: string; name: string; lang: string; local: boolean }[]>([]);
+  const [isTestingVoice, setIsTestingVoice] = useState(false);
 
   const activeSystemTheme = systemTheme || localSystemTheme;
 
@@ -102,6 +121,11 @@ export default function SettingsModal({
       getInternalSnapshotMeta().then(setSnapshotMeta).catch(() => {});
       setSkinPrefs(loadPlayerSkinPreferences());
       setPreviewPick(null);
+      setVoicePrefs(loadNobVoicePreferences());
+      listAvailablePtBrVoices().then(setAvailableVoices).catch(() => {});
+    } else {
+      void stopNobVoicePreview();
+      setIsTestingVoice(false);
     }
   }, [isOpen, systemTheme]);
 
@@ -179,6 +203,36 @@ export default function SettingsModal({
     setSkinPrefs(next);
     saveAndApplyPlayerSkinPreferences(next);
     if (next.soundEffects) playPlayerSound('correct', true);
+  };
+
+  // === HANDLERS DO NOB TUTOR POR VOZ ===
+  const updateVoicePref = <K extends keyof NobVoicePreferences>(
+    key: K,
+    value: NobVoicePreferences[K]
+  ) => {
+    const saved = saveNobVoicePreferences({ [key]: value } as Partial<NobVoicePreferences>);
+    setVoicePrefs(saved);
+  };
+
+  const handleResetVoicePrefs = () => {
+    void stopNobVoicePreview();
+    setIsTestingVoice(false);
+    const saved = saveNobVoicePreferences({ ...DEFAULT_NOB_VOICE_PREFS });
+    setVoicePrefs(saved);
+  };
+
+  const handleTestVoice = async () => {
+    if (isTestingVoice) {
+      await stopNobVoicePreview();
+      setIsTestingVoice(false);
+      return;
+    }
+    setIsTestingVoice(true);
+    try {
+      await previewNobVoice(voicePrefs);
+    } finally {
+      setIsTestingVoice(false);
+    }
   };
 
   // === AÇÕES DE SINCRONIZAÇÃO E DADOS ===
@@ -402,6 +456,7 @@ export default function SettingsModal({
   const tabs: { id: SettingsTab; label: string; shortLabel: string; icon: any; danger?: boolean }[] = [
     { id: 'typography', label: 'Leitura & Fonte', shortLabel: 'Leitura', icon: Type },
     { id: 'appearance', label: 'Aparência', shortLabel: 'Tema', icon: Palette },
+    { id: 'voice', label: 'NOB Voz', shortLabel: 'Voz', icon: Mic },
     { id: 'sync', label: 'Nuvem & Dados', shortLabel: 'Dados', icon: Database },
     { id: 'danger', label: 'Zona de Perigo', shortLabel: 'Perigo', icon: ShieldAlert, danger: true },
   ];
@@ -1265,6 +1320,279 @@ export default function SettingsModal({
                       {skinPrefs.soundEffects ? 'Ativo' : 'Off'}
                     </span>
                   </button>
+                </div>
+              </div>
+            )}
+
+            {/* ======================================================= */}
+            {/* ABA 2.5: NOB TUTOR POR VOZ                              */}
+            {/* ======================================================= */}
+            {activeTab === 'voice' && (
+              <div className="flex flex-col gap-6 max-w-3xl mx-auto pb-8 animate-in fade-in">
+                {/* Cabeçalho + Restaurar */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base md:text-lg font-black text-texto flex items-center gap-2">
+                      <Mic size={20} className={`rk-st-accent-icon ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
+                      Tutor por Voz do NOB
+                    </h3>
+                    <p className="text-xs text-opaco mt-0.5">
+                      Sincronizado na nuvem entre seus dispositivos. Ativo em Questões, Flashcards, Mix e Revisão de Simulados.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResetVoicePrefs}
+                    className={`rk-gm-btn-ghost w-fit flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      isLight
+                        ? 'bg-white border-borda text-opaco hover:text-sky-600 hover:border-sky-300 shadow-sm'
+                        : 'bg-fundo border-borda text-opaco hover:text-[#00a8e1] hover:border-[#00a8e1]/40'
+                    }`}
+                  >
+                    <RotateCcw size={13} /> Restaurar Padrão
+                  </button>
+                </div>
+
+                {/* MODELO PADRÃO DO TUTOR */}
+                <div className="rk-st-card p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rk-st-kicker text-xs font-bold uppercase tracking-wider text-opaco">
+                      Modelo Padrão do Tutor (IA)
+                    </span>
+                    <span className="text-[10px] font-semibold text-opaco">
+                      Reaproveita o motor do Pesquisa Mestre
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {NOB_PROVIDER_OPTIONS.map((opt) => {
+                      const active = voicePrefs.provider === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-active={active ? 'true' : 'false'}
+                          onClick={() => updateVoicePref('provider', opt.id as NobProvider)}
+                          className={`rk-st-choice p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                            active
+                              ? isLight
+                                ? 'bg-sky-50 border-sky-500 shadow-sm'
+                                : 'bg-[#00a8e1]/15 border-[#00a8e1]'
+                              : isLight
+                              ? 'bg-white border-borda hover:border-sky-300'
+                              : 'bg-superficie border-borda hover:border-borda-forte'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <span className="text-xs font-black text-texto block truncate">
+                              {opt.label}
+                            </span>
+                            <span className="text-[10px] text-opaco block mt-0.5">
+                              {opt.id === 'gemini_lite'
+                                ? 'Menor latência para diálogo oral rápido'
+                                : opt.id === 'gemini'
+                                ? 'Equilíbrio entre velocidade e profundidade'
+                                : opt.id === 'groq'
+                                ? 'Alta velocidade em explicações objetivas'
+                                : 'Raciocínio refinado com GPT'}
+                            </span>
+                          </div>
+                          {active ? (
+                            <Check
+                              size={15}
+                              className={`rk-st-accent-icon shrink-0 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}
+                            />
+                          ) : (
+                            <span className="rk-st-tag-pill text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-fundo border border-borda text-opaco shrink-0">
+                              {opt.badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* VELOCIDADE DA FALA + VOZ PREFERIDA + TESTE AO VIVO */}
+                <div className="rk-st-card p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span className="rk-st-kicker text-xs font-bold uppercase tracking-wider text-opaco">
+                      Oratória & Síntese de Voz (pt-BR)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleTestVoice()}
+                      className={`rk-gm-btn-primary w-fit px-3.5 py-1.5 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 transition-all cursor-pointer shadow-sm ${
+                        isTestingVoice
+                          ? 'bg-red-500 hover:bg-red-600'
+                          : isLight
+                          ? 'bg-sky-600 hover:bg-sky-700'
+                          : 'bg-[#00a8e1] hover:bg-sky-400'
+                      }`}
+                    >
+                      {isTestingVoice ? (
+                        <>
+                          <Square size={12} className="fill-current" /> Parar Teste
+                        </>
+                      ) : (
+                        <>
+                          <Play size={12} className="fill-current" /> Testar Voz
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Slider Velocidade */}
+                  <div className="flex flex-col gap-2">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="font-semibold text-texto">Velocidade da leitura</span>
+                      <span className={`rk-st-accent-text font-black tabular-nums ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
+                        {voicePrefs.speechRate.toFixed(2)}x
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.8}
+                      max={1.45}
+                      step={0.05}
+                      value={voicePrefs.speechRate}
+                      onChange={(e) => updateVoicePref('speechRate', Number(e.target.value))}
+                      className={`rk-st-range w-full cursor-pointer ${isLight ? 'accent-sky-600' : 'accent-[#00a8e1]'}`}
+                    />
+                    <div className="flex justify-between text-[10px] text-opaco font-semibold">
+                      <span>0.80x (Calmo)</span>
+                      <span>1.08x (Natural)</span>
+                      <span>1.45x (Acelerado)</span>
+                    </div>
+                  </div>
+
+                  {/* Voz Preferida */}
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[11px] font-semibold text-opaco">
+                      Voz preferida instalada no dispositivo
+                    </label>
+                    <select
+                      value={voicePrefs.voiceURI}
+                      onChange={(e) => updateVoicePref('voiceURI', e.target.value)}
+                      className="rk-gm-input w-full bg-superficie border border-borda rounded-xl px-3 py-2.5 text-xs font-bold text-texto focus:outline-none cursor-pointer"
+                    >
+                      <option value="" className="bg-superficie text-texto">
+                        Automática (Melhor voz pt-BR disponível)
+                      </option>
+                      {availableVoices.map((v) => (
+                        <option key={v.uri} value={v.uri} className="bg-superficie text-texto">
+                          {v.name} ({v.lang})
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[10px] text-opaco">
+                      Abreviações jurídicas como <strong>art. 37, § 6º da CF/88</strong> são convertidas automaticamente para fala natural.
+                    </p>
+                  </div>
+                </div>
+
+                {/* MODO MÃOS-LIVRES */}
+                <button
+                  type="button"
+                  data-active={voicePrefs.handsFree ? 'true' : 'false'}
+                  onClick={() => updateVoicePref('handsFree', !voicePrefs.handsFree)}
+                  className={`rk-st-toggle-card p-4 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer ${
+                    voicePrefs.handsFree
+                      ? isLight
+                        ? 'bg-sky-50 border-sky-400'
+                        : 'bg-[#00a8e1]/10 border-[#00a8e1]/50'
+                      : 'bg-fundo border-borda'
+                  }`}
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="mt-0.5 text-opaco shrink-0">
+                      <Headphones
+                        size={17}
+                        className={voicePrefs.handsFree ? `rk-st-accent-icon ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}` : ''}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-texto block">
+                        Modo Contínuo (Mãos-Livres)
+                      </span>
+                      <span className="text-[11px] text-opaco block mt-0.5">
+                        Reabre o microfone automaticamente logo após o NOB terminar de falar, ideal para revisão com fones.
+                      </span>
+                    </div>
+                  </div>
+                  <span
+                    data-on={voicePrefs.handsFree ? 'true' : 'false'}
+                    className={`rk-gm-status-pill px-2.5 py-1 rounded-lg text-[10px] font-black uppercase shrink-0 ${
+                      voicePrefs.handsFree
+                        ? isLight
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-[#00a8e1] text-white'
+                        : 'bg-superficie border border-borda text-opaco'
+                    }`}
+                  >
+                    {voicePrefs.handsFree ? 'Ativo' : 'Off'}
+                  </span>
+                </button>
+
+                {/* ARQUITETURA DE MOTOR DE VOZ (Pronto para V2 Gemini Live) */}
+                <div className="rk-st-card p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-3">
+                  <div className="flex items-center gap-2">
+                    <Cpu size={15} className={`rk-st-accent-icon shrink-0 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
+                    <span className="rk-st-kicker text-xs font-bold uppercase tracking-wider text-opaco">
+                      Motor de Voz (Arquitetura Modular)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {(
+                      [
+                        {
+                          id: 'modular_v1' as NobVoiceEngineKind,
+                          title: 'Pipeline Modular V1',
+                          badge: 'Gratuito',
+                          desc: 'Microfone nativo → LLM do NOB em streaming → Voz nativa por frase.',
+                          disabled: false,
+                        },
+                        {
+                          id: 'gemini_live' as NobVoiceEngineKind,
+                          title: 'Gemini Live (Tempo Real)',
+                          badge: 'Em breve',
+                          desc: 'Áudio bidirecional nativo com interrupção instantânea via WebSocket.',
+                          disabled: true,
+                        },
+                      ]
+                    ).map((eng) => {
+                      const active = voicePrefs.engineKind === eng.id;
+                      return (
+                        <button
+                          key={eng.id}
+                          type="button"
+                          disabled={eng.disabled}
+                          data-active={active ? 'true' : 'false'}
+                          onClick={() => updateVoicePref('engineKind', eng.id)}
+                          className={`rk-st-choice p-3.5 rounded-2xl border text-left transition-all flex flex-col gap-1 disabled:opacity-55 disabled:cursor-not-allowed ${
+                            active
+                              ? isLight
+                                ? 'bg-sky-50 border-sky-500 shadow-sm'
+                                : 'bg-[#00a8e1]/15 border-[#00a8e1]'
+                              : 'bg-superficie border-borda'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-texto">{eng.title}</span>
+                            <span
+                              className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 ${
+                                active
+                                  ? `rk-st-active-pill ${isLight ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white'}`
+                                  : 'rk-st-tag-pill bg-fundo border border-borda text-opaco'
+                              }`}
+                            >
+                              {active ? 'Ativo' : eng.badge}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-opaco leading-snug">{eng.desc}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}

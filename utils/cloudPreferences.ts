@@ -5,7 +5,8 @@ export type PreferenceDomain =
   | 'playerSkin'
   | 'mapBgFollowTheme'
   | 'reading'
-  | 'pinnedTrackId';
+  | 'pinnedTrackId'
+  | 'nobVoice';
 
 interface DomainEnvelope<T = any> {
   updatedAt: number;
@@ -75,6 +76,10 @@ function readLocalDomainValue(domain: PreferenceDomain): any {
         const raw = localStorage.getItem('reino_pinned_track_id');
         return raw === null ? null : raw;
       }
+      case 'nobVoice': {
+        const raw = localStorage.getItem('reino_nob_voice_prefs_v1');
+        return raw ? JSON.parse(raw) : undefined;
+      }
     }
   } catch {
     return undefined;
@@ -118,6 +123,11 @@ async function applyRemoteDomain(domain: PreferenceDomain, data: any) {
         localStorage.removeItem('reino_pinned_track_id');
       }
       window.dispatchEvent(new CustomEvent('reino_pinned_track_updated', { detail: data || null }));
+    } else if (domain === 'nobVoice' && data && typeof data === 'object') {
+      const { DEFAULT_NOB_VOICE_PREFS, NOB_VOICE_PREFS_STORAGE_KEY } = await import('./nobVoiceEngine');
+      const merged = { ...DEFAULT_NOB_VOICE_PREFS, ...data };
+      localStorage.setItem(NOB_VOICE_PREFS_STORAGE_KEY, JSON.stringify(merged));
+      window.dispatchEvent(new CustomEvent('reino_nob_voice_prefs_updated', { detail: merged }));
     }
   } finally {
     isApplyingFromCloud = false;
@@ -163,6 +173,7 @@ const ALL_DOMAINS: PreferenceDomain[] = [
   'mapBgFollowTheme',
   'reading',
   'pinnedTrackId',
+  'nobVoice',
 ];
 
 /**

@@ -8024,3 +8024,397 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
   background: var(--rk-accent-soft) !important;
   color: var(--rk-accent-text) !important;
 }
+
+/* ========================================================= */
+/* 8.18U NOB TUTOR POR VOZ (ORBE, MINI-DOCK & GAVETA)        */
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+@keyframes rkVtOrbPulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.65;
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
+  }
+  70% {
+    transform: scale(1.16);
+    opacity: 0;
+    box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+  }
+  100% {
+    transform: scale(1.16);
+    opacity: 0;
+  }
+}
+
+@keyframes rkVtWaveBounce {
+  0%, 100% {
+    height: 4px;
+  }
+  50% {
+    height: 15px;
+  }
+}
+
+.rk-vt-orb-ring {
+  animation: rkVtOrbPulse 1.45s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.rk-vt-wave-bar {
+  width: 3px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: rkVtWaveBounce 0.72s ease-in-out infinite;
+}
+.rk-vt-wave-bar:nth-child(2) { animation-delay: 0.14s; }
+.rk-vt-wave-bar:nth-child(3) { animation-delay: 0.28s; }
+.rk-vt-wave-bar:nth-child(4) { animation-delay: 0.42s; }
+
+/* ---------- 1. TEMA CLARO (Executivo Navy + Cartões Limpos) ---------- */
+[data-system-theme="light"] .rk-vt-dock {
+  background: rgba(255, 255, 255, 0.97) !important;
+  border: 1px solid rgba(15, 23, 42, 0.16) !important;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18) !important;
+}
+[data-system-theme="light"] .rk-vt-orb[data-state="idle"] {
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px rgba(2, 132, 199, 0.34) !important;
+}
+[data-system-theme="light"] .rk-vt-drawer {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.15) !important;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2) !important;
+}
+[data-system-theme="light"] .rk-vt-drawer-head,
+[data-system-theme="light"] .rk-vt-composer,
+[data-system-theme="light"] .rk-vt-actions-slot {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+[data-system-theme="light"] .rk-vt-bubble-nob {
+  background: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+  color: #0f172a !important;
+}
+[data-system-theme="light"] .rk-vt-bubble-user,
+[data-system-theme="light"] .rk-vt-send-btn,
+[data-system-theme="light"] .rk-vt-text-btn[data-active="true"] {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="light"] .rk-vt-text-btn[data-active="false"] {
+  background: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #0f172a !important;
+}
+[data-system-theme="light"] .rk-vt-mode-pill[data-mode="norteador"] {
+  background: #fef3c7 !important;
+  color: #92400e !important;
+  border-color: #f59e0b !important;
+}
+[data-system-theme="light"] .rk-vt-mode-pill[data-mode="prova_oral"] {
+  background: #ffedd5 !important;
+  color: #9a3412 !important;
+  border-color: #fb923c !important;
+}
+[data-system-theme="light"] .rk-vt-mode-pill[data-mode="dialogo_livre"] {
+  background: #d1fae5 !important;
+  color: #065f46 !important;
+  border-color: #10b981 !important;
+}
+[data-system-theme="light"] .rk-vt-trigger[data-active="true"] {
+  background: #e0f2fe !important;
+  border-color: #0284c7 !important;
+  color: #0369a1 !important;
+}
+
+/* ---------- 2. PALCO QUIZ SHOW & NEO-POP HQ (3D Tátil) ---------- */
+[data-system-theme="gameshow"] .rk-vt-dock {
+  background: #ffffff !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 5px 0 #111827, 0 14px 32px rgba(17, 24, 39, 0.28) !important;
+}
+[data-system-theme="neopop"] .rk-vt-dock {
+  background: #ffffff !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 0 4px 0 #14b8a6, 0 7px 0 #0f172a, 0 14px 32px rgba(15, 23, 42, 0.28) !important;
+}
+[data-system-theme="gameshow"] .rk-vt-orb,
+[data-system-theme="neopop"] .rk-vt-orb {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-orb[data-state="idle"],
+[data-system-theme="neopop"] .rk-vt-orb[data-state="idle"] {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-vt-status,
+[data-system-theme="neopop"] .rk-vt-status {
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-sub,
+[data-system-theme="neopop"] .rk-vt-sub {
+  color: #475569 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-text-btn,
+[data-system-theme="neopop"] .rk-vt-text-btn,
+[data-system-theme="gameshow"] .rk-vt-dock-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-vt-dock-btn[data-active="true"] {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-text-btn[data-active="false"],
+[data-system-theme="neopop"] .rk-vt-text-btn[data-active="false"] {
+  background: #fefce8 !important;
+  color: #111827 !important;
+}
+[data-system-theme="neopop"] .rk-vt-text-btn[data-active="false"] {
+  background: #f1f5f9 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-text-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-vt-text-btn[data-active="true"],
+[data-system-theme="gameshow"] .rk-vt-send-btn,
+[data-system-theme="neopop"] .rk-vt-send-btn,
+[data-system-theme="gameshow"] .rk-vt-bubble-user,
+[data-system-theme="neopop"] .rk-vt-bubble-user {
+  background: var(--rk-btn-bg) !important;
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-vt-dock-btn[data-active="true"],
+[data-system-theme="neopop"] .rk-vt-dock-btn[data-active="true"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+
+[data-system-theme="gameshow"] .rk-vt-drawer {
+  background: #fefce8 !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 6px 0 #111827, 0 22px 50px rgba(0, 0, 0, 0.42) !important;
+}
+[data-system-theme="neopop"] .rk-vt-drawer {
+  background: #ffffff !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 0 5px 0 #6d28d9, 0 8px 0 #0f172a, 0 22px 50px rgba(0, 0, 0, 0.42) !important;
+}
+[data-system-theme="gameshow"] .rk-vt-drawer-head,
+[data-system-theme="neopop"] .rk-vt-drawer-head {
+  background: var(--rk-header-bg) !important;
+  border-bottom: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-drawer-head h4,
+[data-system-theme="neopop"] .rk-vt-drawer-head h4,
+[data-system-theme="gameshow"] .rk-vt-drawer-head .rk-vt-icon-btn,
+[data-system-theme="neopop"] .rk-vt-drawer-head .rk-vt-icon-btn {
+  color: #ffffff !important;
+}
+[data-system-theme="gameshow"] .rk-vt-drawer-icon,
+[data-system-theme="neopop"] .rk-vt-drawer-icon {
+  background: #facc15 !important;
+  color: #111827 !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-provider-select,
+[data-system-theme="neopop"] .rk-vt-provider-select {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-bubble-nob,
+[data-system-theme="neopop"] .rk-vt-bubble-nob {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 rgba(17, 24, 39, 0.14) !important;
+}
+[data-system-theme="gameshow"] .rk-vt-bubble-user,
+[data-system-theme="neopop"] .rk-vt-bubble-user {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-composer,
+[data-system-theme="neopop"] .rk-vt-composer,
+[data-system-theme="gameshow"] .rk-vt-actions-slot,
+[data-system-theme="neopop"] .rk-vt-actions-slot {
+  background: #ffffff !important;
+  border-top: 2px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-input,
+[data-system-theme="neopop"] .rk-vt-input {
+  background: #f8fafc !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-mode-pill,
+[data-system-theme="neopop"] .rk-vt-mode-pill {
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-mode-pill[data-mode="norteador"],
+[data-system-theme="neopop"] .rk-vt-mode-pill[data-mode="norteador"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-mode-pill[data-mode="prova_oral"],
+[data-system-theme="neopop"] .rk-vt-mode-pill[data-mode="prova_oral"] {
+  background: #fb923c !important;
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-mode-pill[data-mode="dialogo_livre"],
+[data-system-theme="neopop"] .rk-vt-mode-pill[data-mode="dialogo_livre"] {
+  background: #4ade80 !important;
+  color: #052e16 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-trigger[data-active="true"],
+[data-system-theme="neopop"] .rk-vt-trigger[data-active="true"] {
+  background: #facc15 !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+
+/* ---------- 3. DESAFIO ARCADE & CYBER FOCUS ---------- */
+[data-system-theme="duel"] .rk-vt-dock,
+[data-system-theme="cyber"] .rk-vt-dock {
+  background: var(--rk-card-bg) !important;
+  border: 1.5px solid var(--rk-accent) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58) !important;
+}
+[data-system-theme="duel"] .rk-vt-orb[data-state="idle"],
+[data-system-theme="cyber"] .rk-vt-orb[data-state="idle"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-btn-shadow) !important;
+}
+[data-system-theme="duel"] .rk-vt-drawer,
+[data-system-theme="cyber"] .rk-vt-drawer {
+  background: var(--rk-modal-bg) !important;
+  border: var(--rk-modal-border) !important;
+  box-shadow: var(--rk-modal-shadow) !important;
+}
+[data-system-theme="duel"] .rk-vt-drawer-head,
+[data-system-theme="cyber"] .rk-vt-drawer-head,
+[data-system-theme="duel"] .rk-vt-composer,
+[data-system-theme="cyber"] .rk-vt-composer,
+[data-system-theme="duel"] .rk-vt-actions-slot,
+[data-system-theme="cyber"] .rk-vt-actions-slot {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-vt-bubble-nob,
+[data-system-theme="cyber"] .rk-vt-bubble-nob {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-vt-bubble-user,
+[data-system-theme="cyber"] .rk-vt-bubble-user,
+[data-system-theme="duel"] .rk-vt-send-btn,
+[data-system-theme="cyber"] .rk-vt-send-btn,
+[data-system-theme="duel"] .rk-vt-text-btn[data-active="true"],
+[data-system-theme="cyber"] .rk-vt-text-btn[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+}
+[data-system-theme="duel"] .rk-vt-dock-btn[data-active="true"],
+[data-system-theme="cyber"] .rk-vt-dock-btn[data-active="true"],
+[data-system-theme="duel"] .rk-vt-trigger[data-active="true"],
+[data-system-theme="cyber"] .rk-vt-trigger[data-active="true"] {
+  background: var(--rk-accent-soft) !important;
+  border-color: var(--rk-accent) !important;
+  color: var(--rk-accent-text) !important;
+}
+[data-system-theme="duel"] .rk-vt-provider-select option,
+[data-system-theme="cyber"] .rk-vt-provider-select option {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+/* ---------- 4. NOTA ANEXADA NO COMENTÁRIO & AÇÕES DA GAVETA ---------- */
+.rk-nob-comment-note {
+  margin-top: 0.85rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.85rem;
+  border-left: 3px solid #00a8e1;
+  background: rgba(0, 168, 225, 0.08);
+}
+.rk-nob-comment-note > p:first-child {
+  margin-bottom: 0.35rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #38bdf8;
+}
+
+[data-theme="light"] .rk-nob-comment-note,
+[data-system-theme="light"] .rk-nob-comment-note {
+  background: #f0f9ff;
+  border-left-color: #0284c7;
+}
+[data-theme="light"] .rk-nob-comment-note > p:first-child,
+[data-system-theme="light"] .rk-nob-comment-note > p:first-child {
+  color: #0369a1;
+}
+
+[data-system-theme="gameshow"] .rk-nob-comment-note,
+[data-system-theme="neopop"] .rk-nob-comment-note {
+  background: #f5f3ff;
+  border: 1.5px solid #111827;
+  border-left: 4px solid #6d28d9;
+}
+[data-system-theme="gameshow"] .rk-nob-comment-note > p:first-child,
+[data-system-theme="neopop"] .rk-nob-comment-note > p:first-child {
+  color: #4c1d95;
+}
+
+[data-system-theme="duel"] .rk-nob-comment-note,
+[data-system-theme="cyber"] .rk-nob-comment-note {
+  background: var(--rk-accent-soft);
+  border-left-color: var(--rk-accent);
+}
+[data-system-theme="duel"] .rk-nob-comment-note > p:first-child,
+[data-system-theme="cyber"] .rk-nob-comment-note > p:first-child {
+  color: var(--rk-accent-text);
+}
+
+/* Botões de Ação e Editor Inline de Flashcard na Gaveta */
+[data-system-theme="light"] .rk-vt-action-btn,
+[data-system-theme="light"] .rk-vt-fc-box {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-vt-action-btn,
+[data-system-theme="neopop"] .rk-vt-action-btn {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-action-btn[data-saved="true"],
+[data-system-theme="neopop"] .rk-vt-action-btn[data-saved="true"] {
+  background: #4ade80 !important;
+  color: #052e16 !important;
+}
+[data-system-theme="gameshow"] .rk-vt-fc-box,
+[data-system-theme="neopop"] .rk-vt-fc-box {
+  background: #fefce8 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="neopop"] .rk-vt-fc-box {
+  background: #f8fafc !important;
+}
+[data-system-theme="gameshow"] .rk-vt-fc-save-btn,
+[data-system-theme="neopop"] .rk-vt-fc-save-btn {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="duel"] .rk-vt-action-btn,
+[data-system-theme="cyber"] .rk-vt-action-btn,
+[data-system-theme="duel"] .rk-vt-fc-box,
+[data-system-theme="cyber"] .rk-vt-fc-box {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda-forte) !important;
+}

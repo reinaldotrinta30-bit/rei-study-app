@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, Loader2, ArrowRight, SkipForward, Clock, BarChart, Target, SkipBack, Scissors, Bookmark, BookmarkPlus, X, FolderOpen, Pencil } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { calculateElo } from '../utils/algorithms';
@@ -18,6 +18,9 @@ import PlayerJumpBar from './PlayerJumpBar';
 import StudioCreator from './StudioCreator';
 import { parsePlayerContent } from '../utils/parsePlayerContent';
 import { recordGamifiedProgressStep } from '../utils/gamificationEngine';
+import NobVoiceTutor, { NobVoiceTriggerButton, consumeNobVoiceBack } from './NobVoiceTutor';
+import { NobTutorContext } from '../utils/nobQuestionTutor';
+import { fetchQuestionAttemptStats, resolveContextHierarchyNames } from '../utils/nobTutorActions';
 
 interface StudyPlayerProps {
   onExit: () => void;
@@ -62,6 +65,20 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
   const lastHeaderTapRef = useRef<number>(0);
   const [editingContext, setEditingContext] = useState<any>(null);
   const isEditingRef = useRef(false);
+
+  // === NOB TUTOR POR VOZ ===
+  const [isNobVoiceOpen, setIsNobVoiceOpen] = useState(false);
+  const [nobMeta, setNobMeta] = useState<{
+    disciplineName: string | null;
+    topicName: string | null;
+    previousAttemptsCount: number;
+    previousErrorsCount: number;
+  }>({
+    disciplineName: null,
+    topicName: null,
+    previousAttemptsCount: 0,
+    previousErrorsCount: 0,
+  });
 
   useEffect(() => {
     isEditingRef.current = !!editingContext;
@@ -158,6 +175,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
       try {
         const { App } = await import('@capacitor/app');
         nativeListener = await App.addListener('backButton', () => {
+          if (consumeNobVoiceBack()) return;
           if (isEditingRef.current) return;
           handleSafeClose();
         });
@@ -247,6 +265,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
             type: q.type,
             content: parseContent(q.content),
             is_attention: q.isAttention,
+            discipline_id: q.disciplineId,
             topic_id: q.topicId
           })));
           setStartTime(Date.now());
@@ -308,7 +327,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
           
           const mixData = allFetchedItems.sort(() => Math.random() - 0.5);
           // TRADUTOR APLICADO AQUI 👇
-          setItems(mixData.map(q => ({ id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, topic_id: q.topicId })));
+          setItems(mixData.map(q => ({ id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, discipline_id: q.disciplineId, topic_id: q.topicId })));
           setStartTime(Date.now());
           setQuestionStartTime(Date.now());
           setIsLoading(false);
@@ -318,7 +337,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
         if (!skipDefaultQuery) {
           const data = await database.get('questions').query(...qConditions).fetch();
           // TRADUTOR APLICADO AQUI 👇
-          let finalData = data.map((q: any) => ({ id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, topic_id: q.topicId }));
+          let finalData = data.map((q: any) => ({ id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, discipline_id: q.disciplineId, topic_id: q.topicId }));
           
           if (fType === 'custom_list' && typeof fId === 'string') {
             const idArray = fId.split(',');
@@ -361,6 +380,66 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
 
   const isAnswered = !!responses[currentIndex];
   const activeOption = isAnswered ? responses[currentIndex].option : selectedOption;
+
+  // Carrega nomes de disciplina/tópico e histórico de erros apenas quando o Tutor está aberto
+  useEffect(() => {
+    if (!isNobVoiceOpen || !currentItem?.id) return;
+    let cancelled = false;
+
+    Promise.all([
+      resolveContextHierarchyNames({
+        disciplineId: currentItem.discipline_id,
+        topicId: currentItem.topic_id,
+      }),
+      fetchQuestionAttemptStats(currentItem.id),
+    ]).then(([names, stats]) => {
+      if (cancelled) return;
+      setNobMeta({
+        disciplineName: names.disciplineName,
+        topicName: names.topicName,
+        previousAttemptsCount: stats.previousAttemptsCount,
+        previousErrorsCount: stats.previousErrorsCount,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isNobVoiceOpen, currentItem?.id, currentItem?.discipline_id, currentItem?.topic_id]);
+
+  const nobTutorContext = useMemo<NobTutorContext | null>(() => {
+    if (!currentItem) return null;
+    return {
+      itemId: currentItem.id,
+      itemKind: currentItem.type === 'true_false' ? 'true_false' : 'multiple_choice',
+      sourcePlayer: 'study',
+      disciplineId: currentItem.discipline_id ?? null,
+      disciplineName: nobMeta.disciplineName,
+      topicId: currentItem.topic_id ?? null,
+      topicName: nobMeta.topicName,
+      prompt: currentItem.content?.prompt || '',
+      options: currentItem.content?.options || [],
+      correctAnswer: currentItem.content?.correct_answer || [],
+      explanation: currentItem.content?.explanation || '',
+      isAnswered,
+      selectedAnswer: activeOption,
+      wasCorrect: isAnswered ? Boolean(responses[currentIndex]?.isCorrect) : null,
+      previousAttemptsCount: nobMeta.previousAttemptsCount,
+      previousErrorsCount: nobMeta.previousErrorsCount,
+    };
+  }, [currentItem, isAnswered, activeOption, responses, currentIndex, nobMeta]);
+
+  const handleNobExplanationUpdated = useCallback((updatedExplanationHtml: string, itemId: string) => {
+    const formatted = parsePlayerContent({ explanation: updatedExplanationHtml }, false).explanation || updatedExplanationHtml;
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === itemId
+          ? { ...item, content: { ...item.content, explanation: formatted } }
+          : item
+      )
+    );
+    setForceShowExp(true);
+  }, []);
   
   const correctCount = Object.values(responses).filter(r => r.isCorrect).length;
   const wrongCount = Object.values(responses).filter(r => !r.isCorrect).length;
@@ -879,7 +958,11 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
                     {currentItem.type === 'multiple_choice' ? 'Múltipla Escolha' : 'Certo / Errado'}
                   </span>
                   
-                  <div className="flex items-center gap-4 md:gap-6">
+                  <div className="flex items-center gap-3 md:gap-5">
+                    <NobVoiceTriggerButton
+                      active={isNobVoiceOpen}
+                      onClick={() => setIsNobVoiceOpen((prev) => !prev)}
+                    />
                     {currentIndex > 0 && (
                       <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
                         <SkipBack size={14}/> <span className="hidden md:inline">Anterior</span>
@@ -1106,6 +1189,16 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
             <button onClick={() => setIsNotebookModalOpen(false)} className={`w-full py-3.5 rounded-xl font-bold text-sm transition-all cursor-pointer ${isLight ? 'bg-fundo border border-borda text-texto hover:bg-hover' : 'bg-white/5 text-white hover:bg-white/10 border border-transparent'}`}>Concluir</button>
           </div>
         </div>
+      )}
+
+      {/* TUTOR POR VOZ DO NOB (ORBE FLUTUANTE + GAVETA SOB DEMANDA) */}
+      {nobTutorContext && !editingContext && (
+        <NobVoiceTutor
+          isOpen={isNobVoiceOpen}
+          onClose={() => setIsNobVoiceOpen(false)}
+          context={nobTutorContext}
+          onExplanationUpdated={handleNobExplanationUpdated}
+        />
       )}
 
       {/* OVERLAY DE EDIÇÃO RÁPIDA */}

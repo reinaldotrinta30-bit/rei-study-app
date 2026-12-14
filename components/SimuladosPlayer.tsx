@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, Loader2, ArrowRight, SkipForward, SkipBack, Clock, BarChart, Target, Zap, HelpCircle, FileSearch, RotateCcw, ChevronLeft, ChevronRight, Scissors } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { calculateElo, calculateNextReview } from '../utils/algorithms';
@@ -13,6 +13,10 @@ import 'katex/dist/katex.min.css';
 import { formatQuestionPrompt } from '../utils/formatQuestionPrompt';
 import PlayerCompanionBanner from './PlayerCompanionBanner';
 import { playPlayerSound } from '../utils/playerSkins';
+import { parsePlayerContent } from '../utils/parsePlayerContent';
+import NobVoiceTutor, { NobVoiceTriggerButton, consumeNobVoiceBack } from './NobVoiceTutor';
+import { NobTutorContext } from '../utils/nobQuestionTutor';
+import { fetchQuestionAttemptStats, resolveContextHierarchyNames } from '../utils/nobTutorActions';
 
 interface SimuladosPlayerProps {
   onExit: () => void;
@@ -38,6 +42,20 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
   const [timeLeft, setTimeLeft] = useState<number | null>(null); // <--- NOVO ESTADO
   const [isFlipped, setIsFlipped] = useState(false);
   const ITEMS_PER_PAGE = 10;
+
+  // === NOB TUTOR POR VOZ (EXCLUSIVO NA ANÁLISE PÓS-SIMULADO) ===
+  const [nobReviewEntry, setNobReviewEntry] = useState<{ item: any; response: any } | null>(null);
+  const [nobReviewMeta, setNobReviewMeta] = useState<{
+    disciplineName: string | null;
+    topicName: string | null;
+    previousAttemptsCount: number;
+    previousErrorsCount: number;
+  }>({
+    disciplineName: null,
+    topicName: null,
+    previousAttemptsCount: 0,
+    previousErrorsCount: 0,
+  });
 
   // === ESTADOS DA TESOURINHA (QUESTÕES) ===
   const [crossedOut, setCrossedOut] = useState<Record<string, boolean>>({});
@@ -95,8 +113,10 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     document.body.classList.add('global-modal-open');
 
     const handleBackAction = () => {
+      if (consumeNobVoiceBack()) return;
       // Se a tela de análise detalhada estiver aberta, fecha apenas ela!
       if (isAnalyzingRef.current) {
+        setNobReviewEntry(null);
         setIsAnalyzing(false);
       } else {
         // Se estiver no placar ou no player normal, sai do Simulado
@@ -241,7 +261,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
           finalMix = [...baseMix, ...extraAttention].map((q: any) => ({
             id: q.id, type: q.type, 
             content: parseContent(q.content), 
-            is_attention: q.isAttention, topic_id: q.topicId
+            is_attention: q.isAttention, discipline_id: q.disciplineId, topic_id: q.topicId
           }));
 
           setItems(finalMix);
@@ -276,7 +296,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
           let finalData = data.map((q: any) => ({
              id: q.id, type: q.type, 
              content: parseContent(q.content), 
-             is_attention: q.isAttention, topic_id: q.topicId
+             is_attention: q.isAttention, discipline_id: q.disciplineId, topic_id: q.topicId
           }));
           
           if (fType === 'custom_list' && typeof fId === 'string') {
@@ -608,6 +628,96 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
     onReviewFlashcard: handleReviewFlashcard,
   });
 
+  useEffect(() => {
+    if (!isAnalyzing) setNobReviewEntry(null);
+  }, [isAnalyzing, analysisPage]);
+
+  useEffect(() => {
+    if (!nobReviewEntry?.item?.id) return;
+    let cancelled = false;
+
+    const item = nobReviewEntry.item;
+    const isQ = item.type !== 'flashcard';
+
+    Promise.all([
+      resolveContextHierarchyNames({
+        disciplineId: item.discipline_id,
+        topicId: item.topic_id,
+      }),
+      isQ ? fetchQuestionAttemptStats(item.id) : Promise.resolve({ previousAttemptsCount: 0, previousErrorsCount: 0 }),
+    ]).then(([names, stats]) => {
+      if (cancelled) return;
+      setNobReviewMeta({
+        disciplineName: names.disciplineName,
+        topicName: names.topicName,
+        previousAttemptsCount: stats.previousAttemptsCount,
+        previousErrorsCount: stats.previousErrorsCount,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [nobReviewEntry?.item?.id, nobReviewEntry?.item?.discipline_id, nobReviewEntry?.item?.topic_id, nobReviewEntry?.item?.type]);
+
+  const nobReviewContext = useMemo<NobTutorContext | null>(() => {
+    if (!isAnalyzing || !nobReviewEntry?.item) return null;
+    const item = nobReviewEntry.item;
+    const resp = nobReviewEntry.response;
+    const isFlash = item.type === 'flashcard';
+
+    if (isFlash) {
+      return {
+        itemId: item.id,
+        itemKind: 'flashcard',
+        sourcePlayer: 'simulado_review',
+        disciplineId: item.discipline_id ?? null,
+        disciplineName: nobReviewMeta.disciplineName,
+        topicId: item.topic_id ?? null,
+        topicName: nobReviewMeta.topicName,
+        front: item.content?.front || '',
+        back: item.content?.back || '',
+        isAnswered: true,
+        isCardFlipped: true,
+      };
+    }
+
+    return {
+      itemId: item.id,
+      itemKind: item.type === 'true_false' ? 'true_false' : 'multiple_choice',
+      sourcePlayer: 'simulado_review',
+      disciplineId: item.discipline_id ?? null,
+      disciplineName: nobReviewMeta.disciplineName,
+      topicId: item.topic_id ?? null,
+      topicName: nobReviewMeta.topicName,
+      prompt: item.content?.prompt || '',
+      options: item.content?.options || [],
+      correctAnswer: item.content?.correct_answer || [],
+      explanation: item.content?.explanation || '',
+      isAnswered: true,
+      selectedAnswer: resp?.option ?? null,
+      wasCorrect: typeof resp?.isCorrect === 'boolean' ? resp.isCorrect : null,
+      previousAttemptsCount: nobReviewMeta.previousAttemptsCount,
+      previousErrorsCount: nobReviewMeta.previousErrorsCount,
+    };
+  }, [isAnalyzing, nobReviewEntry, nobReviewMeta]);
+
+  const handleNobReviewExplanationUpdated = useCallback((updatedExplanationHtml: string, itemId: string) => {
+    const formatted = parsePlayerContent({ explanation: updatedExplanationHtml }, false).explanation || updatedExplanationHtml;
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === itemId
+          ? { ...item, content: { ...item.content, explanation: formatted } }
+          : item
+      )
+    );
+    setNobReviewEntry((prev) =>
+      prev && prev.item.id === itemId
+        ? { ...prev, item: { ...prev.item, content: { ...prev.item.content, explanation: formatted } } }
+        : prev
+    );
+  }, []);
+
   const formatTime = (ms: number) => {
     const totalSeconds = Math.floor(ms / 1000);
     const minutes = Math.floor(totalSeconds / 60);
@@ -736,9 +846,20 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                          {isQ ? <Target size={12} className="md:w-[14px] md:h-[14px]"/> : <Zap size={12} className="md:w-[14px] md:h-[14px]"/>} 
                          <span className="hidden md:inline">Item Original</span> {index + 1}
                        </span>
-                       <span data-status={statusKey} className={`rk-an-status-pill font-bold text-[10px] md:text-xs uppercase px-2.5 md:px-3 py-1 rounded-full border transition-colors shadow-sm ${statusKey === 'skipped' ? (isLight ? 'bg-fundo text-opaco border-borda' : 'bg-white/5 text-[#8197a4] border-white/10') : statusKey === 'doubt' ? (isLight ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20') : (isLight ? 'bg-red-50 text-red-600 border-red-200' : 'bg-red-500/10 text-red-500 border-red-500/20')}`}>
-                         {statusKey === 'skipped' ? 'Não Respondida' : statusKey === 'doubt' ? 'Dúvida' : 'Errou'}
-                       </span>
+                       <div className="flex items-center gap-2">
+                         <NobVoiceTriggerButton
+                           compact
+                           active={nobReviewEntry?.item?.id === item.id}
+                           onClick={() =>
+                             setNobReviewEntry((prev) =>
+                               prev?.item?.id === item.id ? null : { item, response }
+                             )
+                           }
+                         />
+                         <span data-status={statusKey} className={`rk-an-status-pill font-bold text-[10px] md:text-xs uppercase px-2.5 md:px-3 py-1 rounded-full border transition-colors shadow-sm ${statusKey === 'skipped' ? (isLight ? 'bg-fundo text-opaco border-borda' : 'bg-white/5 text-[#8197a4] border-white/10') : statusKey === 'doubt' ? (isLight ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20') : (isLight ? 'bg-red-50 text-red-600 border-red-200' : 'bg-red-500/10 text-red-500 border-red-500/20')}`}>
+                           {statusKey === 'skipped' ? 'Não Respondida' : statusKey === 'doubt' ? 'Dúvida' : 'Errou'}
+                         </span>
+                       </div>
                     </div>
 
                     <div className="p-5 md:p-8">
@@ -795,6 +916,16 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
             {renderPagination()}
           </div>
         </main>
+
+        {nobReviewContext && (
+          <NobVoiceTutor
+            key={nobReviewContext.itemId}
+            isOpen={true}
+            onClose={() => setNobReviewEntry(null)}
+            context={nobReviewContext}
+            onExplanationUpdated={handleNobReviewExplanationUpdated}
+          />
+        )}
       </div>
     );
   }

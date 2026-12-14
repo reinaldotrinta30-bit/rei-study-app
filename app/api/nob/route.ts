@@ -86,7 +86,17 @@ async function autoDiscoverLatestGemini(apiKey: string) {
   }
 }
 
-async function callGemini(systemInstruction: string, messages: any[], modelOverride?: string) {
+interface NobGenerationOptions {
+  temperature?: number;
+  maxOutputTokens?: number;
+}
+
+async function callGemini(
+  systemInstruction: string,
+  messages: any[],
+  modelOverride?: string,
+  genOptions?: NobGenerationOptions
+) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) throw new Error("Chave do Gemini ausente.");
 
@@ -106,10 +116,17 @@ async function callGemini(systemInstruction: string, messages: any[], modelOverr
     };
   });
 
+  const generationConfig: Record<string, any> = {
+    temperature: typeof genOptions?.temperature === 'number' ? genOptions.temperature : 0.7,
+  };
+  if (typeof genOptions?.maxOutputTokens === 'number') {
+    generationConfig.maxOutputTokens = genOptions.maxOutputTokens;
+  }
+
   const payload = {
     system_instruction: { parts: [{ text: systemInstruction }] },
     contents: contents,
-    generationConfig: { temperature: 0.7 }
+    generationConfig
   };
 
   console.log(`📡 [NOB] Enviando requisição para o Google Gemini (${targetModel})...`);
@@ -141,10 +158,59 @@ async function callGemini(systemInstruction: string, messages: any[], modelOverr
   return data.candidates[0].content.parts[0].text;
 }
 
+async function openGeminiStream(
+  systemInstruction: string,
+  messages: any[],
+  modelOverride?: string,
+  genOptions?: NobGenerationOptions
+): Promise<Response> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) throw new Error("Chave do Gemini ausente.");
+
+  const targetModel = modelOverride || await autoDiscoverLatestGemini(apiKey);
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:streamGenerateContent?alt=sse`;
+
+  const contents = messages.map(msg => ({
+    role: msg.role === 'nob' ? 'model' : 'user',
+    parts: [{ text: msg.text }]
+  }));
+
+  const generationConfig: Record<string, any> = {
+    temperature: typeof genOptions?.temperature === 'number' ? genOptions.temperature : 0.7,
+  };
+  if (typeof genOptions?.maxOutputTokens === 'number') {
+    generationConfig.maxOutputTokens = genOptions.maxOutputTokens;
+  }
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey
+    },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: systemInstruction }] },
+      contents,
+      generationConfig
+    })
+  });
+
+  if (!response.ok || !response.body) {
+    const rawErr = await response.text().catch(() => '');
+    throw new Error(`Recusa do Google Stream: ${rawErr}`);
+  }
+  return response;
+}
+
 // ============================================================================
 // 2. INTEGRAÇÃO COM OPENAI / GROQ (Motores OpenAI-Compatible)
 // ============================================================================
-async function callOpenAICompatible(provider: 'openai' | 'groq', systemInstruction: string, messages: any[]) {
+async function callOpenAICompatible(
+  provider: 'openai' | 'groq',
+  systemInstruction: string,
+  messages: any[],
+  genOptions?: NobGenerationOptions
+) {
   const isGroq = provider === 'groq';
   const apiKey = isGroq ? process.env.GROQ_API_KEY : process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error(`Chave da ${provider.toUpperCase()} ausente.`);
@@ -160,23 +226,147 @@ async function callOpenAICompatible(provider: 'openai' | 'groq', systemInstructi
     }))
   ];
 
+  const bodyPayload: Record<string, any> = {
+    model: model,
+    messages: formattedMessages,
+    temperature: typeof genOptions?.temperature === 'number' ? genOptions.temperature : 0.7
+  };
+  if (typeof genOptions?.maxOutputTokens === 'number') {
+    bodyPayload.max_tokens = genOptions.maxOutputTokens;
+  }
+
   const response = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`
     },
-    body: JSON.stringify({
-      model: model,
-      messages: formattedMessages,
-      temperature: 0.7
-    })
+    body: JSON.stringify(bodyPayload)
   });
 
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || `Erro no ${provider}`);
 
   return data.choices[0].message.content;
+}
+
+async function openOpenAICompatibleStream(
+  provider: 'openai' | 'groq',
+  systemInstruction: string,
+  messages: any[],
+  genOptions?: NobGenerationOptions
+): Promise<Response> {
+  const isGroq = provider === 'groq';
+  const apiKey = isGroq ? process.env.GROQ_API_KEY : process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error(`Chave da ${provider.toUpperCase()} ausente.`);
+
+  const url = isGroq ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
+  const model = isGroq ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini';
+
+  const formattedMessages = [
+    { role: 'system', content: systemInstruction },
+    ...messages.map(msg => ({
+      role: msg.role === 'nob' ? 'assistant' : 'user',
+      content: msg.text
+    }))
+  ];
+
+  const bodyPayload: Record<string, any> = {
+    model,
+    messages: formattedMessages,
+    temperature: typeof genOptions?.temperature === 'number' ? genOptions.temperature : 0.7,
+    stream: true
+  };
+  if (typeof genOptions?.maxOutputTokens === 'number') {
+    bodyPayload.max_tokens = genOptions.maxOutputTokens;
+  }
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`
+    },
+    body: JSON.stringify(bodyPayload)
+  });
+
+  if (!response.ok || !response.body) {
+    const rawErr = await response.text().catch(() => '');
+    throw new Error(rawErr || `Erro no stream ${provider}`);
+  }
+  return response;
+}
+
+function buildNormalizedSseResponse(
+  upstreamResponse: Response,
+  format: 'gemini' | 'openai',
+  headers: Record<string, string>
+): Response {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder('utf-8');
+
+  const readable = new ReadableStream({
+    async start(controller) {
+      const reader = upstreamResponse.body!.getReader();
+      let buffer = '';
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) continue;
+            const payload = line.slice(5).trim();
+            if (!payload || payload === '[DONE]') continue;
+
+            try {
+              const parsed = JSON.parse(payload);
+              let delta = '';
+              if (format === 'gemini') {
+                const parts = parsed?.candidates?.[0]?.content?.parts;
+                if (Array.isArray(parts)) {
+                  delta = parts.map((p: any) => p.text || '').join('');
+                }
+              } else {
+                delta = parsed?.choices?.[0]?.delta?.content || '';
+              }
+
+              if (delta) {
+                controller.enqueue(
+                  encoder.encode(`data: ${JSON.stringify({ delta })}\n\n`)
+                );
+              }
+            } catch {
+              // Ignora linhas parciais/keepalive
+            }
+          }
+        }
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      } catch (err: any) {
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify({ error: err?.message || 'Erro no stream' })}\n\n`)
+        );
+      } finally {
+        controller.close();
+      }
+    }
+  });
+
+  return new Response(readable, {
+    status: 200,
+    headers: {
+      ...headers,
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+    },
+  });
 }
 
 // ============================================================================
@@ -193,24 +383,41 @@ const corsHeaders = {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { messages, contextName, provider = 'gemini', files } = body;
+    const {
+      messages,
+      contextName,
+      provider = 'gemini',
+      files,
+      systemInstructionOverride,
+      skipRag = false,
+      temperature,
+      maxOutputTokens,
+      stream = false,
+    } = body;
 
     if (!messages || messages.length === 0) {
       return NextResponse.json({ error: "O histórico de mensagens está vazio." }, { status: 400, headers: corsHeaders });
     }
 
-    // A Personalidade e Diretriz do Nob
-    const systemInstruction = `
+    const genOptions: NobGenerationOptions = {
+      temperature: typeof temperature === 'number' ? temperature : undefined,
+      maxOutputTokens: typeof maxOutputTokens === 'number' ? maxOutputTokens : undefined,
+    };
+
+    // A Personalidade e Diretriz do Nob (ou diretriz customizada do Tutor por Voz)
+    const systemInstruction = (typeof systemInstructionOverride === 'string' && systemInstructionOverride.trim().length > 0)
+      ? systemInstructionOverride
+      : `
       Você é Nob (Nobreza), a Inteligência Artificial e mentor de estudos oficial da plataforma StudyKing.
       Sua comunicação deve ser elegante, direta, estratégica e encorajadora. Você atende a concurseiros e estudantes de alto desempenho.
       Formate suas respostas usando Markdown limpo, destacando termos importantes em negrito.
       
       DIRETRIZES DE FORMATAÇÃO MATEMÁTICA E CIENTÍFICA (MUITO IMPORTANTE):
-      1. Você DEVE usar a sintaxe KaTeX/LaTeX para toda e qualquer representação matemática, física ou química.
-      2. Para fórmulas em bloco (que devem ficar isoladas no centro da tela), envolva o código com duplo cifrão. Exemplo: $$x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}$$
-      3. Para fórmulas inline (no meio de uma frase), envolva o código com um único cifrão. Exemplo: A energia é calculada por $E=mc^2$.
-      4. NUNCA use formatação comum para frações, raízes ou potências (como x^2 ou 1/2). Use SEMPRE a notação LaTeX equivalente ($x^2$, $\\frac{1}{2}$).
-      5. EXTRAÇÃO DE PROVAS: Se você estiver lendo o texto de um PDF ou arquivo importado e perceber que uma questão exige a análise de uma figura, imagem, gráfico ou tirinha que você não consegue ver, insira a tag exata [IMAGEM_PENDENTE] no local onde a imagem deveria estar. Não tente adivinhar a imagem.
+1. Você DEVE usar a sintaxe KaTeX/LaTeX para toda e qualquer representação matemática, física ou química.
+2. Para fórmulas em bloco (que devem ficar isoladas no centro da tela), envolva o código com duplo cifrão. Exemplo: $$x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}$$
+3. Para fórmulas inline (no meio de uma frase), envolva o código com um único cifrão. Exemplo: A energia é calculada por $E=mc^2$.
+4. NUNCA use formatação comum para frações, raízes ou potências (como x^2 ou 1/2). Use SEMPRE a notação LaTeX equivalente ($x^2$, $\\frac{1}{2}$).
+5. EXTRAÇÃO DE PROVAS: Se você estiver lendo o texto de um PDF ou arquivo importado e perceber que uma questão exige a análise de uma figura, imagem, gráfico ou tirinha que você não consegue ver, insira a tag exata [IMAGEM_PENDENTE] no local onde a imagem deveria estar. Não tente adivinhar a imagem.
       
       O CONTEXTO ATUAL DO USUÁRIO NO SISTEMA É: "${contextName}".
       Se o contexto não for "Modo Livre", relacione sua explicação, exemplos e diretrizes para essa matéria/tópico específico sempre que possível.
@@ -337,7 +544,7 @@ export async function POST(req: Request) {
     // =======================================================================
     // RESGATE SEMÂNTICO (RAG) - Buscando na Memória Infinita do Supabase
     // =======================================================================
-    try {
+    if (!skipRag) try {
       const geminiKey = process.env.GEMINI_API_KEY?.trim();
       const lastUserMessage = processedMessages.filter((m: any) => m.role === 'user').pop();
       
@@ -380,7 +587,7 @@ export async function POST(req: Request) {
     // =======================================================================
     // TELEMETRIA COGNITIVA (Leitura Dinâmica do Perfil do Aluno)
     // =======================================================================
-    try {
+    if (!skipRag) try {
       const { data: statsData } = await supabase
         .from('user_stats')
         .select('cognitive_profile')
@@ -401,18 +608,42 @@ export async function POST(req: Request) {
     }
     // =======================================================================
 
+    // Caminho de Streaming SSE (usado pelo Tutor por Voz para falar por frase em tempo real)
+    if (stream) {
+      try {
+        if (provider === 'openai' || provider === 'groq') {
+          const upstream = await openOpenAICompatibleStream(provider, systemInstruction, processedMessages, genOptions);
+          return buildNormalizedSseResponse(upstream, 'openai', corsHeaders);
+        } else if (provider === 'gemini_lite') {
+          const upstream = await openGeminiStream(systemInstruction, processedMessages, 'gemini-3.5-flash-lite', genOptions);
+          return buildNormalizedSseResponse(upstream, 'gemini', corsHeaders);
+        } else {
+          const upstream = await openGeminiStream(systemInstruction, processedMessages, undefined, genOptions);
+          return buildNormalizedSseResponse(upstream, 'gemini', corsHeaders);
+        }
+      } catch (streamPrimaryErr: any) {
+        console.error(`Falha no stream ${provider}:`, streamPrimaryErr.message);
+        try {
+          const fallbackStream = await openGeminiStream(systemInstruction, processedMessages, 'gemini-3.5-flash-lite', genOptions);
+          return buildNormalizedSseResponse(fallbackStream, 'gemini', corsHeaders);
+        } catch {
+          // Se o stream de fallback também falhar, cai para o caminho JSON clássico abaixo
+        }
+      }
+    }
+
     let responseText = "";
     let providerUsed = provider;
 
     try {
       if (provider === 'openai' || provider === 'groq') {
-        responseText = await callOpenAICompatible(provider, systemInstruction, processedMessages);
+        responseText = await callOpenAICompatible(provider, systemInstruction, processedMessages, genOptions);
       } else if (provider === 'gemini_lite') {
         // Se o usuário selecionou o Lite manualmente no menu
-        responseText = await callGemini(systemInstruction, processedMessages, 'gemini-3.5-flash-lite');
+        responseText = await callGemini(systemInstruction, processedMessages, 'gemini-3.5-flash-lite', genOptions);
       } else {
         // Padrão: Usa o Auto-Discovery para pegar o modelo Flash mais potente
-        responseText = await callGemini(systemInstruction, processedMessages);
+        responseText = await callGemini(systemInstruction, processedMessages, undefined, genOptions);
       }
     } catch (primaryError: any) {
       console.error(`Falha no provedor ${provider}:`, primaryError.message);
@@ -420,7 +651,7 @@ export async function POST(req: Request) {
       // Fallback Universal: Se QUALQUER provedor falhar (inclusive o Gemini principal congestionado),
       // força a requisição para a versão leve e gratuita como último recurso.
       console.log("Acionando modo de emergência: Redirecionando para o Gemini 3.5 Flash Lite...");
-      responseText = await callGemini(systemInstruction, processedMessages, 'gemini-3.5-flash-lite');
+      responseText = await callGemini(systemInstruction, processedMessages, 'gemini-3.5-flash-lite', genOptions);
       providerUsed = 'gemini-3.5-flash-lite (fallback)';
     }
 

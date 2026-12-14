@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { ArrowLeft, Zap, RotateCcw, AlertCircle, Loader2, BarChart, CheckCircle2, XCircle, Clock, HelpCircle, Bookmark, BookmarkPlus, X, FolderOpen, FastForward, Pencil } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { calculateNextReview } from '../utils/algorithms';
@@ -16,6 +16,9 @@ import PlayerJumpBar from './PlayerJumpBar';
 import StudioCreator from './StudioCreator';
 import { parsePlayerContent } from '../utils/parsePlayerContent';
 import { recordGamifiedProgressStep } from '../utils/gamificationEngine';
+import NobVoiceTutor, { NobVoiceTriggerButton, consumeNobVoiceBack } from './NobVoiceTutor';
+import { NobTutorContext } from '../utils/nobQuestionTutor';
+import { resolveContextHierarchyNames } from '../utils/nobTutorActions';
 
 interface FlashcardPlayerProps {
   onExit: () => void;
@@ -56,6 +59,16 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
   const lastHeaderTapRef = useRef<number>(0);
   const [editingContext, setEditingContext] = useState<any>(null);
   const isEditingRef = useRef(false);
+
+  // === NOB TUTOR POR VOZ ===
+  const [isNobVoiceOpen, setIsNobVoiceOpen] = useState(false);
+  const [nobMeta, setNobMeta] = useState<{
+    disciplineName: string | null;
+    topicName: string | null;
+  }>({
+    disciplineName: null,
+    topicName: null,
+  });
 
   useEffect(() => {
     isEditingRef.current = !!editingContext;
@@ -155,6 +168,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
       try {
         const { App } = await import('@capacitor/app');
         nativeListener = await App.addListener('backButton', () => {
+  if (consumeNobVoiceBack()) return;
   if (isEditingRef.current) return;
   handleSafeClose();
 });
@@ -240,6 +254,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
             type: q.type,
             content: parseContent(q.content),
             is_attention: q.isAttention,
+            discipline_id: q.disciplineId,
             topic_id: q.topicId
           })));
           setStartTime(Date.now());
@@ -295,7 +310,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
           
           const mixData = allFetchedItems.sort(() => Math.random() - 0.5);
           // APLICAÇÃO DO TRADUTOR NO MISTO
-          setItems(mixData.map(q => ({ id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, topic_id: q.topicId })));
+          setItems(mixData.map(q => ({ id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, discipline_id: q.disciplineId, topic_id: q.topicId })));
           setStartTime(Date.now());
           setIsLoading(false);
           return;
@@ -304,7 +319,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
         if (!skipDefaultQuery) {
           const data = await database.get('questions').query(...qConditions).fetch();
           // APLICAÇÃO DO TRADUTOR NA LEITURA PADRÃO
-          let finalData = data.map((q: any) => ({ id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, topic_id: q.topicId }));
+          let finalData = data.map((q: any) => ({ id: q.id, type: q.type, content: parseContent(q.content), is_attention: q.isAttention, discipline_id: q.disciplineId, topic_id: q.topicId }));
           
           if (fType === 'custom_list' && typeof fId === 'string') {
             const idArray = fId.split(',');
@@ -324,6 +339,40 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
 
   const currentItem = items[currentIndex];
   const progress = items.length > 0 ? ((currentIndex + 1) / items.length) * 100 : 0;
+
+  useEffect(() => {
+    if (!isNobVoiceOpen || !currentItem?.id) return;
+    let cancelled = false;
+
+    resolveContextHierarchyNames({
+      disciplineId: currentItem.discipline_id,
+      topicId: currentItem.topic_id,
+    }).then((names) => {
+      if (cancelled) return;
+      setNobMeta(names);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isNobVoiceOpen, currentItem?.id, currentItem?.discipline_id, currentItem?.topic_id]);
+
+  const nobTutorContext = useMemo<NobTutorContext | null>(() => {
+    if (!currentItem) return null;
+    return {
+      itemId: currentItem.id,
+      itemKind: 'flashcard',
+      sourcePlayer: 'flashcard',
+      disciplineId: currentItem.discipline_id ?? null,
+      disciplineName: nobMeta.disciplineName,
+      topicId: currentItem.topic_id ?? null,
+      topicName: nobMeta.topicName,
+      front: currentItem.content?.front || '',
+      back: currentItem.content?.back || '',
+      isAnswered: isFlipped,
+      isCardFlipped: isFlipped,
+    };
+  }, [currentItem, isFlipped, nobMeta]);
 
   // === CIRURGIA 2: Alternar Status de Atenção (Offline) ===
   const toggleAttention = async () => {
@@ -830,21 +879,32 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
               
               {/* NAV BAR: PULAR / ANTERIOR (Inserido diretamente acima do Card, sem quebrar o layout) */}
            <div className="rk-flashcard-nav w-full flex items-center justify-between mb-4 px-2">
-                {currentIndex > 0 ? (
-                   <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
-                      <ArrowLeft size={14}/> <span className="hidden md:inline">Anterior</span>
-                   </button>
-                ) : <div/>}
+                <div className="flex-1 flex justify-start">
+                  {currentIndex > 0 && (
+                     <button onClick={handlePrevious} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                        <ArrowLeft size={14}/> <span className="hidden md:inline">Anterior</span>
+                     </button>
+                  )}
+                </div>
+
+                <div className="flex justify-center">
+                  <NobVoiceTriggerButton
+                    active={isNobVoiceOpen}
+                    onClick={() => setIsNobVoiceOpen((prev) => !prev)}
+                  />
+                </div>
                 
-                {currentIndex < items.length - 1 ? (
-                   <button onClick={handleSkip} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
-                      <span className="hidden md:inline">Pular / Próxima</span><span className="md:hidden">Pular</span>
-                   </button>
-                ) : (
-                   <button onClick={finishSession} className={`text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${theme === 'light' ? 'text-orange-600 hover:text-orange-700' : 'text-orange-400 hover:text-orange-300'}`}>
-                      Finalizar <CheckCircle2 size={14}/>
-                   </button>
-                )}
+                <div className="flex-1 flex justify-end">
+                  {currentIndex < items.length - 1 ? (
+                     <button onClick={handleSkip} className="text-opaco hover:text-texto text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                        <span className="hidden md:inline">Pular / Próxima</span><span className="md:hidden">Pular</span>
+                     </button>
+                  ) : (
+                     <button onClick={finishSession} className={`text-xs md:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${theme === 'light' ? 'text-orange-600 hover:text-orange-700' : 'text-orange-400 hover:text-orange-300'}`}>
+                        Finalizar <CheckCircle2 size={14}/>
+                     </button>
+                  )}
+                </div>
               </div>
 
               {/* ÁREA DO PAN GESTURE - CONTAINER PRINCIPAL */}
@@ -1007,6 +1067,15 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
             />
           </div>
         </div>
+      )}
+
+      {/* TUTOR POR VOZ DO NOB (MODO PROVA ORAL -> DIÁLOGO LIVRE AO VIRAR) */}
+      {nobTutorContext && !editingContext && (
+        <NobVoiceTutor
+          isOpen={isNobVoiceOpen}
+          onClose={() => setIsNobVoiceOpen(false)}
+          context={nobTutorContext}
+        />
       )}
 
       {/* OVERLAY DE EDIÇÃO RÁPIDA */}

@@ -1,0 +1,800 @@
+'use client';
+
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  Mic,
+  Square,
+  Loader2,
+  X,
+  MessageSquareText,
+  ChevronDown,
+  Send,
+  WifiOff,
+  Headphones,
+  Sparkles,
+  AlertCircle,
+  RotateCcw,
+} from 'lucide-react';
+import {
+  NOB_MODE_META,
+  NOB_PROVIDER_OPTIONS,
+  NobProvider,
+  NobTutorContext,
+  NobTutorMessage,
+  NobTutorMode,
+  resolveNobTutorMode,
+} from '../utils/nobQuestionTutor';
+import {
+  NobVoiceEngine,
+  NobVoiceError,
+  NobVoicePreferences,
+  NobVoiceState,
+  createNobVoiceEngine,
+  loadNobVoicePreferences,
+  saveNobVoicePreferences,
+} from '../utils/nobVoiceEngine';
+import { setPlayerSoundMutedByVoice } from '../utils/playerSkins';
+import NobTutorDbActions from './NobTutorDbActions';
+
+// ============================================================================
+// PILHA DE BACK BUTTON (ANDROID / CAPACITOR) COMPARTILHADA COM OS PLAYERS
+// ============================================================================
+
+let activeNobBackConsumer: (() => boolean) | null = null;
+
+/**
+ * Permite que os players (Etapa 4) consultem no listener do `@capacitor/app`
+ * se o Tutor por Voz do NOB consumiu o gesto/botão Voltar (fechando a gaveta
+ * ou o mini-dock antes de fechar o player).
+ */
+export function consumeNobVoiceBack(): boolean {
+  if (!activeNobBackConsumer) return false;
+  return activeNobBackConsumer();
+}
+
+// ============================================================================
+// BOTÃO ULTRA-DISCRETO PARA O CABEÇALHO/TOOLBAR DOS PLAYERS (Usado na Etapa 4)
+// ============================================================================
+
+export interface NobVoiceTriggerButtonProps {
+  active: boolean;
+  onClick: () => void;
+  title?: string;
+  compact?: boolean;
+  className?: string;
+}
+
+export function NobVoiceTriggerButton({
+  active,
+  onClick,
+  title = 'Tutor por Voz NOB',
+  compact = false,
+  className = '',
+}: NobVoiceTriggerButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-active={active ? 'true' : 'false'}
+      title={title}
+      aria-label={title}
+      className={`rk-vt-trigger inline-flex items-center justify-center gap-1.5 rounded-lg border transition-all cursor-pointer select-none ${
+        compact ? 'h-8 px-2 text-[11px]' : 'h-8 px-2.5 text-xs'
+      } font-bold ${
+        active
+          ? 'bg-[#00a8e1]/20 border-[#00a8e1] text-[#00a8e1] shadow-[0_0_12px_rgba(0,168,225,0.28)]'
+          : 'bg-fundo/60 border-borda text-opaco hover:text-[#00a8e1] hover:border-[#00a8e1]/45 hover:bg-[#00a8e1]/10'
+      } ${className}`}
+    >
+      <Mic size={14} className={active ? 'animate-pulse' : ''} />
+      {!compact && <span className="hidden sm:inline">NOB</span>}
+    </button>
+  );
+}
+
+// ============================================================================
+// COMPONENTE PRINCIPAL: ORBE / MINI-DOCK FLUTUANTE + GAVETA SOB DEMANDA
+// ============================================================================
+
+export interface NobVoiceDrawerActionsParams {
+  messages: NobTutorMessage[];
+  context: NobTutorContext;
+  provider: NobProvider;
+  isBusy: boolean;
+}
+
+export interface NobVoiceTutorProps {
+  isOpen: boolean;
+  onClose: () => void;
+  context: NobTutorContext;
+  /**
+   * Override opcional das ações no rodapé da gaveta.
+   * Quando omitido, usa automaticamente NobTutorDbActions (Anexar ao Comentário / Virar Flashcard).
+   */
+  renderDrawerActions?: (params: NobVoiceDrawerActionsParams) => React.ReactNode;
+  onExplanationUpdated?: (updatedExplanationHtml: string, itemId: string) => void;
+  onFlashcardCreated?: (newCardId: string) => void;
+  onAudioActivityChange?: (active: boolean) => void;
+}
+
+export default function NobVoiceTutor({
+  isOpen,
+  onClose,
+  context,
+  renderDrawerActions,
+  onExplanationUpdated,
+  onFlashcardCreated,
+  onAudioActivityChange,
+}: NobVoiceTutorProps) {
+  const engineRef = useRef<NobVoiceEngine | null>(null);
+  const activeItemIdRef = useRef<string>(context.itemId);
+  const hadGlobalModalRef = useRef<boolean>(false);
+  const transcriptEndRef = useRef<HTMLDivElement>(null);
+
+  const [voiceState, setVoiceState] = useState<NobVoiceState>('idle');
+  const [mode, setMode] = useState<NobTutorMode>(() => resolveNobTutorMode(context));
+  const [messages, setMessages] = useState<NobTutorMessage[]>([]);
+  const [partialTranscript, setPartialTranscript] = useState('');
+  const [errorInfo, setErrorInfo] = useState<NobVoiceError | null>(null);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
+
+  // Gaveta fechada por padrão (zero poluição visual)
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [typedInput, setTypedInput] = useState('');
+  const [modeToast, setModeToast] = useState<string | null>(null);
+
+  const [prefs, setPrefs] = useState<NobVoicePreferences>(() => loadNobVoicePreferences());
+
+  // Ref de estados para o interceptador do botão Voltar sem recriar listeners
+  const backStateRef = useRef({ isOpen, isDrawerOpen, onClose });
+  useEffect(() => {
+    backStateRef.current = { isOpen, isDrawerOpen, onClose };
+  }, [isOpen, isDrawerOpen, onClose]);
+
+  // Monitora conectividade online/offline em tempo real
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => {
+      setIsOffline(false);
+      setErrorInfo((prev) => (prev?.code === 'offline' ? null : prev));
+    };
+    const handleOffline = () => {
+      setIsOffline(true);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Sincroniza preferências salvas no SettingsModal ou na própria gaveta
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePrefsUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<NobVoicePreferences>).detail;
+      if (!detail) return;
+      setPrefs(detail);
+      engineRef.current?.updatePreferences(detail);
+    };
+    window.addEventListener('reino_nob_voice_prefs_updated', handlePrefsUpdate);
+    return () => window.removeEventListener('reino_nob_voice_prefs_updated', handlePrefsUpdate);
+  }, []);
+
+  // Ciclo de vida do Motor de Voz quando abre/fecha
+  useEffect(() => {
+    if (!isOpen) {
+      if (engineRef.current) {
+        void engineRef.current.dispose();
+        engineRef.current = null;
+      }
+      setPlayerSoundMutedByVoice(false);
+      onAudioActivityChange?.(false);
+      setVoiceState('idle');
+      setMessages([]);
+      setPartialTranscript('');
+      setErrorInfo(null);
+      setIsDrawerOpen(false);
+      setTypedInput('');
+      setModeToast(null);
+      return;
+    }
+
+    const currentPrefs = loadNobVoicePreferences();
+    setPrefs(currentPrefs);
+    activeItemIdRef.current = context.itemId;
+    setMode(resolveNobTutorMode(context));
+
+    const engine = createNobVoiceEngine(
+      context,
+      {
+        onStateChange: (nextState) => {
+          setVoiceState(nextState);
+          if (nextState !== 'error') {
+            setErrorInfo(null);
+          }
+        },
+        onPartialTranscript: (partial) => {
+          setPartialTranscript(partial);
+        },
+        onMessagesChange: (nextMessages) => {
+          setMessages(nextMessages);
+        },
+        onModeChange: (nextMode, prevMode) => {
+          setMode(nextMode);
+          if (prevMode !== nextMode && nextMode === 'dialogo_livre') {
+            setModeToast('Diálogo Livre liberado');
+            setTimeout(() => setModeToast(null), 2800);
+          }
+        },
+        onAudioActivityChange: (active) => {
+          setPlayerSoundMutedByVoice(active);
+          onAudioActivityChange?.(active);
+        },
+        onError: (err) => {
+          setErrorInfo(err);
+        },
+      },
+      currentPrefs
+    );
+
+    engineRef.current = engine;
+
+    return () => {
+      void engine.dispose();
+      if (engineRef.current === engine) {
+        engineRef.current = null;
+      }
+      setPlayerSoundMutedByVoice(false);
+      onAudioActivityChange?.(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  // Atualização ao vivo do contexto (mesmo item) OU encerramento automático (troca de questão/flashcard)
+  useEffect(() => {
+    if (!isOpen || !engineRef.current) return;
+
+    if (activeItemIdRef.current !== context.itemId) {
+      activeItemIdRef.current = context.itemId;
+      void engineRef.current.dispose();
+      engineRef.current = null;
+      setPlayerSoundMutedByVoice(false);
+      onAudioActivityChange?.(false);
+      setIsDrawerOpen(false);
+      onClose();
+      return;
+    }
+
+    engineRef.current.updateContext(context);
+  }, [
+    isOpen,
+    context,
+    context.itemId,
+    context.isAnswered,
+    context.selectedAnswer,
+    context.wasCorrect,
+    context.isCardFlipped,
+    context.explanation,
+    onClose,
+    onAudioActivityChange,
+  ]);
+
+  // Scroll automático da transcrição na gaveta
+  useEffect(() => {
+    if (isDrawerOpen) {
+      transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, partialTranscript, isDrawerOpen]);
+
+  // Integração segura com Botão/Gesto Voltar (Android + Browser + Escape)
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+
+    hadGlobalModalRef.current = document.body.classList.contains('global-modal-open');
+    if (!hadGlobalModalRef.current) {
+      document.body.classList.add('global-modal-open');
+    }
+
+    // Empurra um marco discreto para capturar o gesto Voltar sem derrubar o Player abaixo
+    window.history.pushState({ nobVoiceLayer: true }, '');
+
+    const consumeLayer = (): boolean => {
+      const s = backStateRef.current;
+      if (!s.isOpen) return false;
+      if (s.isDrawerOpen) {
+        setIsDrawerOpen(false);
+        return true;
+      }
+      s.onClose();
+      return true;
+    };
+
+    activeNobBackConsumer = consumeLayer;
+
+    // Fase de captura (true) intercepta antes do listener popstate do Player
+    const handlePopState = (e: PopStateEvent) => {
+      const s = backStateRef.current;
+      if (!s.isOpen) return;
+
+      e.stopImmediatePropagation();
+
+      if (s.isDrawerOpen) {
+        setIsDrawerOpen(false);
+        setTimeout(() => {
+          if (backStateRef.current.isOpen) {
+            window.history.pushState({ nobVoiceLayer: true }, '');
+          }
+        }, 10);
+      } else {
+        s.onClose();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (backStateRef.current.isDrawerOpen) {
+          e.stopPropagation();
+          setIsDrawerOpen(false);
+        } else {
+          e.stopPropagation();
+          backStateRef.current.onClose();
+        }
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState, true);
+    window.addEventListener('keydown', handleKeyDown, true);
+
+    return () => {
+      if (activeNobBackConsumer === consumeLayer) {
+        activeNobBackConsumer = null;
+      }
+      window.removeEventListener('popstate', handlePopState, true);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      if (!hadGlobalModalRef.current) {
+        document.body.classList.remove('global-modal-open');
+      }
+    };
+  }, [isOpen]);
+
+  // Ações de interação com o Orbe
+  const handleOrbClick = useCallback(async () => {
+    const engine = engineRef.current;
+    if (!engine) return;
+
+    if (isOffline) {
+      setErrorInfo({
+        code: 'offline',
+        message: 'Sem internet. Conecte-se para conversar por voz com o NOB.',
+      });
+      return;
+    }
+
+    if (voiceState === 'listening') {
+      await engine.stopListening();
+      return;
+    }
+
+    if (voiceState === 'speaking' || voiceState === 'thinking') {
+      await engine.interrupt({ resumeListening: false });
+      return;
+    }
+
+    setErrorInfo(null);
+    await engine.startListening();
+  }, [voiceState, isOffline]);
+
+  const handleToggleHandsFree = useCallback(() => {
+    const updated = saveNobVoicePreferences({ handsFree: !prefs.handsFree });
+    setPrefs(updated);
+    engineRef.current?.updatePreferences(updated);
+  }, [prefs.handsFree]);
+
+  const handleChangeProvider = useCallback((nextProvider: NobProvider) => {
+    const updated = saveNobVoicePreferences({ provider: nextProvider });
+    setPrefs(updated);
+    engineRef.current?.updatePreferences(updated);
+  }, []);
+
+  const handleSendTyped = useCallback(async () => {
+    const clean = typedInput.trim();
+    if (!clean || !engineRef.current || isOffline) return;
+    setTypedInput('');
+    setErrorInfo(null);
+    await engineRef.current.sendText(clean);
+  }, [typedInput, isOffline]);
+
+  const handleResetConversation = useCallback(async () => {
+    if (!engineRef.current) return;
+    setErrorInfo(null);
+    await engineRef.current.clearSession();
+  }, []);
+
+  if (!isOpen) return null;
+
+  const modeMeta = NOB_MODE_META[mode];
+  const isBusy = voiceState === 'thinking' || voiceState === 'speaking';
+  const hasNobReply = messages.some((m) => m.role === 'nob' && m.text.trim().length > 0);
+
+  const statusLabel = isOffline
+    ? 'Offline'
+    : voiceState === 'listening'
+    ? 'Ouvindo...'
+    : voiceState === 'thinking'
+    ? 'Pensando...'
+    : voiceState === 'speaking'
+    ? 'Falando...'
+    : voiceState === 'error'
+    ? 'Atenção'
+    : 'Pronto';
+
+  const statusSubtitle = isOffline
+    ? 'Conecte-se à internet para usar o NOB'
+    : errorInfo
+    ? errorInfo.message
+    : modeToast
+    ? modeToast
+    : partialTranscript
+    ? `"${partialTranscript}"`
+    : voiceState === 'listening'
+    ? 'Fale sua dúvida agora...'
+    : voiceState === 'speaking'
+    ? 'Toque no orbe para interromper'
+    : voiceState === 'thinking'
+    ? 'Formulando resposta oral...'
+    : mode === 'norteador'
+    ? 'Toque para pedir uma pista'
+    : mode === 'prova_oral'
+    ? 'Explique o que lembra do card'
+    : 'Toque para conversar sobre o item';
+
+  return (
+    <>
+      {/* ================================================================= */}
+      {/* GAVETA SOB DEMANDA ("Ver texto") — FECHADA POR PADRÃO             */}
+      {/* ================================================================= */}
+      {isDrawerOpen && (
+        <div className="fixed inset-0 z-[95] pointer-events-none flex flex-col justify-end md:items-end md:justify-end md:p-6 md:pb-[92px]">
+          {/* Backdrop clicável apenas no mobile para não cobrir o enunciado no desktop */}
+          <div
+            className="md:hidden fixed inset-0 bg-black/55 backdrop-blur-[2px] pointer-events-auto animate-in fade-in"
+            onClick={() => setIsDrawerOpen(false)}
+          />
+
+          <section
+            role="dialog"
+            aria-label="Transcrição do Tutor por Voz NOB"
+            className="rk-vt-drawer pointer-events-auto relative z-10 w-full md:w-[410px] max-h-[76dvh] md:max-h-[68dvh] flex flex-col bg-superficie border-t md:border border-borda-forte rounded-t-3xl md:rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 duration-200"
+          >
+            {/* Cabeçalho da Gaveta */}
+            <div className="rk-vt-drawer-head flex items-center justify-between gap-2 px-4 py-3 border-b border-borda bg-fundo/60 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="rk-vt-drawer-icon w-7 h-7 rounded-lg bg-[#00a8e1]/15 text-[#00a8e1] flex items-center justify-center shrink-0">
+                  <Sparkles size={14} />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h4 className="text-xs font-black text-texto tracking-tight truncate">
+                      NOB Tutor
+                    </h4>
+                    <span
+                      data-mode={mode}
+                      className={`rk-vt-mode-pill px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider shrink-0 ${
+                        mode === 'norteador'
+                          ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                          : mode === 'prova_oral'
+                          ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30'
+                          : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                      }`}
+                    >
+                      {modeMeta.shortLabel}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {/* Troca rápida do modelo de IA do NOB */}
+                <select
+                  value={prefs.provider}
+                  onChange={(e) => handleChangeProvider(e.target.value as NobProvider)}
+                  title="Trocar modelo de IA do NOB"
+                  aria-label="Modelo de IA do NOB"
+                  className="rk-vt-provider-select bg-fundo border border-borda rounded-lg px-2 py-1 text-[11px] font-bold text-texto focus:outline-none focus:border-[#00a8e1] cursor-pointer max-w-[116px]"
+                >
+                  {NOB_PROVIDER_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id} className="bg-superficie text-texto">
+                      {opt.shortLabel}
+                    </option>
+                  ))}
+                </select>
+
+                {messages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleResetConversation}
+                    title="Limpar conversa desta questão"
+                    aria-label="Limpar conversa"
+                    className="rk-vt-icon-btn w-7 h-7 rounded-lg text-opaco hover:text-texto hover:bg-hover flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <RotateCcw size={13} />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsDrawerOpen(false)}
+                  title="Recolher texto"
+                  aria-label="Recolher texto"
+                  className="rk-vt-icon-btn w-7 h-7 rounded-lg text-opaco hover:text-texto hover:bg-hover flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <ChevronDown size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Banner Offline na Gaveta */}
+            {isOffline && (
+              <div className="rk-vt-offline-bar px-4 py-2 bg-red-500/10 border-b border-red-500/20 flex items-center gap-2 text-xs text-red-400 font-semibold shrink-0">
+                <WifiOff size={14} className="shrink-0" />
+                <span>Aparelho offline. Conecte-se para conversar com o NOB.</span>
+              </div>
+            )}
+
+            {/* Transcrição da Conversa */}
+            <div className="rk-gm-scroll flex-1 overflow-y-auto px-4 py-3.5 flex flex-col gap-3 min-h-[170px]">
+              {messages.length === 0 ? (
+                <div className="flex flex-col items-center justify-center text-center py-6 px-3 gap-2">
+                  <div className="rk-vt-empty-icon w-10 h-10 rounded-2xl bg-[#00a8e1]/12 text-[#00a8e1] flex items-center justify-center">
+                    <Mic size={18} />
+                  </div>
+                  <p className="text-xs font-extrabold text-texto">{modeMeta.label}</p>
+                  <p className="text-[11px] text-opaco leading-relaxed max-w-[270px]">
+                    {mode === 'norteador'
+                      ? 'Peça uma pista ou teste seu raciocínio falando. O NOB guia você sem revelar o gabarito.'
+                      : mode === 'prova_oral'
+                      ? 'Explique em voz alta o que você lembra antes de virar a carta. O NOB compara com o verso e dá feedback rápido.'
+                      : 'Discuta livremente o gabarito, pegadinhas das alternativas, macetes ou peça exemplos práticos.'}
+                  </p>
+                </div>
+              ) : (
+                messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className={`max-w-[86%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                        msg.role === 'user'
+                          ? 'rk-vt-bubble-user bg-[#00a8e1] text-white rounded-br-sm font-medium'
+                          : 'rk-vt-bubble-nob bg-fundo border border-borda text-texto rounded-bl-sm'
+                      }`}
+                    >
+                      {msg.text ? (
+                        <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-opaco">
+                          <Loader2 size={12} className="animate-spin" /> Pensando...
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+
+              {partialTranscript && (
+                <div className="flex justify-end">
+                  <div className="rk-vt-bubble-partial max-w-[86%] rounded-2xl rounded-br-sm px-3.5 py-2 text-xs italic bg-[#00a8e1]/15 border border-[#00a8e1]/30 text-texto">
+                    {partialTranscript}...
+                  </div>
+                </div>
+              )}
+
+              {errorInfo && !isOffline && (
+                <div className="flex items-start gap-2 rounded-xl px-3 py-2 bg-red-500/10 border border-red-500/25 text-[11px] text-red-400 font-medium">
+                  <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                  <span>{errorInfo.message}</span>
+                </div>
+              )}
+
+              <div ref={transcriptEndRef} />
+            </div>
+
+            {/* Ações integradas ao WatermelonDB (Anexar ao Comentário / Virar Flashcard da Dúvida) */}
+            {hasNobReply && (
+              <div className="rk-vt-actions-slot px-3.5 py-2.5 border-t border-borda bg-fundo/45 shrink-0">
+                {renderDrawerActions ? (
+                  renderDrawerActions({
+                    messages,
+                    context,
+                    provider: prefs.provider,
+                    isBusy,
+                  })
+                ) : (
+                  <NobTutorDbActions
+                    messages={messages}
+                    context={context}
+                    provider={prefs.provider}
+                    isBusy={isBusy}
+                    onExplanationUpdated={onExplanationUpdated}
+                    onFlashcardCreated={onFlashcardCreated}
+                  />
+                )}
+              </div>
+            )}
+
+            {/* Campo discreto de texto (fallback silencioso / teclado) */}
+            <div className="rk-vt-composer flex items-center gap-2 px-3 py-2.5 border-t border-borda bg-fundo/80 shrink-0">
+              <input
+                type="text"
+                value={typedInput}
+                onChange={(e) => setTypedInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSendTyped();
+                  }
+                }}
+                disabled={isOffline || voiceState === 'thinking'}
+                placeholder={isOffline ? 'Offline...' : 'Ou escreva sua dúvida...'}
+                className="rk-vt-input flex-1 bg-superficie border border-borda rounded-xl px-3 py-2 text-xs text-texto placeholder:text-opaco focus:outline-none focus:border-[#00a8e1] disabled:opacity-50"
+              />
+              <button
+                type="button"
+                onClick={() => void handleSendTyped()}
+                disabled={!typedInput.trim() || isOffline || voiceState === 'thinking'}
+                title="Enviar texto"
+                aria-label="Enviar texto"
+                className="rk-vt-send-btn w-8 h-8 rounded-xl bg-[#00a8e1] text-white flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed hover:brightness-110"
+              >
+                <Send size={14} />
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* ORBE / MINI-DOCK FLUTUANTE (NUNCA TAMPA ENUNCIADO OU ALTERNATIVAS) */}
+      {/* ================================================================= */}
+      <div className="fixed bottom-[76px] md:bottom-5 right-3 md:right-6 z-[96] pointer-events-none flex justify-end max-w-[calc(100vw-24px)]">
+        <div
+          data-state={isOffline ? 'offline' : voiceState}
+          className="rk-vt-dock pointer-events-auto flex items-center gap-2.5 pl-2 pr-2.5 py-2 rounded-full bg-superficie/95 backdrop-blur-xl border border-borda-forte shadow-[0_12px_36px_rgba(0,0,0,0.45)] max-w-full transition-all"
+        >
+          {/* ORBE INTERATIVO PRINCIPAL */}
+          <button
+            type="button"
+            onClick={() => void handleOrbClick()}
+            data-state={isOffline ? 'offline' : voiceState}
+            title={
+              voiceState === 'listening'
+                ? 'Parar de ouvir'
+                : isBusy
+                ? 'Interromper fala do NOB'
+                : 'Toque para falar com o NOB'
+            }
+            aria-label={statusLabel}
+            className={`rk-vt-orb relative w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer select-none ${
+              isOffline
+                ? 'bg-red-500/20 text-red-400 border border-red-500/40'
+                : voiceState === 'listening'
+                ? 'bg-red-500 text-white shadow-[0_0_20px_rgba(239,68,68,0.55)]'
+                : voiceState === 'thinking'
+                ? 'bg-purple-600 text-white shadow-[0_0_18px_rgba(147,51,234,0.45)]'
+                : voiceState === 'speaking'
+                ? 'bg-emerald-500 text-white shadow-[0_0_20px_rgba(16,185,129,0.5)]'
+                : voiceState === 'error'
+                ? 'bg-amber-500 text-slate-950'
+                : 'bg-[#00a8e1] text-white shadow-[0_0_18px_rgba(0,168,225,0.4)] hover:scale-105 active:scale-95'
+            }`}
+          >
+            {voiceState === 'listening' && (
+              <span className="rk-vt-orb-ring absolute inset-0 rounded-full pointer-events-none" />
+            )}
+
+            {isOffline ? (
+              <WifiOff size={18} />
+            ) : voiceState === 'listening' ? (
+              <Square size={15} className="fill-current" />
+            ) : voiceState === 'thinking' ? (
+              <Loader2 size={18} className="animate-spin" />
+            ) : voiceState === 'speaking' ? (
+              <span className="rk-vt-wave flex items-center gap-[3px] h-4" aria-hidden="true">
+                <span className="rk-vt-wave-bar" />
+                <span className="rk-vt-wave-bar" />
+                <span className="rk-vt-wave-bar" />
+                <span className="rk-vt-wave-bar" />
+              </span>
+            ) : voiceState === 'error' ? (
+              <AlertCircle size={18} />
+            ) : (
+              <Mic size={19} />
+            )}
+          </button>
+
+          {/* STATUS + TAG DISCRETA DO MODO + PRÉVIA CURTA */}
+          <div className="flex flex-col min-w-0 max-w-[165px] sm:max-w-[215px]">
+            <div className="flex items-center gap-1.5">
+              <span className="rk-vt-status text-[11px] font-black text-texto leading-none truncate">
+                {statusLabel}
+              </span>
+              <span
+                data-mode={mode}
+                className={`rk-vt-mode-pill px-1.5 py-[2px] rounded-full text-[9px] font-extrabold uppercase tracking-wider leading-none shrink-0 ${
+                  mode === 'norteador'
+                    ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                    : mode === 'prova_oral'
+                    ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30'
+                    : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                }`}
+              >
+                {modeMeta.shortLabel}
+              </span>
+            </div>
+            <span className="rk-vt-sub text-[10px] text-opaco truncate mt-1 leading-tight">
+              {statusSubtitle}
+            </span>
+          </div>
+
+          {/* CONTROLES DISCRETOS DO DOCK */}
+          <div className="flex items-center gap-1 pl-1 border-l border-borda shrink-0">
+            {/* Modo Contínuo / Mãos-livres */}
+            <button
+              type="button"
+              onClick={handleToggleHandsFree}
+              data-active={prefs.handsFree ? 'true' : 'false'}
+              title={
+                prefs.handsFree
+                  ? 'Modo contínuo (mãos-livres) ativado'
+                  : 'Ativar modo contínuo (mãos-livres)'
+              }
+              aria-label="Modo contínuo mãos-livres"
+              className={`rk-vt-dock-btn w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                prefs.handsFree
+                  ? 'bg-[#00a8e1]/20 text-[#00a8e1] border border-[#00a8e1]/45'
+                  : 'text-opaco hover:text-texto hover:bg-hover'
+              }`}
+            >
+              <Headphones size={14} />
+            </button>
+
+            {/* Botão discreto "Ver texto" */}
+            <button
+              type="button"
+              onClick={() => setIsDrawerOpen((prev) => !prev)}
+              data-active={isDrawerOpen ? 'true' : 'false'}
+              title={isDrawerOpen ? 'Ocultar texto' : 'Ver texto'}
+              className={`rk-vt-text-btn relative h-8 px-2.5 rounded-full flex items-center gap-1.5 text-[11px] font-bold transition-all cursor-pointer ${
+                isDrawerOpen
+                  ? 'bg-[#00a8e1] text-white'
+                  : 'bg-fundo/70 border border-borda text-texto hover:border-[#00a8e1]/50'
+              }`}
+            >
+              <MessageSquareText size={13} />
+              <span className="hidden sm:inline">Ver texto</span>
+              {messages.length > 0 && !isDrawerOpen && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#00a8e1] shrink-0" />
+              )}
+            </button>
+
+            {/* Encerrar sessão */}
+            <button
+              type="button"
+              onClick={onClose}
+              title="Encerrar Tutor por Voz"
+              aria-label="Encerrar Tutor por Voz"
+              className="rk-vt-close-btn w-8 h-8 rounded-full text-opaco hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-all cursor-pointer"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
