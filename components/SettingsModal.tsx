@@ -1533,7 +1533,7 @@ export default function SettingsModal({
                   </span>
                 </button>
 
-                {/* ARQUITETURA DE MOTOR DE VOZ (Pronto para V2 Gemini Live) */}
+                {/* ARQUITETURA DE MOTOR DE VOZ (V1 Modular vs V2 Gemini Live) */}
                 <div className="rk-st-card p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-3">
                   <div className="flex items-center gap-2">
                     <Cpu size={15} className={`rk-st-accent-icon shrink-0 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
@@ -1548,15 +1548,13 @@ export default function SettingsModal({
                           id: 'modular_v1' as NobVoiceEngineKind,
                           title: 'Pipeline Modular V1',
                           badge: 'Gratuito',
-                          desc: 'Microfone nativo → LLM do NOB em streaming → Voz nativa por frase.',
-                          disabled: false,
+                          desc: 'Microfone nativo → LLM do NOB em streaming → Voz Neural HD + comandos mãos-livres.',
                         },
                         {
                           id: 'gemini_live' as NobVoiceEngineKind,
                           title: 'Gemini Live (Tempo Real)',
-                          badge: 'Em breve',
-                          desc: 'Áudio bidirecional nativo com interrupção instantânea via WebSocket.',
-                          disabled: true,
+                          badge: 'Gratuito',
+                          desc: 'Áudio bidirecional nativo via WebSocket com interrupção instantânea (chave gratuita Gemini).',
                         },
                       ]
                     ).map((eng) => {
@@ -1565,15 +1563,16 @@ export default function SettingsModal({
                         <button
                           key={eng.id}
                           type="button"
-                          disabled={eng.disabled}
                           data-active={active ? 'true' : 'false'}
                           onClick={() => updateVoicePref('engineKind', eng.id)}
-                          className={`rk-st-choice p-3.5 rounded-2xl border text-left transition-all flex flex-col gap-1 disabled:opacity-55 disabled:cursor-not-allowed ${
+                          className={`rk-st-choice p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-1 ${
                             active
                               ? isLight
                                 ? 'bg-sky-50 border-sky-500 shadow-sm'
                                 : 'bg-[#00a8e1]/15 border-[#00a8e1]'
-                              : 'bg-superficie border-borda'
+                              : isLight
+                              ? 'bg-white border-borda hover:border-sky-300'
+                              : 'bg-superficie border-borda hover:border-borda-forte'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -1593,6 +1592,11 @@ export default function SettingsModal({
                       );
                     })}
                   </div>
+                  {voicePrefs.engineKind === 'gemini_live' && (
+                    <p className="text-[11px] text-opaco leading-relaxed">
+                      Usa token efêmero seguro gerado pela sua chave gratuita Gemini. Com o modo <strong>Mãos-Livres</strong> ligado, você pode interromper o NOB falando por cima em tempo real; caso a cota gratuita oscile, basta voltar ao <strong>Pipeline Modular V1</strong> aqui.
+                    </p>
+                  )}
                 </div>
               </div>
             )}

@@ -8,6 +8,7 @@ import {
   stripHtmlForPrompt,
 } from './nobQuestionTutor';
 import { markPreferenceDirty } from './cloudPreferences';
+import { GeminiLiveNobVoiceEngine } from './nobGeminiLiveEngine';
 
 // ============================================================================
 // 1. CONTRATO ABSTRATO DO MOTOR DE VOZ (Pronto para troca de motor V1 -> V2)
@@ -1527,9 +1528,7 @@ export function createNobVoiceEngine(
   };
 
   if (merged.engineKind === 'gemini_live') {
-    // V2 futura: plugar aqui o adaptador WebSocket da Gemini Live API.
-    // Por enquanto, faz fallback transparente para o motor modular V1.
-    console.info('[NOB Voice] Gemini Live ainda não ativado — usando motor Modular V1.');
+    return new GeminiLiveNobVoiceEngine(initialContext, callbacks, merged);
   }
 
   return new ModularNobVoiceEngine(initialContext, callbacks, merged);

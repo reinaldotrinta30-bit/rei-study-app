@@ -1,0 +1,914 @@
+import {
+  NobTutorContext,
+  NobTutorMessage,
+  NobTutorMode,
+  buildTutorSystemPrompt,
+  resolveNobTutorMode,
+} from './nobQuestionTutor';
+import {
+  NobVoiceCapabilities,
+  NobVoiceEngine,
+  NobVoiceEngineCallbacks,
+  NobVoiceEngineKind,
+  NobVoiceError,
+  NobVoicePreferences,
+  NobVoiceState,
+  loadNobVoicePreferences,
+  previewNobVoice,
+  stopNobVoicePreview,
+} from './nobVoiceEngine';
+
+const DEFAULT_API_BASE = 'https://rei-study-app.vercel.app';
+const TARGET_INPUT_SAMPLE_RATE = 16000;
+const DEFAULT_OUTPUT_SAMPLE_RATE = 24000;
+const CHUNK_SAMPLES = 1600; // ~100ms a 16kHz (recomendado pela Live API)
+
+function getApiBase(): string {
+  return (
+    (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_URL) ||
+    DEFAULT_API_BASE
+  );
+}
+
+/**
+ * Mapeia a preferência de voz do usuário para uma voz pré-definida natural do Gemini Live.
+ */
+function pickGeminiLiveVoiceName(voiceURI: string): string {
+  const lower = (voiceURI || '').toLowerCase();
+  if (lower.includes('antonio') || lower.includes('daniel') || lower.includes('ricardo')) {
+    return 'Fenrir';
+  }
+  if (lower.includes('thalita')) {
+    return 'Kore';
+  }
+  return 'Aoede';
+}
+
+function downsampleToInt16(input: Float32Array, inputRate: number, outputRate: number): Int16Array {
+  if (inputRate === outputRate) {
+    const out = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]));
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    return out;
+  }
+
+  const ratio = inputRate / outputRate;
+  const outLength = Math.max(1, Math.floor(input.length / ratio));
+  const out = new Int16Array(outLength);
+
+  for (let i = 0; i < outLength; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos);
+    const frac = pos - idx;
+    const s0 = input[idx] ?? 0;
+    const s1 = input[Math.min(idx + 1, input.length - 1)] ?? s0;
+    const sample = Math.max(-1, Math.min(1, s0 + (s1 - s0) * frac));
+    out[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+  }
+
+  return out;
+}
+
+function int16ToBase64(pcm: Int16Array): string {
+  const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  let binary = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    const slice = bytes.subarray(i, Math.min(i + step, bytes.length));
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
+
+function base64ToFloat32Pcm(base64: string): Float32Array {
+  const binary = atob(base64);
+  const byteLen = binary.length;
+  const bytes = new Uint8Array(byteLen);
+  for (let i = 0; i < byteLen; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const view = new DataView(bytes.buffer);
+  const sampleCount = Math.floor(byteLen / 2);
+  const floats = new Float32Array(sampleCount);
+  for (let i = 0; i < sampleCount; i++) {
+    floats[i] = view.getInt16(i * 2, true) / 32768;
+  }
+  return floats;
+}
+
+function parseSampleRateFromMime(mimeType?: string): number {
+  if (!mimeType) return DEFAULT_OUTPUT_SAMPLE_RATE;
+  const match = mimeType.match(/rate=(\d+)/i);
+  if (!match) return DEFAULT_OUTPUT_SAMPLE_RATE;
+  const parsed = parseInt(match[1], 10);
+  return Number.isFinite(parsed) && parsed >= 8000 && parsed <= 48000
+    ? parsed
+    : DEFAULT_OUTPUT_SAMPLE_RATE;
+}
+
+// ============================================================================
+// REPRODUTOR PCM 24KHZ GAPLESS (WEB AUDIO API) COM INTERRUPÇÃO INSTANTÂNEA
+// ============================================================================
+
+class LivePcmPlayer {
+  private ctx: AudioContext | null = null;
+  private nextStartTime = 0;
+  private activeSources = new Set<AudioBufferSourceNode>();
+  private speaking = false;
+  private onSpeakingChange: (speaking: boolean) => void;
+
+  constructor(onSpeakingChange: (speaking: boolean) => void) {
+    this.onSpeakingChange = onSpeakingChange;
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  enqueueBase64Pcm(base64: string, sampleRate: number = DEFAULT_OUTPUT_SAMPLE_RATE): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !base64) return;
+
+    const floatSamples = base64ToFloat32Pcm(base64);
+    if (floatSamples.length === 0) return;
+
+    const buffer = ctx.createBuffer(1, floatSamples.length, sampleRate);
+    buffer.getChannelData(0).set(floatSamples);
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+
+    const now = ctx.currentTime;
+    const startAt = Math.max(now + 0.015, this.nextStartTime);
+    this.nextStartTime = startAt + buffer.duration;
+
+    this.activeSources.add(source);
+    if (!this.speaking) {
+      this.speaking = true;
+      this.onSpeakingChange(true);
+    }
+
+    source.onended = () => {
+      this.activeSources.delete(source);
+      if (this.activeSources.size === 0 && this.speaking) {
+        this.speaking = false;
+        this.nextStartTime = 0;
+        this.onSpeakingChange(false);
+      }
+    };
+
+    try {
+      source.start(startAt);
+    } catch {
+      this.activeSources.delete(source);
+    }
+  }
+
+  clear(): void {
+    for (const src of this.activeSources) {
+      try {
+        src.onended = null;
+        src.stop();
+        src.disconnect();
+      } catch {}
+    }
+    this.activeSources.clear();
+    this.nextStartTime = 0;
+    if (this.speaking) {
+      this.speaking = false;
+      this.onSpeakingChange(false);
+    }
+  }
+
+  isSpeaking(): boolean {
+    return this.speaking || this.activeSources.size > 0;
+  }
+
+  dispose(): void {
+    this.clear();
+    if (this.ctx) {
+      try {
+        void this.ctx.close();
+      } catch {}
+      this.ctx = null;
+    }
+  }
+}
+
+// ============================================================================
+// MOTOR V2: GEMINI LIVE API (ÁUDIO NATIVO BIDIRECIONAL EM TEMPO REAL)
+// ============================================================================
+
+export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
+  readonly kind: NobVoiceEngineKind = 'gemini_live';
+  readonly capabilities: NobVoiceCapabilities = {
+    supportsRealtimeBargeIn: true,
+    supportsHandsFree: true,
+    supportsStreamingText: true,
+    requiresNetwork: true,
+  };
+
+  private context: NobTutorContext;
+  private mode: NobTutorMode;
+  private state: NobVoiceState = 'idle';
+  private prefs: NobVoicePreferences;
+  private callbacks: NobVoiceEngineCallbacks;
+  private messages: NobTutorMessage[] = [];
+
+  private ws: WebSocket | null = null;
+  private isSetupComplete = false;
+  private connectPromise: Promise<void> | null = null;
+  private disposed = false;
+
+  // Captura de microfone PCM 16kHz
+  private micStream: MediaStream | null = null;
+  private micCtx: AudioContext | null = null;
+  private micSource: MediaStreamAudioSourceNode | null = null;
+  private micProcessor: ScriptProcessorNode | null = null;
+  private micMuteGain: GainNode | null = null;
+  private micSampleBuffer: number[] = [];
+  private micActive = false;
+
+  // Reprodução PCM 24kHz
+  private pcmPlayer: LivePcmPlayer;
+
+  // Acumuladores de transcrição em tempo real para a gaveta "Ver texto"
+  private currentUserTranscript = '';
+  private currentNobMsgId: string | null = null;
+  private currentNobTranscript = '';
+
+  constructor(
+    initialContext: NobTutorContext,
+    callbacks: NobVoiceEngineCallbacks = {},
+    initialPrefs?: Partial<NobVoicePreferences>
+  ) {
+    this.context = initialContext;
+    this.mode = resolveNobTutorMode(initialContext);
+    this.callbacks = callbacks;
+    this.prefs = {
+      ...loadNobVoicePreferences(),
+      ...initialPrefs,
+    };
+
+    this.pcmPlayer = new LivePcmPlayer((isSpeaking) => {
+      if (this.disposed) return;
+      if (isSpeaking) {
+        this.setState('speaking');
+      } else if (this.state === 'speaking') {
+        this.setState(this.micActive ? 'listening' : 'idle');
+      }
+    });
+  }
+
+  getState(): NobVoiceState {
+    return this.state;
+  }
+
+  getMode(): NobTutorMode {
+    return this.mode;
+  }
+
+  getMessages(): NobTutorMessage[] {
+    return this.messages;
+  }
+
+  getPreferences(): NobVoicePreferences {
+    return { ...this.prefs };
+  }
+
+  updatePreferences(partial: Partial<NobVoicePreferences>): void {
+    this.prefs = { ...this.prefs, ...partial };
+  }
+
+  updateContext(nextContext: NobTutorContext): void {
+    const prevMode = this.mode;
+    const prevItemId = this.context.itemId;
+    const nextMode = resolveNobTutorMode(nextContext);
+
+    this.context = nextContext;
+    this.mode = nextMode;
+
+    if (prevItemId !== nextContext.itemId) {
+      void this.clearSession();
+      this.callbacks.onModeChange?.(nextMode, prevMode);
+      return;
+    }
+
+    // Transição pedagógica ao vivo no mesmo item sem derrubar o WebSocket
+    if (prevMode !== nextMode) {
+      this.callbacks.onModeChange?.(nextMode, prevMode);
+
+      if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isSetupComplete) {
+        let notice = '';
+        if (prevMode === 'norteador' && nextMode === 'dialogo_livre') {
+          const sel = nextContext.selectedAnswer
+            ? `marcou ${nextContext.selectedAnswer.toUpperCase()}`
+            : 'respondeu a questão';
+          const outcome =
+            nextContext.wasCorrect === true
+              ? 'e acertou'
+              : nextContext.wasCorrect === false
+              ? 'e errou'
+              : '';
+          notice = `[ATUALIZAÇÃO DE TELA DO SISTEMA]: O aluno acabou de confirmar a resposta (${sel} ${outcome}). A trava do Modo Norteador foi liberada: agora você está no MODO DIÁLOGO LIVRE e pode comentar abertamente o gabarito, as alternativas e a justificativa na próxima fala.`;
+        } else if (prevMode === 'prova_oral' && nextMode === 'dialogo_livre') {
+          notice =
+            '[ATUALIZAÇÃO DE TELA DO SISTEMA]: O aluno acabou de virar o flashcard e vê o verso completo. Agora você está no MODO DIÁLOGO LIVRE.';
+        }
+
+        if (notice) {
+          this.sendWsJson({
+            clientContent: {
+              turns: [{ role: 'user', parts: [{ text: notice }] }],
+              turnComplete: false,
+            },
+          });
+        }
+      }
+    }
+  }
+
+  async startListening(): Promise<void> {
+    if (this.disposed) return;
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.emitError(
+        'offline',
+        'Você está offline. O Gemini Live precisa de internet para conversar em tempo real.'
+      );
+      return;
+    }
+
+    if (this.micActive && this.state === 'listening') return;
+
+    // Interrompe fala atual antes de abrir o microfone
+    this.pcmPlayer.clear();
+    await stopNobVoicePreview();
+
+    try {
+      this.setState('thinking');
+      await this.ensureConnected();
+      if (this.disposed) return;
+      await this.startMicCapture();
+      if (!this.disposed) {
+        this.setState('listening');
+      }
+    } catch (err: any) {
+      this.stopMicCapture();
+      const msg = String(err?.message || '');
+      if (/NotAllowedError|Permission|denied/i.test(msg)) {
+        this.emitError(
+          'mic_permission_denied',
+          'Permita o acesso ao microfone para conversar ao vivo com o NOB.'
+        );
+      } else {
+        this.emitError(
+          'engine_unavailable',
+          msg || 'Falha ao conectar ao Gemini Live. Você pode alternar para o Pipeline Modular V1 nas Configurações.'
+        );
+      }
+    }
+  }
+
+  async stopListening(): Promise<void> {
+    const wasMicActive = this.micActive;
+    this.stopMicCapture();
+
+    if (wasMicActive && this.ws && this.ws.readyState === WebSocket.OPEN && this.isSetupComplete) {
+      // Informa ao Gemini Live que o usuário terminou a fala para acelerar a resposta
+      this.sendWsJson({
+        realtimeInput: { audioStreamEnd: true },
+      });
+      if (!this.pcmPlayer.isSpeaking()) {
+        this.setState('thinking');
+      }
+    } else if (this.state === 'listening') {
+      this.setState('idle');
+    }
+  }
+
+  async sendText(text: string): Promise<void> {
+    const clean = text.trim();
+    if (!clean || this.disposed) return;
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.emitError(
+        'offline',
+        'Você está offline. Conecte-se à internet para conversar com o NOB.'
+      );
+      return;
+    }
+
+    this.pcmPlayer.clear();
+    await stopNobVoicePreview();
+
+    try {
+      this.setState('thinking');
+      await this.ensureConnected();
+      if (this.disposed) return;
+
+      this.pushUserMessage(clean);
+      this.sendWsJson({
+        realtimeInput: { text: clean },
+      });
+    } catch (err: any) {
+      this.emitError(
+        'llm_error',
+        err?.message || 'Não foi possível enviar mensagem ao Gemini Live.'
+      );
+    }
+  }
+
+  /**
+   * Leitura oral direta para comandos locais ("Lê a questão", "Lê as alternativas") sem gastar turnos do Live.
+   */
+  async speakDirect(text: string): Promise<void> {
+    const clean = text.trim();
+    if (!clean || this.disposed) return;
+
+    const resumeHandsFree = this.prefs.handsFree && this.micActive;
+    this.stopMicCapture();
+    this.pcmPlayer.clear();
+    this.setState('speaking');
+
+    try {
+      await previewNobVoice(this.prefs, clean);
+    } finally {
+      if (!this.disposed && this.state === 'speaking') {
+        this.setState('idle');
+        if (resumeHandsFree) {
+          void this.startListening();
+        }
+      }
+    }
+  }
+
+  async interrupt(options?: { resumeListening?: boolean }): Promise<void> {
+    this.pcmPlayer.clear();
+    await stopNobVoicePreview();
+    this.finalizeNobMessage();
+
+    if (this.micActive && !options?.resumeListening) {
+      this.stopMicCapture();
+    }
+
+    this.setState('idle');
+
+    if (options?.resumeListening && !this.disposed) {
+      await this.startListening();
+    }
+  }
+
+  async clearSession(): Promise<void> {
+    this.stopMicCapture();
+    this.pcmPlayer.clear();
+    await stopNobVoicePreview();
+    this.closeWebSocket();
+
+    this.messages = [];
+    this.currentUserTranscript = '';
+    this.currentNobMsgId = null;
+    this.currentNobTranscript = '';
+    this.callbacks.onPartialTranscript?.('');
+    this.callbacks.onMessagesChange?.([]);
+    this.setState('idle');
+  }
+
+  async dispose(): Promise<void> {
+    this.disposed = true;
+    this.stopMicCapture();
+    this.pcmPlayer.dispose();
+    await stopNobVoicePreview();
+    this.closeWebSocket();
+  }
+
+  // ==========================================================================
+  // CONEXÃO WEBSOCKET + TOKEN EFÊMERO
+  // ==========================================================================
+
+  private async ensureConnected(): Promise<void> {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isSetupComplete) {
+      return;
+    }
+    if (this.connectPromise) {
+      return this.connectPromise;
+    }
+
+    this.connectPromise = this.openLiveSession().finally(() => {
+      this.connectPromise = null;
+    });
+    return this.connectPromise;
+  }
+
+  private async openLiveSession(): Promise<void> {
+    const tokenRes = await fetch(`${getApiBase()}/api/nob/live-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    const tokenData = await tokenRes.json().catch(() => ({}));
+    if (!tokenRes.ok || !tokenData?.success || !tokenData?.wsUrl) {
+      throw new Error(
+        tokenData?.error || 'Falha ao obter token efêmero do Gemini Live.'
+      );
+    }
+
+    const wsUrl: string = tokenData.wsUrl;
+    const modelName: string = tokenData.model || 'gemini-4-live';
+
+    const baseInstruction = buildTutorSystemPrompt(this.context);
+    const liveSystemInstruction = `${baseInstruction}
+
+=== REGRA ADICIONAL DE SESSÃO AO VIVO ===
+- Se você receber uma mensagem iniciada por "[ATUALIZAÇÃO DE TELA DO SISTEMA]", obedeça imediatamente à mudança de modo (ex.: liberar o Modo Diálogo Livre após o aluno confirmar a resposta na tela), mantendo a naturalidade da conversa.`;
+
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const ws = new WebSocket(wsUrl);
+      this.ws = ws;
+      this.isSetupComplete = false;
+
+      const setupTimeout = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          this.closeWebSocket();
+          reject(new Error('Tempo esgotado ao conectar no Gemini Live.'));
+        }
+      }, 12000);
+
+      ws.onopen = () => {
+        const setupPayload = {
+          setup: {
+            model: modelName.startsWith('models/') ? modelName : `models/${modelName}`,
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: pickGeminiLiveVoiceName(this.prefs.voiceURI),
+                  },
+                },
+              },
+            },
+            systemInstruction: {
+              parts: [{ text: liveSystemInstruction }],
+            },
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+          },
+        };
+        this.sendWsJson(setupPayload);
+      };
+
+      ws.onmessage = async (event: MessageEvent) => {
+        try {
+          const text =
+            event.data instanceof Blob ? await event.data.text() : String(event.data || '');
+          if (!text) return;
+          const payload = JSON.parse(text);
+
+          if (payload.setupComplete) {
+            this.isSetupComplete = true;
+            if (!settled) {
+              settled = true;
+              clearTimeout(setupTimeout);
+              resolve();
+            }
+            return;
+          }
+
+          this.handleServerMessage(payload);
+        } catch {
+          // Ignora pacotes malformados isolados
+        }
+      };
+
+      ws.onerror = () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(setupTimeout);
+          reject(new Error('Erro de rede ao conectar no WebSocket do Gemini Live.'));
+        }
+      };
+
+      ws.onclose = (closeEvt) => {
+        this.isSetupComplete = false;
+        if (this.ws === ws) this.ws = null;
+        this.stopMicCapture();
+
+        if (!settled) {
+          settled = true;
+          clearTimeout(setupTimeout);
+          reject(
+            new Error(
+              closeEvt.reason || `Sessão Gemini Live encerrada (código ${closeEvt.code}).`
+            )
+          );
+          return;
+        }
+
+        this.finalizeNobMessage();
+        if (!this.disposed && !this.pcmPlayer.isSpeaking()) {
+          this.setState('idle');
+        }
+      };
+    });
+  }
+
+  private handleServerMessage(payload: any): void {
+    const serverContent = payload?.serverContent;
+    if (!serverContent) return;
+
+    // 1. Interrupção em tempo real (barge-in detectado pelo modelo)
+    if (serverContent.interrupted) {
+      this.pcmPlayer.clear();
+      this.finalizeNobMessage();
+      this.setState(this.micActive ? 'listening' : 'idle');
+      return;
+    }
+
+    // 2. Transcrição da fala do aluno
+    const inputText = serverContent.inputTranscription?.text;
+    if (typeof inputText === 'string' && inputText.length > 0) {
+      this.currentUserTranscript += inputText;
+      this.callbacks.onPartialTranscript?.(this.currentUserTranscript.trim());
+    }
+
+    // 3. Áudio nativo e/ou texto da resposta do modelo
+    const parts = serverContent.modelTurn?.parts;
+    if (Array.isArray(parts) && parts.length > 0) {
+      this.commitPendingUserTranscript();
+
+      for (const part of parts) {
+        const inlineData = part?.inlineData;
+        if (
+          inlineData?.data &&
+          typeof inlineData?.mimeType === 'string' &&
+          inlineData.mimeType.toLowerCase().startsWith('audio/pcm')
+        ) {
+          const rate = parseSampleRateFromMime(inlineData.mimeType);
+          this.pcmPlayer.enqueueBase64Pcm(inlineData.data, rate);
+        }
+      }
+    }
+
+    // 4. Transcrição sincronizada da fala do NOB (para a gaveta "Ver texto" e ações no DB)
+    const outputText = serverContent.outputTranscription?.text;
+    if (typeof outputText === 'string' && outputText.length > 0) {
+      this.commitPendingUserTranscript();
+      this.appendNobTranscriptDelta(outputText);
+    }
+
+    // 5. Fim de turno do modelo
+    if (serverContent.turnComplete) {
+      this.commitPendingUserTranscript();
+      this.finalizeNobMessage();
+
+      if (!this.pcmPlayer.isSpeaking()) {
+        if (this.prefs.handsFree && this.micActive) {
+          this.setState('listening');
+        } else {
+          this.setState('idle');
+        }
+      }
+    }
+  }
+
+  // ==========================================================================
+  // CAPTURA DE MICROFONE PCM 16KHZ (COM CANCELAMENTO DE ECO)
+  // ==========================================================================
+
+  private async startMicCapture(): Promise<void> {
+    if (this.micActive) return;
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Captura de microfone em tempo real não suportada neste dispositivo.');
+    }
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    });
+
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    const micCtx = new AudioCtx();
+    if (micCtx.state === 'suspended') {
+      await micCtx.resume();
+    }
+
+    const source = micCtx.createMediaStreamSource(stream);
+    const processor = micCtx.createScriptProcessor(4096, 1, 1);
+    const muteGain = micCtx.createGain();
+    muteGain.gain.value = 0;
+
+    this.micSampleBuffer = [];
+
+    processor.onaudioprocess = (evt: AudioProcessingEvent) => {
+      if (!this.micActive || !this.ws || this.ws.readyState !== WebSocket.OPEN || !this.isSetupComplete) {
+        return;
+      }
+
+      // Em modo push-to-talk (handsFree = false), pausa o envio enquanto o modelo fala
+      // Em modo mãos-livres (handsFree = true), mantém aberto para barge-in real
+      if (!this.prefs.handsFree && this.pcmPlayer.isSpeaking()) {
+        return;
+      }
+
+      const inputData = evt.inputBuffer.getChannelData(0);
+      const resampled = downsampleToInt16(inputData, micCtx.sampleRate, TARGET_INPUT_SAMPLE_RATE);
+
+      for (let i = 0; i < resampled.length; i++) {
+        this.micSampleBuffer.push(resampled[i]);
+      }
+
+      while (this.micSampleBuffer.length >= CHUNK_SAMPLES) {
+        const chunkArr = new Int16Array(this.micSampleBuffer.splice(0, CHUNK_SAMPLES));
+        const b64 = int16ToBase64(chunkArr);
+        this.sendWsJson({
+          realtimeInput: {
+            audio: {
+              mimeType: `audio/pcm;rate=${TARGET_INPUT_SAMPLE_RATE}`,
+              data: b64,
+            },
+          },
+        });
+      }
+    };
+
+    source.connect(processor);
+    processor.connect(muteGain);
+    muteGain.connect(micCtx.destination);
+
+    this.micStream = stream;
+    this.micCtx = micCtx;
+    this.micSource = source;
+    this.micProcessor = processor;
+    this.micMuteGain = muteGain;
+    this.micActive = true;
+  }
+
+  private stopMicCapture(): void {
+    this.micActive = false;
+    this.micSampleBuffer = [];
+
+    if (this.micProcessor) {
+      try {
+        this.micProcessor.onaudioprocess = null;
+        this.micProcessor.disconnect();
+      } catch {}
+      this.micProcessor = null;
+    }
+    if (this.micSource) {
+      try {
+        this.micSource.disconnect();
+      } catch {}
+      this.micSource = null;
+    }
+    if (this.micMuteGain) {
+      try {
+        this.micMuteGain.disconnect();
+      } catch {}
+      this.micMuteGain = null;
+    }
+    if (this.micStream) {
+      for (const track of this.micStream.getTracks()) {
+        try {
+          track.stop();
+        } catch {}
+      }
+      this.micStream = null;
+    }
+    if (this.micCtx) {
+      try {
+        void this.micCtx.close();
+      } catch {}
+      this.micCtx = null;
+    }
+  }
+
+  // ==========================================================================
+  // HELPERS INTERNOS DE TRANSCRIÇÃO E ESTADO
+  // ==========================================================================
+
+  private commitPendingUserTranscript(): void {
+    const clean = this.currentUserTranscript.trim();
+    if (!clean) return;
+    this.currentUserTranscript = '';
+    this.callbacks.onPartialTranscript?.('');
+    this.pushUserMessage(clean);
+  }
+
+  private pushUserMessage(text: string): void {
+    const msg: NobTutorMessage = {
+      id: `u_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      role: 'user',
+      text,
+      createdAt: Date.now(),
+      modeAtTurn: this.mode,
+    };
+    this.messages = [...this.messages, msg];
+    this.callbacks.onMessagesChange?.([...this.messages]);
+  }
+
+  private appendNobTranscriptDelta(delta: string): void {
+    if (!this.currentNobMsgId) {
+      this.currentNobMsgId = `n_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      this.currentNobTranscript = delta;
+      this.messages = [
+        ...this.messages,
+        {
+          id: this.currentNobMsgId,
+          role: 'nob',
+          text: this.currentNobTranscript,
+          createdAt: Date.now(),
+          modeAtTurn: this.mode,
+          isStreaming: true,
+        },
+      ];
+    } else {
+      this.currentNobTranscript += delta;
+      const idx = this.messages.findIndex((m) => m.id === this.currentNobMsgId);
+      if (idx !== -1) {
+        const updated = [...this.messages];
+        updated[idx] = {
+          ...updated[idx],
+          text: this.currentNobTranscript,
+          isStreaming: true,
+        };
+        this.messages = updated;
+      }
+    }
+    this.callbacks.onMessagesChange?.([...this.messages]);
+  }
+
+  private finalizeNobMessage(): void {
+    if (!this.currentNobMsgId) return;
+    const idx = this.messages.findIndex((m) => m.id === this.currentNobMsgId);
+    if (idx !== -1) {
+      const updated = [...this.messages];
+      updated[idx] = {
+        ...updated[idx],
+        text: this.currentNobTranscript.trim(),
+        isStreaming: false,
+      };
+      this.messages = updated;
+      this.callbacks.onMessagesChange?.([...this.messages]);
+    }
+    this.currentNobMsgId = null;
+    this.currentNobTranscript = '';
+  }
+
+  private sendWsJson(obj: Record<string, any>): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    try {
+      this.ws.send(JSON.stringify(obj));
+    } catch {}
+  }
+
+  private closeWebSocket(): void {
+    this.isSetupComplete = false;
+    if (this.ws) {
+      try {
+        this.ws.onopen = null;
+        this.ws.onmessage = null;
+        this.ws.onerror = null;
+        this.ws.onclose = null;
+        this.ws.close();
+      } catch {}
+      this.ws = null;
+    }
+  }
+
+  private setState(next: NobVoiceState): void {
+    const prev = this.state;
+    if (prev === next) return;
+    this.state = next;
+    this.callbacks.onStateChange?.(next);
+
+    const prevAudio = prev === 'listening' || prev === 'speaking';
+    const nextAudio = next === 'listening' || next === 'speaking';
+    if (prevAudio !== nextAudio) {
+      this.callbacks.onAudioActivityChange?.(nextAudio);
+    }
+  }
+
+  private emitError(code: NobVoiceError['code'], message: string): void {
+    this.setState('error');
+    this.callbacks.onError?.({ code, message });
+  }
+}
