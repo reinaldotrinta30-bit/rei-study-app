@@ -154,10 +154,16 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   }, [onExit]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
-      if (savedTheme) setTheme(savedTheme);
-    }
+    if (typeof window === 'undefined') return;
+    const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+    if (savedTheme) setTheme(savedTheme);
+
+    const handleThemeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ basePolarity?: 'dark' | 'light' }>).detail;
+      if (detail?.basePolarity) setTheme(detail.basePolarity);
+    };
+    window.addEventListener('reino_system_theme_updated', handleThemeEvent);
+    return () => window.removeEventListener('reino_system_theme_updated', handleThemeEvent);
   }, []);
 
   useEffect(() => {
@@ -1046,12 +1052,6 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
         .question-content ol, .question-explanation ol { list-style-type: decimal !important; padding-left: 1.5rem !important; }
         .flashcard-content ul { list-style-type: disc !important; padding-left: 1.5rem !important; text-align: left; }
         .flashcard-content ol { list-style-type: decimal !important; padding-left: 1.5rem !important; text-align: left; }
-        
-        /* Ajuste fino de tipografia no modo Claro para a questão ser perfeitamente legível */
-        ${isLight ? `
-          .flashcard-content { color: var(--color-texto); font-weight: 500; }
-          .flashcard-content strong { color: #111827; }
-        ` : ''}
 
         /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
         .question-content p, .question-explanation p, .flashcard-content p { margin-bottom: 0.75rem; }
@@ -1284,7 +1284,10 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                          <span className={`absolute top-6 left-6 transition-colors pointer-events-none ${isLight ? 'text-orange-200 group-hover:text-orange-600' : 'text-orange-500/30 group-hover:text-orange-500'}`}><Zap size={28}/></span>
                          <div className={`absolute top-16 bottom-16 left-6 right-6 overflow-hidden flex ${isDraggingCard ? 'pointer-events-none' : 'pointer-events-auto'}`} style={{ touchAction: 'none' }}>
                              <div className="m-auto w-full py-2 pointer-events-none">
-                               <h2 className="text-xl md:text-2xl font-bold leading-relaxed   break-words flashcard-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.front }} />
+                               <div
+  className="rk-fc-front flashcard-content text-xl md:text-2xl font-bold leading-relaxed whitespace-pre-wrap break-words transition-colors"
+  dangerouslySetInnerHTML={{ __html: currentItem.content.front }}
+/>
                              </div>
                          </div>
                          {!isFlipped && <span className={`absolute bottom-6 font-bold text-[10px] md:text-xs uppercase tracking-widest animate-pulse flex items-center gap-2 px-4 py-2 rounded-full border shadow-sm pointer-events-none transition-colors ${isLight ? 'text-opaco bg-fundo border-borda' : 'text-[#8197a4] bg-[#0f171e] border-white/5'}`}>Toque no centro para virar</span>}
@@ -1295,7 +1298,10 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
                          <span className={`absolute top-6 right-6 pointer-events-none ${isLight ? 'text-emerald-500/50' : 'text-green-500/30'}`}><CheckCircle2 size={28}/></span>
                          <div className={`absolute top-16 bottom-16 left-6 right-6 overflow-hidden flex ${isDraggingCard ? 'pointer-events-none' : 'pointer-events-auto'}`} style={{ touchAction: 'none' }}>
                              <div className="m-auto w-full py-2 pointer-events-none">
-                               <h3 className="text-lg md:text-xl font-medium leading-relaxed   break-words flashcard-content transition-colors" dangerouslySetInnerHTML={{ __html: currentItem.content.back }} />
+                               <div
+  className="rk-fc-back flashcard-content text-lg md:text-xl font-medium leading-relaxed whitespace-pre-wrap break-words transition-colors"
+  dangerouslySetInnerHTML={{ __html: currentItem.content.back }}
+/>
                              </div>
                          </div>
                          <span className={`absolute bottom-6 font-bold text-[10px] md:text-xs uppercase tracking-widest animate-pulse flex items-center gap-2 px-4 py-2 rounded-full border shadow-sm pointer-events-none transition-colors ${isLight ? 'text-opaco bg-fundo border-borda' : 'text-[#8197a4] bg-[#0f171e] border-white/5'}`}>Arraste para responder</span>

@@ -127,6 +127,7 @@ export function applySystemTheme(themeId: SystemThemeId): SystemThemeMeta {
     const root = document.documentElement;
     root.setAttribute('data-system-theme', meta.id);
     root.setAttribute('data-theme', meta.basePolarity);
+    root.style.removeProperty('background-color');
 
     let metaColor = document.querySelector('meta[name="theme-color"]');
     if (!metaColor) {

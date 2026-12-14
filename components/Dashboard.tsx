@@ -529,7 +529,7 @@ const bgImages = [
       }
     }
     fetchUserStats();
-  }, [activeTrack]);
+  }, [activeTrack, plannerRefreshKey]);
 
   const [dailyMissions, setDailyMissions] = useState({
     dueFlashcards: 0,
@@ -739,7 +739,7 @@ const bgImages = [
       } catch (error) { console.error("Erro Tracks Offline", error); }
     }
     fetchTracks();
-  }, []);
+  }, [plannerRefreshKey]);
 
   // === CIRURGIA 6: O Core do Diretório Híbrido Lendo do Offline ===
   useEffect(() => {
@@ -838,7 +838,7 @@ const bgImages = [
       finally { setIsLoading(false); }
     }
     fetchFolderContents();
-  }, [activeTrack, folderPath, isAttentionMode, isNotebookMode]);
+  }, [activeTrack, folderPath, isAttentionMode, isNotebookMode, plannerRefreshKey]);
 
   const sortItems = (items: any[]) => {
     return [...items].sort((a, b) => {
@@ -1828,7 +1828,7 @@ const bgImages = [
     setIsLoading(false);
   };
 
-  if (!isMounted) return <div className="flex h-[100dvh] w-screen bg-fundo" />;
+  if (!isMounted) return <div className="rk-main-area flex h-[100dvh] w-screen bg-fundo" />;
 
   return (
     <div className="flex fixed inset-0 min-h-screen w-screen bg-fundo text-texto overflow-hidden font-sans transition-colors duration-300">
@@ -2223,7 +2223,7 @@ const bgImages = [
                 try {
                   const { syncDatabase } = await import('../database/sync');
                   await syncDatabase();
-                  window.location.reload(); // Recarrega a tela para mostrar as pastas novas
+                  setPlannerRefreshKey((prev) => prev + 1); // Recarrega a tela para mostrar as pastas novas
                 } catch(err: any) {
                   alert("Erro ao sincronizar: " + err.message);
                 } finally {

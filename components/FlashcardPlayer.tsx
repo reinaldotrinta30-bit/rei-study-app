@@ -119,10 +119,16 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
   const fItemIds = config?.itemIds;
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
-      if (savedTheme) setTheme(savedTheme);
-    }
+    if (typeof window === 'undefined') return;
+    const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+    if (savedTheme) setTheme(savedTheme);
+
+    const handleThemeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ basePolarity?: 'dark' | 'light' }>).detail;
+      if (detail?.basePolarity) setTheme(detail.basePolarity);
+    };
+    window.addEventListener('reino_system_theme_updated', handleThemeEvent);
+    return () => window.removeEventListener('reino_system_theme_updated', handleThemeEvent);
   }, []);
 
   // MÁGICA: FUNÇÃO DE SAÍDA SEGURA
@@ -725,11 +731,6 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
         .flashcard-content ul { list-style-type: disc !important; padding-left: 1.5rem !important; text-align: left; }
         .flashcard-content ol { list-style-type: decimal !important; padding-left: 1.5rem !important; text-align: left; }
         
-        /* Ajuste fino de tipografia no modo Claro para a questão ser perfeitamente legível */
-        ${theme === 'light' ? `
-          .flashcard-content { color: var(--color-texto); font-weight: 500; }
-          .flashcard-content strong { color: #111827; }
-        ` : ''}
       `}} />
 
       {/* CABEÇALHO SÓLIDO E ESTRATÉGICO (Barra de progresso na borda inferior) */}
@@ -881,8 +882,8 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
                          {/* Anti-hijacking Mágico: Impede o scroll nativo de quebrar o card no Mobile */}
                          <div className={`absolute top-16 bottom-16 left-6 right-6 overflow-hidden flex ${isDragging ? 'pointer-events-none' : 'pointer-events-auto'}`} style={{ touchAction: 'none' }}>
                              <div className="m-auto w-full py-2 pointer-events-none">
-                               <h2 
-                                  className="text-xl md:text-2xl font-bold leading-relaxed whitespace-pre-wrap break-words flashcard-content transition-colors"
+                               <div
+                                  className="rk-fc-front flashcard-content text-xl md:text-2xl font-bold leading-relaxed whitespace-pre-wrap break-words transition-colors"
                                   dangerouslySetInnerHTML={{ __html: currentItem.content.front }}
                                />
                              </div>
@@ -899,8 +900,8 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
                          {/* Anti-hijacking Mágico: Impede o scroll nativo de quebrar o card no Mobile */}
                          <div className={`absolute top-16 bottom-16 left-6 right-6 overflow-hidden flex ${isDragging ? 'pointer-events-none' : 'pointer-events-auto'}`} style={{ touchAction: 'none' }}>
                              <div className="m-auto w-full py-2 pointer-events-none">
-                               <h3 
-                                  className="text-lg md:text-xl font-medium leading-relaxed whitespace-pre-wrap break-words flashcard-content transition-colors"
+                               <div
+                                  className="rk-fc-back flashcard-content text-lg md:text-xl font-medium leading-relaxed whitespace-pre-wrap break-words transition-colors"
                                   dangerouslySetInnerHTML={{ __html: currentItem.content.back }}
                                />
                              </div>

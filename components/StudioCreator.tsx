@@ -3,7 +3,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   ArrowLeft, Save, Loader2, CheckCircle2, Target, Zap, Network, FolderPlus, RotateCcw,
-  Bold, Italic, Strikethrough, Underline, Palette, Highlighter, List, ListOrdered, Eraser, FileText, MousePointer2, BookOpen, ImagePlus, AlignLeft, AlignCenter, AlignRight, Edit2, Trash2, Minimize2, Maximize2
+  Bold, Italic, Strikethrough, Underline, Palette, Highlighter, List, ListOrdered, Eraser,
+  FileText, MousePointer2, BookOpen, ImagePlus, AlignLeft, AlignCenter, AlignRight, AlignJustify,
+  Edit2, Trash2, Minimize2, Maximize2, Type, Sparkles, SlidersHorizontal
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
@@ -33,18 +35,57 @@ interface RichTextareaProps {
   focusColorClass?: string; 
 }
 
-const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholder, className, variant = 'standard', minHeight = '100px', theme = 'dark', focusColorClass = 'focus-within:border-sky-500' }) => {
+type RichPopover = 'color' | 'highlight' | 'font' | 'spacing' | 'align' | 'effects' | null;
+
+const FONT_OPTIONS = [
+  { id: 'default', label: 'Padrão', value: '' },
+  { id: 'editorial', label: 'Editorial (Serif)', value: 'Georgia, Cambria, "Times New Roman", serif' },
+  { id: 'modern', label: 'Moderna', value: '"Segoe UI", Inter, system-ui, sans-serif' },
+  { id: 'impact', label: 'Destaque', value: '"Trebuchet MS", "Segoe UI", sans-serif' },
+  { id: 'mono', label: 'Mono / Código', value: 'var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace' },
+];
+
+const SIZE_OPTIONS = [
+  { label: 'P', value: '0.82em', title: 'Pequeno' },
+  { label: 'M', value: '1em', title: 'Normal' },
+  { label: 'G', value: '1.22em', title: 'Grande' },
+  { label: 'GG', value: '1.48em', title: 'Extra Grande' },
+];
+
+const LINE_HEIGHT_OPTIONS = [
+  { label: 'Compacta', value: '1.25' },
+  { label: 'Padrão', value: '1.55' },
+  { label: 'Ampla', value: '1.95' },
+];
+
+const LETTER_SPACING_OPTIONS = [
+  { label: 'Normal', value: '0em' },
+  { label: 'Médio', value: '0.04em' },
+  { label: 'Largo', value: '0.09em' },
+];
+
+const RichTextarea: React.FC<RichTextareaProps> = ({
+  value,
+  onChange,
+  placeholder,
+  className,
+  variant = 'standard',
+  minHeight = '100px',
+  theme = 'dark',
+  focusColorClass = 'focus-within:border-sky-500',
+}) => {
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [showColor, setShowColor] = useState(false);
-  const [showHighlight, setShowHighlight] = useState(false);
+  const [activePopover, setActivePopover] = useState<RichPopover>(null);
   const [editingImage, setEditingImage] = useState<string | null>(null);
-  
-  // NOVOS ESTADOS PARA SELEÇÃO E EDIÇÃO DE IMAGEM INLINE
+
   const [selectedImg, setSelectedImg] = useState<HTMLImageElement | null>(null);
   const [targetImgToUpdate, setTargetImgToUpdate] = useState<HTMLImageElement | null>(null);
 
-  // MÁGICA: Escuta os cliques dentro do editor de texto
+  const togglePopover = (name: Exclude<RichPopover, null>) => {
+    setActivePopover((prev) => (prev === name ? null : name));
+  };
+
   const handleEditorClick = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement;
     if (target.tagName === 'IMG') {
@@ -52,22 +93,21 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
     } else {
       setSelectedImg(null);
     }
+    setActivePopover(null);
   };
 
-  // MÁGICA DO CTRL+V: Intercepta imagens da área de transferência (Print Screen)
   const handlePaste = (e: React.ClipboardEvent) => {
     const items = e.clipboardData?.items;
     if (!items) return;
-    
+
     for (let i = 0; i < items.length; i++) {
       if (items[i].type.indexOf('image') !== -1) {
-        e.preventDefault(); // Impede o navegador de colar a imagem gigante bruta
+        e.preventDefault();
         const blob = items[i].getAsFile();
         if (blob) {
           const reader = new FileReader();
           reader.onload = (event) => {
             const base64 = event.target?.result as string;
-            // Abre a imagem no nosso modal de recorte/compressão para garantir o padrão WebP!
             setEditingImage(base64);
           };
           reader.readAsDataURL(blob);
@@ -76,45 +116,43 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
     }
   };
 
-  // MÁGICA: Prepara a imagem e abre o Modal de Corte
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    
-    // Cria uma URL local apenas para o cropper ler a imagem temporariamente
     const imageUrl = URL.createObjectURL(file);
     setEditingImage(imageUrl);
-    e.target.value = ''; 
+    e.target.value = '';
   };
 
-  // Recebe a imagem processada, envia para a Nuvem (R2) e injeta a URL final
   const handleCropConfirm = async (base64Webp: string) => {
-    setEditingImage(null); // Fecha o modal imediatamente para não travar a tela
-    
+    setEditingImage(null);
     try {
       const apiUrl = 'https://rei-study-app.vercel.app';
       const response = await fetch(`${apiUrl}/api/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageBase64: base64Webp })
+        body: JSON.stringify({ imageBase64: base64Webp }),
       });
 
       const data = await response.json();
-      
       if (data.success) {
         if (targetImgToUpdate) {
-           targetImgToUpdate.src = data.url;
-           setTargetImgToUpdate(null);
+          targetImgToUpdate.src = data.url;
+          setTargetImgToUpdate(null);
         } else {
-           editorRef.current?.focus();
-           document.execCommand('insertHTML', false, `<br><img src="${data.url}" alt="Imagem anexada" style="max-width: 100%; border-radius: 8px; margin: 1rem auto; display: block;" /><br>`);
+          editorRef.current?.focus();
+          document.execCommand(
+            'insertHTML',
+            false,
+            `<br><img src="${data.url}" alt="Imagem anexada" style="max-width: 100%; border-radius: 8px; margin: 1rem auto; display: block;" /><br>`
+          );
         }
         handleInput();
       } else {
         alert('Erro ao enviar imagem para a nuvem: ' + data.error);
       }
     } catch (error) {
-      console.error("Erro no upload do estúdio:", error);
+      console.error('Erro no upload do estúdio:', error);
       alert('Falha na conexão ao enviar a imagem.');
     }
   };
@@ -131,118 +169,446 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
     }
   };
 
+  const getActiveRangeInEditor = (): Range | null => {
+    const editor = editorRef.current;
+    if (!editor) return null;
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return null;
+    const range = sel.getRangeAt(0);
+    if (!editor.contains(range.commonAncestorContainer)) return null;
+    return range;
+  };
+
+  // Aplica estilo ao card inteiro (cria ou reutiliza um wrapper raiz sem aninhar divs)
+  const applyRootStyle = (prop: 'fontFamily' | 'fontSize' | 'lineHeight' | 'letterSpacing', val: string) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    let wrapper =
+      editor.children.length === 1 &&
+      (editor.firstElementChild as HTMLElement)?.dataset?.rkBlock === 'true'
+        ? (editor.firstElementChild as HTMLElement)
+        : null;
+
+    if (!wrapper) {
+      wrapper = document.createElement('div');
+      wrapper.dataset.rkBlock = 'true';
+      while (editor.firstChild) {
+        wrapper.appendChild(editor.firstChild);
+      }
+      if (!wrapper.innerHTML) wrapper.innerHTML = '<br>';
+      editor.appendChild(wrapper);
+    }
+
+    if (val) wrapper.style[prop] = val;
+    else wrapper.style.removeProperty(prop.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`));
+
+    editor.focus();
+    handleInput();
+  };
+
+  // Aplica estilo na seleção (ou no card todo se nada estiver selecionado)
+  const applySmartStyle = (
+    prop: 'fontFamily' | 'fontSize' | 'lineHeight' | 'letterSpacing',
+    val: string,
+    alwaysBlock: boolean = false
+  ) => {
+    const range = getActiveRangeInEditor();
+    if (alwaysBlock || !range || range.collapsed) {
+      applyRootStyle(prop, val);
+      setActivePopover(null);
+      return;
+    }
+
+    const span = document.createElement('span');
+    if (val) span.style[prop] = val;
+    const frag = range.extractContents();
+    span.appendChild(frag);
+    range.insertNode(span);
+
+    const sel = window.getSelection();
+    if (sel) {
+      const nextRange = document.createRange();
+      nextRange.selectNodeContents(span);
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+    }
+
+    editorRef.current?.focus();
+    handleInput();
+    setActivePopover(null);
+  };
+
+  // Aplica efeito visual (pílula, caixa de dica, código, destaque luminoso)
+  const applyEffectClass = (className: string, isBlock: boolean = false) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const range = getActiveRangeInEditor();
+
+    if (!range || range.collapsed) {
+      if (isBlock) {
+        editor.focus();
+        document.execCommand(
+          'insertHTML',
+          false,
+          `<div class="${className}">Destaque importante...</div><br>`
+        );
+        handleInput();
+      } else {
+        alert('Selecione um trecho do texto para aplicar este efeito.');
+      }
+      setActivePopover(null);
+      return;
+    }
+
+    const el = document.createElement(isBlock ? 'div' : 'span');
+    el.className = className;
+    const frag = range.extractContents();
+    el.appendChild(frag);
+    range.insertNode(el);
+
+    const sel = window.getSelection();
+    if (sel) {
+      const nextRange = document.createRange();
+      nextRange.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+    }
+
+    editor.focus();
+    handleInput();
+    setActivePopover(null);
+  };
+
+  // Transforma caixa do texto (MAIÚSCULAS / minúsculas / Capitalizar)
+  const applyTextCase = (mode: 'upper' | 'lower' | 'title') => {
+    const range = getActiveRangeInEditor();
+    if (!range || range.collapsed) {
+      alert('Selecione um trecho do texto para alterar maiúsculas/minúsculas.');
+      setActivePopover(null);
+      return;
+    }
+    const raw = range.toString();
+    const transformed =
+      mode === 'upper'
+        ? raw.toUpperCase()
+        : mode === 'lower'
+        ? raw.toLowerCase()
+        : raw.toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase());
+
+    document.execCommand('insertText', false, transformed);
+    editorRef.current?.focus();
+    handleInput();
+    setActivePopover(null);
+  };
+
   const applyFormat = (command: string, cmdValue: string = '') => {
     document.execCommand(command, false, cmdValue);
     editorRef.current?.focus();
     handleInput();
-    setShowColor(false);
-    setShowHighlight(false);
+    setActivePopover(null);
   };
 
+  const handleClearFormatting = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const range = getActiveRangeInEditor();
+
+    if (range && !range.collapsed) {
+      document.execCommand('removeFormat');
+      // Remove classes rk-tx-* da seleção se existir
+      const plain = range.toString();
+      if (plain && (range.commonAncestorContainer.parentElement?.className || '').includes('rk-tx-')) {
+        document.execCommand('insertText', false, plain);
+      }
+    } else {
+      // Sem seleção: limpa estilos globais do bloco raiz
+      const first = editor.firstElementChild as HTMLElement | null;
+      if (first?.dataset?.rkBlock === 'true') {
+        first.removeAttribute('style');
+      }
+      document.execCommand('removeFormat');
+    }
+
+    editor.focus();
+    handleInput();
+    setActivePopover(null);
+  };
+
+  const btnCls =
+    'p-1.5 rounded-lg transition-colors text-opaco hover:text-texto hover:bg-hover cursor-pointer shrink-0 flex items-center justify-center';
+  const activeBtnCls =
+    theme === 'light'
+      ? 'bg-sky-100 text-sky-700'
+      : 'bg-[#00a8e1]/20 text-[#00a8e1]';
+
   const ToolbarButtons = () => (
-    <div className="rk-cr-toolbar-btns flex items-center gap-1.5 w-max shrink-0 px-1" onMouseDown={e => e.preventDefault()}>
-      <button type="button" onClick={() => applyFormat('bold')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Negrito"><Bold size={16} /></button>
-      <button type="button" onClick={() => applyFormat('italic')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Itálico"><Italic size={16} /></button>
-      <button type="button" onClick={() => applyFormat('underline')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Sublinhado"><Underline size={16} /></button>
-      <button type="button" onClick={() => applyFormat('strikeThrough')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Taxado"><Strikethrough size={16} /></button>
-      <button type="button" onClick={() => applyFormat('removeFormat')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-red-600 hover:text-red-700 hover:bg-red-50' : 'text-red-400 hover:text-red-300 hover:bg-red-500/10'}`} title="Remover Formatação"><Eraser size={16} /></button>
-      
-      <div className={`w-px h-4 mx-1 ${theme === 'light' ? 'bg-borda' : 'bg-borda'}`}></div>
-      
-      <div className="relative">
-        <button type="button" onClick={() => {setShowColor(!showColor); setShowHighlight(false)}} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Cor do Texto"><Palette size={16} /></button>
-        {showColor && (
-          <div className={`rk-cr-popover absolute top-full left-1/2 -translate-x-1/2 mt-2 flex gap-2 p-2 rounded-lg z-50 transition-colors border ${theme === 'light' ? 'bg-white border-borda shadow-lg' : 'bg-superficie border-borda shadow-xl'}`}>
-            {['#0ea5e9', '#f97316', '#eab308', '#22c55e', '#ef4444', '#a855f7'].map((cLight, idx) => {
-              const cDark = ['#00a8e1', '#f97316', '#eab308', '#22c55e', '#ef4444', '#a855f7'][idx];
-              const color = theme === 'light' ? cLight : cDark;
-              return (
-                <button key={color} type="button" onClick={() => applyFormat('foreColor', color)} className="w-5 h-5 rounded-full border border-borda hover:scale-110 transition-transform cursor-pointer shadow-sm" style={{ backgroundColor: color }} />
-              )
-            })}
-          </div>
-        )}
-      </div>
+    <div className="rk-cr-toolbar-btns flex items-center gap-1 w-max shrink-0 px-1">
+      <button type="button" onClick={() => applyFormat('bold')} className={btnCls} title="Negrito"><Bold size={15} /></button>
+      <button type="button" onClick={() => applyFormat('italic')} className={btnCls} title="Itálico"><Italic size={15} /></button>
+      <button type="button" onClick={() => applyFormat('underline')} className={btnCls} title="Sublinhado"><Underline size={15} /></button>
+      <button type="button" onClick={() => applyFormat('strikeThrough')} className={btnCls} title="Tachado"><Strikethrough size={15} /></button>
 
-      <div className="relative">
-        <button type="button" onClick={() => {setShowHighlight(!showHighlight); setShowColor(false)}} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Marca-texto"><Highlighter size={16} /></button>
-        {showHighlight && (
-          <div className={`rk-cr-popover absolute top-full left-1/2 -translate-x-1/2 mt-2 flex gap-2 p-2 rounded-lg z-50 transition-colors border ${theme === 'light' ? 'bg-white border-borda shadow-lg' : 'bg-superficie border-borda shadow-xl'}`}>
-            {[
-              { bgDark: '#00a8e1', fgDark: '#ffffff', bgLight: '#38bdf8', fgLight: '#ffffff' }, 
-              { bgDark: '#f97316', fgDark: '#ffffff', bgLight: '#f97316', fgLight: '#ffffff' }, 
-              { bgDark: '#eab308', fgDark: '#000000', bgLight: '#fde047', fgLight: '#000000' }, 
-              { bgDark: '#22c55e', fgDark: '#ffffff', bgLight: '#4ade80', fgLight: '#ffffff' }, 
-              { bgDark: '#ef4444', fgDark: '#ffffff', bgLight: '#f87171', fgLight: '#ffffff' }, 
-              { bgDark: '#a855f7', fgDark: '#ffffff', bgLight: '#c084fc', fgLight: '#ffffff' }  
-            ].map(h => {
-              const bg = theme === 'light' ? h.bgLight : h.bgDark;
-              const fg = theme === 'light' ? h.fgLight : h.fgDark;
-              return (
-                <button 
-                  key={bg} 
-                  type="button" 
-                  onClick={() => {
-                    document.execCommand('backColor', false, bg);
-                    if (h.bgDark === '#eab308') document.execCommand('foreColor', false, theme === 'light' ? '#111827' : '#000000');
-                    editorRef.current?.focus();
-                    handleInput();
-                    setShowHighlight(false);
-                  }} 
-                  className="w-5 h-5 rounded-full border border-borda hover:scale-110 transition-transform flex items-center justify-center font-bold text-[10px] cursor-pointer shadow-sm" 
-                  style={{ backgroundColor: bg, color: fg }}
-                >
-                  A
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </div>
+      <div className="w-px h-4 mx-0.5 bg-borda shrink-0" />
 
-      <div className={`w-px h-4 mx-1 ${theme === 'light' ? 'bg-borda' : 'bg-borda'}`}></div>
+      <button type="button" onClick={() => togglePopover('font')} className={`${btnCls} ${activePopover === 'font' ? activeBtnCls : ''}`} title="Fonte"><Type size={15} /></button>
+      <button type="button" onClick={() => togglePopover('spacing')} className={`${btnCls} ${activePopover === 'spacing' ? activeBtnCls : ''}`} title="Tamanho & Espaçamento"><SlidersHorizontal size={15} /></button>
+      <button type="button" onClick={() => togglePopover('align')} className={`${btnCls} ${activePopover === 'align' ? activeBtnCls : ''}`} title="Alinhamento"><AlignCenter size={15} /></button>
 
-      <button type="button" onClick={() => fileInputRef.current?.click()} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-sky-600 hover:text-sky-700 hover:bg-sky-50' : 'text-[#00a8e1] hover:text-sky-300 hover:bg-[#00a8e1]/10'}`} title="Inserir Imagem"><ImagePlus size={16} /></button>
-      <button type="button" onClick={() => applyFormat('insertUnorderedList')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Lista de Tópicos"><List size={16} /></button>
-      <button type="button" onClick={() => applyFormat('insertOrderedList')} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-opaco hover:text-texto hover:bg-hover' : 'text-opaco hover:text-texto hover:bg-hover'}`} title="Lista Numérica"><ListOrdered size={16} /></button>
-      
-      {/* Input oculto acionado pelo botão de Imagem */}
+      <div className="w-px h-4 mx-0.5 bg-borda shrink-0" />
+
+      <button type="button" onClick={() => togglePopover('color')} className={`${btnCls} ${activePopover === 'color' ? activeBtnCls : ''}`} title="Cor do Texto"><Palette size={15} /></button>
+      <button type="button" onClick={() => togglePopover('highlight')} className={`${btnCls} ${activePopover === 'highlight' ? activeBtnCls : ''}`} title="Marca-texto"><Highlighter size={15} /></button>
+      <button type="button" onClick={() => togglePopover('effects')} className={`${btnCls} ${activePopover === 'effects' ? activeBtnCls : ''}`} title="Efeitos de Texto"><Sparkles size={15} /></button>
+
+      <div className="w-px h-4 mx-0.5 bg-borda shrink-0" />
+
+      <button type="button" onClick={() => fileInputRef.current?.click()} className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'text-sky-600 hover:text-sky-700 hover:bg-sky-50' : 'text-[#00a8e1] hover:text-sky-300 hover:bg-[#00a8e1]/10'}`} title="Inserir Imagem"><ImagePlus size={15} /></button>
+      <button type="button" onClick={() => applyFormat('insertUnorderedList')} className={btnCls} title="Lista de Tópicos"><List size={15} /></button>
+      <button type="button" onClick={() => applyFormat('insertOrderedList')} className={btnCls} title="Lista Numérica"><ListOrdered size={15} /></button>
+      <button type="button" onClick={handleClearFormatting} className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'text-red-600 hover:text-red-700 hover:bg-red-50' : 'text-red-400 hover:text-red-300 hover:bg-red-500/10'}`} title="Limpar Formatação"><Eraser size={15} /></button>
+
       <input type="file" accept="image/*" ref={fileInputRef} className="hidden" onChange={handleImageUpload} />
     </div>
   );
 
-  const baseClasses = `rich-editor w-full bg-transparent border-none focus:outline-none hide-scrollbar text-left transition-colors ${theme === 'light' ? 'text-texto' : 'text-texto'}${className}`;
+  const ActivePopoverPanel = () => {
+    if (!activePopover) return null;
+
+    const popWrapCls = `rk-cr-popover rk-cr-pop-menu absolute top-full left-1/2 -translate-x-1/2 mt-2 p-2.5 rounded-2xl z-[140] border shadow-2xl max-w-[calc(100vw-2.5rem)] animate-in fade-in zoom-in-95 duration-150 ${
+      theme === 'light' ? 'bg-white border-borda text-texto' : 'bg-superficie border-borda text-texto'
+    }`;
+
+    if (activePopover === 'color') {
+      return (
+        <div className={`${popWrapCls} flex items-center gap-2`}>
+          {[
+            { label: 'Padrão', color: theme === 'light' ? '#111827' : '#ffffff' },
+            { label: 'Azul', color: theme === 'light' ? '#0284c7' : '#38bdf8' },
+            { label: 'Laranja', color: '#f97316' },
+            { label: 'Amarelo', color: '#eab308' },
+            { label: 'Verde', color: '#10b981' },
+            { label: 'Vermelho', color: '#ef4444' },
+            { label: 'Roxo', color: '#9333ea' },
+            { label: 'Rosa', color: '#ec4899' },
+          ].map((c) => (
+            <button
+              key={c.label}
+              type="button"
+              title={c.label}
+              onClick={() => applyFormat('foreColor', c.color)}
+              className="w-5 h-5 rounded-full border border-borda hover:scale-115 transition-transform cursor-pointer shadow-sm shrink-0"
+              style={{ backgroundColor: c.color }}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    if (activePopover === 'highlight') {
+      return (
+        <div className={`${popWrapCls} flex items-center gap-2`}>
+          {[
+            { bgDark: '#00a8e1', fgDark: '#ffffff', bgLight: '#38bdf8', fgLight: '#ffffff' },
+            { bgDark: '#f97316', fgDark: '#ffffff', bgLight: '#f97316', fgLight: '#ffffff' },
+            { bgDark: '#eab308', fgDark: '#000000', bgLight: '#fde047', fgLight: '#000000' },
+            { bgDark: '#22c55e', fgDark: '#ffffff', bgLight: '#4ade80', fgLight: '#ffffff' },
+            { bgDark: '#ef4444', fgDark: '#ffffff', bgLight: '#f87171', fgLight: '#ffffff' },
+            { bgDark: '#a855f7', fgDark: '#ffffff', bgLight: '#c084fc', fgLight: '#ffffff' },
+          ].map((h) => {
+            const bg = theme === 'light' ? h.bgLight : h.bgDark;
+            const fg = theme === 'light' ? h.fgLight : h.fgDark;
+            return (
+              <button
+                key={bg}
+                type="button"
+                onClick={() => {
+                  document.execCommand('backColor', false, bg);
+                  if (h.bgDark === '#eab308') {
+                    document.execCommand('foreColor', false, theme === 'light' ? '#111827' : '#000000');
+                  }
+                  editorRef.current?.focus();
+                  handleInput();
+                  setActivePopover(null);
+                }}
+                className="w-6 h-6 rounded-full border border-borda hover:scale-110 transition-transform flex items-center justify-center font-black text-[10px] cursor-pointer shadow-sm shrink-0"
+                style={{ backgroundColor: bg, color: fg }}
+              >
+                A
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+
+    if (activePopover === 'font') {
+      return (
+        <div className={`${popWrapCls} w-52 flex flex-col gap-1`}>
+          <span className="text-[10px] font-black uppercase tracking-widest text-opaco px-2 pb-1">
+            Família da Fonte
+          </span>
+          {FONT_OPTIONS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => applySmartStyle('fontFamily', f.value)}
+              className="rk-cr-pop-item w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-hover transition-colors cursor-pointer"
+              style={{ fontFamily: f.value || 'inherit' }}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      );
+    }
+
+    if (activePopover === 'spacing') {
+      return (
+        <div className={`${popWrapCls} w-64 flex flex-col gap-2.5`}>
+          <div>
+            <span className="text-[10px] font-black uppercase tracking-widest text-opaco block mb-1.5 px-1">
+              Tamanho do Texto
+            </span>
+            <div className="grid grid-cols-4 gap-1">
+              {SIZE_OPTIONS.map((sz) => (
+                <button
+                  key={sz.label}
+                  type="button"
+                  title={sz.title}
+                  onClick={() => applySmartStyle('fontSize', sz.value)}
+                  className="rk-cr-pop-chip py-1.5 rounded-lg border border-borda text-xs font-black hover:bg-hover transition-colors cursor-pointer"
+                >
+                  {sz.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span className="text-[10px] font-black uppercase tracking-widest text-opaco block mb-1.5 px-1">
+              Espaçamento entre Linhas
+            </span>
+            <div className="grid grid-cols-3 gap-1">
+              {LINE_HEIGHT_OPTIONS.map((lh) => (
+                <button
+                  key={lh.label}
+                  type="button"
+                  onClick={() => applySmartStyle('lineHeight', lh.value, true)}
+                  className="rk-cr-pop-chip py-1.5 rounded-lg border border-borda text-[11px] font-bold hover:bg-hover transition-colors cursor-pointer"
+                >
+                  {lh.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span className="text-[10px] font-black uppercase tracking-widest text-opaco block mb-1.5 px-1">
+              Espaçamento entre Letras
+            </span>
+            <div className="grid grid-cols-3 gap-1">
+              {LETTER_SPACING_OPTIONS.map((ls) => (
+                <button
+                  key={ls.label}
+                  type="button"
+                  onClick={() => applySmartStyle('letterSpacing', ls.value)}
+                  className="rk-cr-pop-chip py-1.5 rounded-lg border border-borda text-[11px] font-bold hover:bg-hover transition-colors cursor-pointer"
+                >
+                  {ls.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (activePopover === 'align') {
+      return (
+        <div className={`${popWrapCls} flex items-center gap-1`}>
+          <button type="button" onClick={() => applyFormat('justifyLeft')} className={btnCls} title="Alinhar à Esquerda"><AlignLeft size={16} /></button>
+          <button type="button" onClick={() => applyFormat('justifyCenter')} className={btnCls} title="Centralizar"><AlignCenter size={16} /></button>
+          <button type="button" onClick={() => applyFormat('justifyRight')} className={btnCls} title="Alinhar à Direita"><AlignRight size={16} /></button>
+          <button type="button" onClick={() => applyFormat('justifyFull')} className={btnCls} title="Justificar"><AlignJustify size={16} /></button>
+        </div>
+      );
+    }
+
+    if (activePopover === 'effects') {
+      return (
+        <div className={`${popWrapCls} w-56 flex flex-col gap-1`}>
+          <span className="text-[10px] font-black uppercase tracking-widest text-opaco px-2 pb-1">
+            Efeitos & Destaques
+          </span>
+          <button type="button" onClick={() => applyEffectClass('rk-tx-badge', false)} className="rk-cr-pop-item w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-hover transition-colors cursor-pointer flex items-center justify-between">
+            <span>Pílula de Destaque</span>
+            <span className="rk-tx-badge text-[10px]">Tag</span>
+          </button>
+          <button type="button" onClick={() => applyEffectClass('rk-tx-callout', true)} className="rk-cr-pop-item w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-hover transition-colors cursor-pointer">
+            Caixa de Dica / Lei
+          </button>
+          <button type="button" onClick={() => applyEffectClass('rk-tx-code', false)} className="rk-cr-pop-item w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-hover transition-colors cursor-pointer flex items-center justify-between">
+            <span>Trecho Código / Art.</span>
+            <span className="rk-tx-code text-[10px]">Art. 5º</span>
+          </button>
+          <button type="button" onClick={() => applyEffectClass('rk-tx-glow', false)} className="rk-cr-pop-item w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-hover transition-colors cursor-pointer">
+            Sublinhado Luminoso
+          </button>
+          <div className="h-px bg-borda my-1" />
+          <div className="grid grid-cols-3 gap-1">
+            <button type="button" onClick={() => applyTextCase('upper')} className="rk-cr-pop-chip py-1 rounded-lg border border-borda text-[10px] font-black hover:bg-hover cursor-pointer" title="Tudo Maiúsculo">AA</button>
+            <button type="button" onClick={() => applyTextCase('title')} className="rk-cr-pop-chip py-1 rounded-lg border border-borda text-[10px] font-black hover:bg-hover cursor-pointer" title="Iniciais Maiúsculas">Aa</button>
+            <button type="button" onClick={() => applyTextCase('lower')} className="rk-cr-pop-chip py-1 rounded-lg border border-borda text-[10px] font-black hover:bg-hover cursor-pointer" title="Tudo Minúsculo">aa</button>
+          </div>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  const baseClasses = `rich-editor w-full bg-transparent border-none focus:outline-none hide-scrollbar text-left transition-colors text-texto ${className || ''}`;
 
   const modalUI = editingImage ? (
     <ImageEditorModal imageUrl={editingImage} theme={theme} onClose={() => setEditingImage(null)} onConfirm={handleCropConfirm} />
   ) : null;
 
+  const imageMenuUI = selectedImg ? (
+    <div className={`rk-cr-float-toolbar absolute z-50 ${variant === 'standard' ? 'top-12' : 'top-2'} left-1/2 -translate-x-1/2 flex items-center gap-1.5 p-1.5 rounded-xl shadow-2xl border transition-colors ${theme === 'light' ? 'bg-white border-sky-200' : 'bg-[#19222c] border-[#00a8e1]/30'}`}>
+      <button type="button" onClick={() => { selectedImg.style.float = 'left'; selectedImg.style.margin = '0 1rem 1rem 0'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Esquerda"><AlignLeft size={16} /></button>
+      <button type="button" onClick={() => { selectedImg.style.float = 'none'; selectedImg.style.display = 'block'; selectedImg.style.margin = '1rem auto'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Centralizar"><AlignCenter size={16} /></button>
+      <button type="button" onClick={() => { selectedImg.style.float = 'right'; selectedImg.style.margin = '0 0 1rem 1rem'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Direita"><AlignRight size={16} /></button>
+      <div className="w-px h-4 mx-1 bg-borda" />
+      <button type="button" onClick={() => { selectedImg.style.width = '50%'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Reduzir Tamanho (50%)"><Minimize2 size={16} /></button>
+      <button type="button" onClick={() => { selectedImg.style.width = '100%'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Tamanho Real (100%)"><Maximize2 size={16} /></button>
+      <div className="w-px h-4 mx-1 bg-borda" />
+      <button type="button" onClick={() => { setTargetImgToUpdate(selectedImg); setEditingImage(selectedImg.src); }} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-[#00a8e1]/10'}`} title="Re-cortar / Editar Imagem"><Edit2 size={16} /></button>
+      <button type="button" onClick={() => { selectedImg.remove(); setSelectedImg(null); handleInput(); }} className="p-1.5 rounded text-red-500 hover:bg-red-500/10" title="Apagar"><Trash2 size={16} /></button>
+    </div>
+  ) : null;
+
   if (variant === 'standard') {
     return (
-      <div className={`rk-cr-editor group relative border rounded-xl transition-all flex flex-col shadow-sm ${theme === 'light' ? 'bg-white border-borda' : 'bg-fundo border-borda'}${focusColorClass}`}>
+      <div className={`rk-cr-editor group relative border rounded-xl transition-all flex flex-col shadow-sm ${theme === 'light' ? 'bg-white border-borda' : 'bg-fundo border-borda'} ${focusColorClass}`}>
         {modalUI}
-        
-        {/* MENU MÁGICO DE IMAGEM (Aparece ao clicar numa imagem) */}
-        {selectedImg && (
-          <div className={`rk-cr-float-toolbar absolute z-50 top-12 left-1/2 -translate-x-1/2 flex items-center gap-1.5 p-1.5 rounded-xl shadow-2xl border transition-colors ${theme === 'light' ? 'bg-white border-sky-200' : 'bg-[#19222c] border-[#00a8e1]/30'}`}>
-             <button type="button" onClick={() => { selectedImg.style.float = 'left'; selectedImg.style.margin = '0 1rem 1rem 0'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Esquerda"><AlignLeft size={16}/></button>
-             <button type="button" onClick={() => { selectedImg.style.float = 'none'; selectedImg.style.display = 'block'; selectedImg.style.margin = '1rem auto'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Centralizar"><AlignCenter size={16}/></button>
-             <button type="button" onClick={() => { selectedImg.style.float = 'right'; selectedImg.style.margin = '0 0 1rem 1rem'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Direita"><AlignRight size={16}/></button>
-             <div className="w-px h-4 mx-1 bg-borda"></div>
-             <button type="button" onClick={() => { selectedImg.style.width = '50%'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Reduzir Tamanho (50%)"><Minimize2 size={16}/></button>
-             <button type="button" onClick={() => { selectedImg.style.width = '100%'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Tamanho Real (100%)"><Maximize2 size={16}/></button>
-             <div className="w-px h-4 mx-1 bg-borda"></div>
-             <button type="button" onClick={() => { setTargetImgToUpdate(selectedImg); setEditingImage(selectedImg.src); }} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-[#00a8e1]/10'}`} title="Re-cortar / Editar Imagem"><Edit2 size={16}/></button>
-             <button type="button" onClick={() => { selectedImg.remove(); setSelectedImg(null); handleInput(); }} className="p-1.5 rounded text-red-500 hover:bg-red-500/10" title="Apagar"><Trash2 size={16}/></button>
-          </div>
-        )}
+        {imageMenuUI}
 
-        <div className={`rk-cr-toolbar-inline flex items-center overflow-x-auto hide-scrollbar rounded-t-xl px-2 py-1.5 border-b opacity-65 group-focus-within:opacity-100 transition-opacity ${theme === 'light' ? 'bg-fundo border-borda' : 'bg-hover border-borda'}`}>
-          <ToolbarButtons />
+        <div className="relative" onMouseDown={(e) => e.preventDefault()}>
+          <div className={`rk-cr-toolbar-inline flex items-center overflow-x-auto rk-hide-scroll rounded-t-xl px-2 py-1.5 border-b opacity-75 group-focus-within:opacity-100 transition-opacity ${theme === 'light' ? 'bg-fundo border-borda' : 'bg-hover border-borda'}`}>
+            <ToolbarButtons />
+          </div>
+          <ActivePopoverPanel />
         </div>
+
         <div
-          ref={editorRef} onPaste={handlePaste} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
-          contentEditable suppressContentEditableWarning
+          ref={editorRef}
+          onPaste={handlePaste}
+          onClick={handleEditorClick}
+          onInput={handleInput}
+          onBlur={handleInput}
+          contentEditable
+          suppressContentEditableWarning
           data-placeholder={placeholder}
           className={`${baseClasses} p-4`}
           style={{ minHeight }}
@@ -251,40 +617,41 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
     );
   }
 
-  // Interface do Menu Mágico Isolada para Reutilização
-  const imageMenuUI = selectedImg ? (
-    <div className={`absolute z-50 top-2 left-1/2 -translate-x-1/2 flex items-center gap-1.5 p-1.5 rounded-xl shadow-2xl border transition-colors ${theme === 'light' ? 'bg-white border-sky-200' : 'bg-[#19222c] border-[#00a8e1]/30'}`}>
-       <button type="button" onClick={() => { selectedImg.style.float = 'left'; selectedImg.style.margin = '0 1rem 1rem 0'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Esquerda"><AlignLeft size={16}/></button>
-       <button type="button" onClick={() => { selectedImg.style.float = 'none'; selectedImg.style.display = 'block'; selectedImg.style.margin = '1rem auto'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Centralizar"><AlignCenter size={16}/></button>
-       <button type="button" onClick={() => { selectedImg.style.float = 'right'; selectedImg.style.margin = '0 0 1rem 1rem'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Direita"><AlignRight size={16}/></button>
-       <div className="w-px h-4 mx-1 bg-borda"></div>
-       <button type="button" onClick={() => { selectedImg.style.width = '50%'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Reduzir Tamanho (50%)"><Minimize2 size={16}/></button>
-       <button type="button" onClick={() => { selectedImg.style.width = '100%'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Tamanho Real (100%)"><Maximize2 size={16}/></button>
-       <div className="w-px h-4 mx-1 bg-borda"></div>
-       <button type="button" onClick={() => { setTargetImgToUpdate(selectedImg); setEditingImage(selectedImg.src); }} className={`p-1.5 rounded transition-colors ${theme === 'light' ? 'text-sky-600 hover:bg-sky-50' : 'text-[#00a8e1] hover:bg-[#00a8e1]/10'}`} title="Re-cortar / Editar Imagem"><Edit2 size={16}/></button>
-       <button type="button" onClick={() => { selectedImg.remove(); setSelectedImg(null); handleInput(); }} className="p-1.5 rounded text-red-500 hover:bg-red-500/10" title="Apagar"><Trash2 size={16}/></button>
-    </div>
-  ) : null;
-
   if (variant === 'flashcard') {
     return (
       <div className="group relative flex flex-col w-full h-full pointer-events-auto">
         {modalUI}
         {imageMenuUI}
-        <div className={`rk-cr-float-toolbar absolute -top-[48px] left-1/2 -translate-x-1/2 backdrop-blur-md border rounded-xl shadow-lg px-2 py-1 z-[100] opacity-0 group-focus-within:opacity-100 transition-all duration-300 pointer-events-none group-focus-within:pointer-events-auto w-max ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/90 border-borda'}`}>
-          <ToolbarButtons />
+
+        <div
+          className={`absolute -top-[52px] left-1/2 -translate-x-1/2 z-[110] max-w-[calc(100vw-2.5rem)] transition-all duration-200 ${
+            activePopover
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 group-focus-within:opacity-100 pointer-events-none group-focus-within:pointer-events-auto'
+          }`}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <div className={`rk-cr-float-toolbar backdrop-blur-md border rounded-xl shadow-lg px-1.5 py-1 overflow-x-auto rk-hide-scroll ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/95 border-borda'}`}>
+            <ToolbarButtons />
+          </div>
+          <ActivePopoverPanel />
         </div>
-        
-        <div className="flex-1 overflow-y-auto hide-scrollbar flex flex-col w-full">
-          <div className="flex-1 min-h-0 pointer-events-none"></div>
+
+        <div className="flex-1 overflow-y-auto rk-hide-scroll flex flex-col w-full">
+          <div className="flex-1 min-h-0 pointer-events-none" />
           <div
-            ref={editorRef} onPaste={handlePaste} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
-            contentEditable suppressContentEditableWarning
+            ref={editorRef}
+            onPaste={handlePaste}
+            onClick={handleEditorClick}
+            onInput={handleInput}
+            onBlur={handleInput}
+            contentEditable
+            suppressContentEditableWarning
             data-placeholder={placeholder}
             className={`${baseClasses} shrink-0 relative z-10`}
             style={{ textAlign: 'center' }}
           />
-          <div className="flex-1 min-h-0 pointer-events-none"></div>
+          <div className="flex-1 min-h-0 pointer-events-none" />
         </div>
       </div>
     );
@@ -295,12 +662,29 @@ const RichTextarea: React.FC<RichTextareaProps> = ({ value, onChange, placeholde
       <div className="group relative flex-1 flex flex-col justify-center min-w-0">
         {modalUI}
         {imageMenuUI}
-        <div className={`rk-cr-float-toolbar absolute -top-12 right-0 md:left-1/2 md:-translate-x-1/2 backdrop-blur-md border rounded-xl shadow-xl px-2 py-1 z-[100] opacity-0 group-focus-within:opacity-100 transition-all duration-300 pointer-events-none group-focus-within:pointer-events-auto w-max ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/90 border-borda'}`}>
-          <ToolbarButtons />
-        </div>
+
         <div
-          ref={editorRef} onPaste={handlePaste} onClick={handleEditorClick} onInput={handleInput} onBlur={handleInput}
-          contentEditable suppressContentEditableWarning
+          className={`absolute -top-12 right-0 md:left-1/2 md:-translate-x-1/2 z-[110] max-w-[calc(100vw-3rem)] transition-all duration-200 ${
+            activePopover
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 group-focus-within:opacity-100 pointer-events-none group-focus-within:pointer-events-auto'
+          }`}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <div className={`rk-cr-float-toolbar backdrop-blur-md border rounded-xl shadow-xl px-1.5 py-1 overflow-x-auto rk-hide-scroll ${theme === 'light' ? 'bg-white/95 border-borda' : 'bg-superficie/95 border-borda'}`}>
+            <ToolbarButtons />
+          </div>
+          <ActivePopoverPanel />
+        </div>
+
+        <div
+          ref={editorRef}
+          onPaste={handlePaste}
+          onClick={handleEditorClick}
+          onInput={handleInput}
+          onBlur={handleInput}
+          contentEditable
+          suppressContentEditableWarning
           data-placeholder={placeholder}
           className={`${baseClasses} py-2 text-sm overflow-hidden break-words`}
         />
@@ -975,7 +1359,14 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                          <span className={`absolute top-6 right-6 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full transition-colors ${isLight ? 'bg-fundo text-opaco border border-borda shadow-sm' : 'bg-fundo text-opaco'}`}>Frente (Enunciado)</span>
                          
                          <div className="absolute inset-0 pt-16 pb-16 px-6 flex flex-col pointer-events-none">
-                            <RichTextarea theme={theme} variant="flashcard" value={front} onChange={setFront} placeholder="Digite a frente do cartão..." className={`text-xl md:text-2xl font-bold leading-relaxed py-4 transition-colors ${isLight ? 'text-texto' : 'text-white'}`} />
+                            <RichTextarea
+ theme={theme}
+ variant="flashcard"
+ value={front}
+ onChange={setFront}
+ placeholder="Digite a frente do cartão..."
+ className={`rk-fc-front flashcard-content text-xl md:text-2xl font-bold leading-relaxed py-4 transition-colors ${isLight ? 'text-texto' : 'text-white'}`}
+/>
                          </div>
                       </div>
 
@@ -985,7 +1376,14 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                          <span className={`absolute top-6 right-6 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full transition-colors ${isLight ? 'bg-fundo text-opaco border border-borda shadow-sm' : 'bg-fundo text-opaco'}`}>VERSO (Resposta)</span>
                          
                          <div className="absolute inset-0 pt-16 pb-16 px-6 flex flex-col pointer-events-none">
-                            <RichTextarea theme={theme} variant="flashcard" value={back} onChange={setBack} placeholder="Digite a resposta do cartão..." className={`text-lg md:text-xl font-medium leading-relaxed py-4 transition-colors ${isLight ? 'text-texto' : 'text-white/90'}`} />
+                            <RichTextarea
+ theme={theme}
+ variant="flashcard"
+ value={back}
+ onChange={setBack}
+ placeholder="Digite a resposta do cartão..."
+ className={`rk-fc-back flashcard-content text-lg md:text-xl font-medium leading-relaxed py-4 transition-colors ${isLight ? 'text-texto' : 'text-white/90'}`}
+/>
                          </div>
                       </div>
 

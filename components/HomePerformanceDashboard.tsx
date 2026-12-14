@@ -933,9 +933,6 @@ export default function HomePerformanceDashboard({
               <BarChart3 className={isLight ? 'text-sky-600' : 'text-[#00a8e1]'} size={24} />
               Meu Desempenho
             </h2>
-            <p className="text-xs md:text-sm text-opaco mt-1">
-              Acompanhe sua evolução nas questões e identifique rapidamente onde focar.
-            </p>
           </div>
         </div>
 

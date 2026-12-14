@@ -75,10 +75,16 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
   }, [isAnalyzing]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
-      if (savedTheme) setTheme(savedTheme);
-    }
+    if (typeof window === 'undefined') return;
+    const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+    if (savedTheme) setTheme(savedTheme);
+
+    const handleThemeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ basePolarity?: 'dark' | 'light' }>).detail;
+      if (detail?.basePolarity) setTheme(detail.basePolarity);
+    };
+    window.addEventListener('reino_system_theme_updated', handleThemeEvent);
+    return () => window.removeEventListener('reino_system_theme_updated', handleThemeEvent);
   }, []);
 
   // =========================================================================
@@ -959,11 +965,6 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
 
         .question-content ul, .question-explanation ul, .flashcard-content ul { list-style-type: disc !important; padding-left: 1.5rem !important; text-align: left; }
         .question-content ol, .question-explanation ol, .flashcard-content ol { list-style-type: decimal !important; padding-left: 1.5rem !important; text-align: left; }
-        
-        ${isLight ? `
-          .flashcard-content { color: var(--color-texto); font-weight: 500; }
-          .flashcard-content strong { color: #111827; }
-        ` : ''}
 
         /* MÁGICA: Controle exato de parágrafos para matar os espaços fantasmas */
         .question-content p, .question-explanation p, .flashcard-content p { margin-bottom: 0.75rem; }
@@ -1186,11 +1187,11 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                            
                            {/* Textos bloqueados ao toque direto para evitar seleção que trava o card */}
                            <div className="absolute inset-0 pt-20 pb-16 px-6 flex flex-col overflow-hidden" style={{ touchAction: 'none' }}>
-                              <div className="m-auto w-full text-center w-full py-2 pointer-events-none">
-                                <h2
-  className="rk-sim-flashcard-text text-xl md:text-2xl font-bold leading-relaxed whitespace-pre-wrap break-words text-center flashcard-content transition-colors w-full"
-  dangerouslySetInnerHTML={{ __html: currentItem.content.front }}
-/>
+                              <div className="m-auto w-full text-center py-2 pointer-events-none">
+                                <div
+                                  className="rk-fc-front flashcard-content text-xl md:text-2xl font-bold leading-relaxed whitespace-pre-wrap break-words text-center transition-colors w-full"
+                                  dangerouslySetInnerHTML={{ __html: currentItem.content.front }}
+                                />
                               </div>
                            </div>
 
