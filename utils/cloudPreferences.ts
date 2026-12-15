@@ -6,7 +6,9 @@ export type PreferenceDomain =
   | 'mapBgFollowTheme'
   | 'reading'
   | 'pinnedTrackId'
-  | 'nobVoice';
+  | 'nobVoice'
+  | 'nobProfile'
+  | 'nobProvider';
 
 interface DomainEnvelope<T = any> {
   updatedAt: number;
@@ -80,6 +82,14 @@ function readLocalDomainValue(domain: PreferenceDomain): any {
         const raw = localStorage.getItem('reino_nob_voice_prefs_v1');
         return raw ? JSON.parse(raw) : undefined;
       }
+      case 'nobProfile': {
+        const raw = localStorage.getItem('nob_learning_profile');
+        return raw === null ? undefined : raw;
+      }
+      case 'nobProvider': {
+        const raw = localStorage.getItem('reino_nob_provider_v1');
+        return raw === null ? undefined : raw;
+      }
     }
   } catch {
     return undefined;
@@ -128,6 +138,16 @@ async function applyRemoteDomain(domain: PreferenceDomain, data: any) {
       const merged = { ...DEFAULT_NOB_VOICE_PREFS, ...data };
       localStorage.setItem(NOB_VOICE_PREFS_STORAGE_KEY, JSON.stringify(merged));
       window.dispatchEvent(new CustomEvent('reino_nob_voice_prefs_updated', { detail: merged }));
+    } else if (domain === 'nobProfile' && typeof data === 'string') {
+      localStorage.setItem('nob_learning_profile', data);
+      window.dispatchEvent(new CustomEvent('reino_nob_profile_updated', { detail: data }));
+    } else if (
+      domain === 'nobProvider' &&
+      typeof data === 'string' &&
+      ['gemini', 'gemini_lite', 'openai', 'groq'].includes(data)
+    ) {
+      localStorage.setItem('reino_nob_provider_v1', data);
+      window.dispatchEvent(new CustomEvent('reino_nob_provider_updated', { detail: data }));
     }
   } finally {
     isApplyingFromCloud = false;
@@ -174,6 +194,8 @@ const ALL_DOMAINS: PreferenceDomain[] = [
   'reading',
   'pinnedTrackId',
   'nobVoice',
+  'nobProfile',
+  'nobProvider',
 ];
 
 /**

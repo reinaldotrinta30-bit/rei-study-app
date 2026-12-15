@@ -289,14 +289,23 @@ export async function buildWorkspaceSnapshot(
             .slice(0, 25)
             .map((i: any) => {
               let title = i.name;
-              if (!title && i.content) {
+              let commentFlag = '';
+              if (i.content) {
                 try {
                   const parsed = typeof i.content === 'string' ? JSON.parse(i.content) : i.content;
-                  const raw = parsed?.prompt || parsed?.front || parsed?.title || '';
-                  title = String(raw).replace(/<[^>]*>/g, '').trim().slice(0, 65);
+                  if (!title) {
+                    const raw = parsed?.prompt || parsed?.front || parsed?.title || '';
+                    title = String(raw).replace(/<[^>]*>/g, '').trim().slice(0, 65);
+                  }
+                  if (i.type === 'multiple_choice' || i.type === 'true_false') {
+                    const plainExp = String(parsed?.explanation || '')
+                      .replace(/<[^>]*>/g, '')
+                      .trim();
+                    commentFlag = plainExp.length < 12 ? ' [sem comentário]' : ' [comentada]';
+                  }
                 } catch {}
               }
-              return `[ID: ${i.id}] Tipo: ${i.type} | Info: ${title || 'Sem título'}`;
+              return `[ID: ${i.id}] Tipo: ${i.type}${commentFlag} | Info: ${title || 'Sem título'}`;
             })
             .join('\n');
         }
@@ -489,6 +498,13 @@ ${learningProfile || 'Não definido.'}
   [NOB_ACTION: {"type":"move_item","item_id":"ID_EXATO","target_name":"DESTINO"}]
   [NOB_ACTION: {"type":"copy_item","item_id":"ID_EXATO","target_name":"DESTINO"}]
   [NOB_ACTION: {"type":"clear_folder"}]
+- Editor Editorial (Refinar Questões e Flashcards existentes — NÃO se aplica a Notas/Mapas):
+  • Gerar/completar comentários didáticos nas questões da pasta alvo:
+    [NOB_ACTION: {"type":"audit_folder_comments","limit":15,"overwrite_existing":false,"instructions":"Diretriz opcional"}]
+  • Revisar português e aplicar destaques (<strong>/<mark>) em lote na pasta alvo:
+    [NOB_ACTION: {"type":"refine_folder_formatting","limit":10,"instructions":"Diretriz opcional"}]
+  • Refinar/editar 1 questão ou flashcard específico da pasta atual:
+    [NOB_ACTION: {"type":"refine_item_content","item_id":"ID_EXATO","instructions":"O que alterar ou melhorar"}]
 
 3) FÁBRICA DE CONTEÚDO (EXIGE PASTA = discipline, topic ou notebook)
 - Extrair literalmente questões de arquivo anexado (OBRIGATÓRIO para "extrair/tirar/pegar questões do PDF"):
@@ -709,6 +725,9 @@ const KNOWN_ACTION_TYPES = new Set([
   'move_item',
   'copy_item',
   'clear_folder',
+  'audit_folder_comments',
+  'refine_folder_formatting',
+  'refine_item_content',
   'extract_literal',
   'multiple_choice',
   'true_false',

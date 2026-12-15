@@ -9,6 +9,7 @@ import {
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import { getDueFlashcardsQueue } from '../utils/studyQueueEngine';
+import { markPreferenceDirty } from '../utils/cloudPreferences';
 import {
   NobContextData,
   NobWorkspaceSnapshot,
@@ -23,6 +24,11 @@ import {
   resolveContextFromSnapshot,
   validateAndFilterActions,
 } from '../utils/nobAgentCore';
+import {
+  auditFolderComments,
+  refineFolderFormatting,
+  refineSingleItem,
+} from '../utils/nobEditorialEngine';
 import {
   NobMicListener,
   NobSpeechSpeaker,
@@ -41,9 +47,102 @@ import 'katex/dist/katex.min.css';
 import SimuladosPlayer from './SimuladosPlayer';
 import MixPlayer from './MixPlayer';
 
+const NOB_CHAT_STORAGE_KEY = 'reino_nob_chat_v2';
+const NOB_PROVIDER_STORAGE_KEY = 'reino_nob_provider_v1';
+const MAX_PERSISTED_MESSAGES = 40;
+
 const getNobApiUrl = () =>
   (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_URL) ||
   'https://rei-study-app.vercel.app';
+
+/**
+ * Remove blocos completos e prefixos parciais de [NOB_ACTION:...] durante o streaming
+ * para que nenhum JSON ou colchete de comando pisque na tela.
+ */
+const maskStreamingNobActions = (raw: string): string => {
+  if (!raw) return '';
+  let visible = extractNobActions(raw).cleanText;
+  const openTagIdx = visible.indexOf('[NOB_ACTION');
+  if (openTagIdx !== -1) {
+    visible = visible.slice(0, openTagIdx);
+  } else {
+    visible = visible.replace(/\[(?:N(?:O(?:B(?:_(?:A(?:C(?:T(?:I(?:O(?:N)?)?)?)?)?)?)?)?)?)?$/, '');
+  }
+  return visible.replace(/```(?:json)?\s*$/i, '').trimEnd();
+};
+
+/**
+ * Cliente SSE unificado do Pesquisa Mestre com fallback transparente para JSON clássico.
+ */
+const streamNobSseRequest = async (
+  bodyPayload: Record<string, any>,
+  onDelta?: (accumulatedText: string) => void
+): Promise<string> => {
+  const response = await fetch(`${getNobApiUrl()}/api/nob`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...bodyPayload, stream: true }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    try {
+      const parsed = JSON.parse(errText);
+      throw new Error(parsed.error || `Erro HTTP ${response.status}`);
+    } catch {
+      throw new Error(errText || `Erro HTTP ${response.status}`);
+    }
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+
+  if (contentType.includes('text/event-stream') && response.body) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let sseBuffer = '';
+    let fullText = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      sseBuffer += decoder.decode(value, { stream: true });
+      const events = sseBuffer.split('\n\n');
+      sseBuffer = events.pop() || '';
+
+      for (const rawEvent of events) {
+        const dataLines = rawEvent
+          .split('\n')
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trim());
+
+        if (dataLines.length === 0) continue;
+        const payloadStr = dataLines.join('\n');
+        if (payloadStr === '[DONE]') continue;
+
+        let evt: any;
+        try {
+          evt = JSON.parse(payloadStr);
+        } catch {
+          continue;
+        }
+        if (evt.error) throw new Error(evt.error);
+        if (typeof evt.delta === 'string' && evt.delta.length > 0) {
+          fullText += evt.delta;
+          onDelta?.(fullText);
+        }
+      }
+    }
+
+    return fullText;
+  }
+
+  const data = await response.json();
+  if (!data.success) throw new Error(data.error || 'Falha na resposta do NOB.');
+  const text = String(data.text || '');
+  if (text) onDelta?.(text);
+  return text;
+};
 
 interface PesquisaMestreProps {
   onExit: () => void;
@@ -254,35 +353,78 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   // Memória Cognitiva do Aluno
   const [learningProfile, setLearningProfile] = useState<string>('');
 
-  useEffect(() => {
+  // Estados do Motor IA (sincronizado na nuvem entre dispositivos)
+  const [selectedProvider, setSelectedProvider] = useState<'gemini' | 'gemini_lite' | 'openai' | 'groq'>(() => {
     if (typeof window !== 'undefined') {
-      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
-      if (savedTheme) setTheme(savedTheme);
-
-      const savedProfile = localStorage.getItem('nob_learning_profile');
-      if (savedProfile) setLearningProfile(savedProfile);
-
-      const handleThemeEvent = (e: Event) => {
-        const detail = (e as CustomEvent<{ basePolarity?: 'dark' | 'light' }>).detail;
-        if (detail?.basePolarity) setTheme(detail.basePolarity);
-      };
-      window.addEventListener('reino_system_theme_updated', handleThemeEvent);
-      return () => window.removeEventListener('reino_system_theme_updated', handleThemeEvent);
+      const saved = localStorage.getItem(NOB_PROVIDER_STORAGE_KEY);
+      if (saved && ['gemini', 'gemini_lite', 'openai', 'groq'].includes(saved)) {
+        return saved as 'gemini' | 'gemini_lite' | 'openai' | 'groq';
+      }
     }
+    return 'gemini';
+  });
+  const [isTyping, setIsTyping] = useState(false);
+  const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
+
+  const handleSelectProvider = useCallback((next: 'gemini' | 'gemini_lite' | 'openai' | 'groq') => {
+    setSelectedProvider(next);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(NOB_PROVIDER_STORAGE_KEY, next);
+        markPreferenceDirty('nobProvider');
+      } catch {}
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+    if (savedTheme) setTheme(savedTheme);
+
+    const savedProfile = localStorage.getItem('nob_learning_profile');
+    if (savedProfile) setLearningProfile(savedProfile);
+
+    const handleThemeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ basePolarity?: 'dark' | 'light' }>).detail;
+      if (detail?.basePolarity) setTheme(detail.basePolarity);
+    };
+    const handleProfileSync = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (typeof detail === 'string') setLearningProfile(detail);
+    };
+    const handleProviderSync = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail && ['gemini', 'gemini_lite', 'openai', 'groq'].includes(detail)) {
+        setSelectedProvider(detail as 'gemini' | 'gemini_lite' | 'openai' | 'groq');
+      }
+    };
+
+    window.addEventListener('reino_system_theme_updated', handleThemeEvent);
+    window.addEventListener('reino_nob_profile_updated', handleProfileSync);
+    window.addEventListener('reino_nob_provider_updated', handleProviderSync);
+    return () => {
+      window.removeEventListener('reino_system_theme_updated', handleThemeEvent);
+      window.removeEventListener('reino_nob_profile_updated', handleProfileSync);
+      window.removeEventListener('reino_nob_provider_updated', handleProviderSync);
+    };
   }, []);
 
   // Estados do Chat
   const [inputText, setInputText] = useState('');
-  
-  // MÁGICA 1: Carregamento Preguiçoso (Lazy Init) lendo a sessão
+
+  // Persistência inteligente em localStorage (sobrevive ao segundo plano no Android com teto de 40 mensagens)
   const [messages, setMessages] = useState<Message[]>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const savedChat = sessionStorage.getItem('reino_nob_chat');
+        const savedChat =
+          localStorage.getItem(NOB_CHAT_STORAGE_KEY) ||
+          sessionStorage.getItem('reino_nob_chat');
         if (savedChat) {
           const parsed = JSON.parse(savedChat);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed.map((m: Message) => ({ ...m, progressText: null }));
+            return parsed
+              .slice(-MAX_PERSISTED_MESSAGES)
+              .map((m: Message) => ({ ...m, progressText: null }));
           }
         }
       } catch {}
@@ -295,10 +437,14 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   });
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // MÁGICA 2: Salva silenciosamente cada mensagem nova na sessão
   useEffect(() => {
     if (messages.length > 0 && typeof window !== 'undefined') {
-      sessionStorage.setItem('reino_nob_chat', JSON.stringify(messages));
+      try {
+        const compact = messages
+          .slice(-MAX_PERSISTED_MESSAGES)
+          .map((m) => ({ ...m, progressText: null }));
+        localStorage.setItem(NOB_CHAT_STORAGE_KEY, JSON.stringify(compact));
+      } catch {}
     }
   }, [messages]);
 
@@ -306,11 +452,6 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   const [activeContext, setActiveContext] = useState<ContextData>({ id: 'livre', name: 'Modo Livre', type: 'livre' });
   const [isMobileContextOpen, setIsMobileContextOpen] = useState(false);
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
-
-  // Estados do Motor IA
-  // Estados do Motor IA
-  const [selectedProvider, setSelectedProvider] = useState<'gemini' | 'gemini_lite' | 'openai' | 'groq'>('gemini');
-  const [isTyping, setIsTyping] = useState(false);
 
   // Estados do Estúdio de Prompts Integrado
   const [isPromptBuilderOpen, setIsPromptBuilderOpen] = useState(false);
@@ -358,7 +499,14 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   useEffect(() => { voicePrefsRef.current = voicePrefs; }, [voicePrefs]);
   useEffect(() => { voiceAutoSpeakRef.current = voiceAutoSpeak; }, [voiceAutoSpeak]);
   useEffect(() => { isVoiceBarOpenRef.current = isVoiceBarOpen; }, [isVoiceBarOpen]);
-  useEffect(() => { activeContextRef.current = activeContext; }, [activeContext]);
+  useEffect(() => {
+    activeContextRef.current = activeContext;
+    if (liveEngineRef.current) {
+      liveEngineRef.current.sendContextNotice(
+        `[ATUALIZAÇÃO DE CONTEXTO DO SISTEMA]: O aluno mudou a pasta/contexto ativo no Pesquisa Mestre para "${activeContext.name}" (tipo: ${activeContext.type}). Considere esta nova pasta nos próximos pedidos.`
+      );
+    }
+  }, [activeContext]);
   useEffect(() => { learningProfileRef.current = learningProfile; }, [learningProfile]);
   useEffect(() => { hasOverlayOpenRef.current = Boolean(activeSimulado || activeMix); }, [activeSimulado, activeMix]);
 
@@ -499,7 +647,7 @@ ${learningProfileRef.current || 'Não definido.'}
 
 === REGRAS DE AÇÃO NO STUDYKING ===
 - Para dúvidas teóricas, explicações, revisões orais, brainstorming ou debate socrático: responda diretamente em voz alta, sem chamar ferramentas.
-- Sempre que o aluno pedir explicitamente uma ação no sistema (criar/renomear/excluir pastas, trilhas ou cadernos; gerar questões, flashcards, mapas mentais ou notas; mudar tema global, skin, leitura, voz ou backup; sincronizar nuvem; agendar tarefas; rodar Radar Diário ou Análise 360º; iniciar Mix ou Simulado), acione IMEDIATAMENTE a ferramenta execute_workspace_command com o comando claro em português.
+- Sempre que o aluno pedir explicitamente uma ação no sistema (criar/renomear/excluir pastas, trilhas ou cadernos; gerar questões, flashcards, mapas mentais ou notas; gerar comentários em lote ou revisar/formatar questões e flashcards da pasta; mudar tema global, skin, leitura, voz ou backup; sincronizar nuvem; agendar tarefas; rodar Radar Diário ou Análise 360º; iniciar Mix ou Simulado), acione IMEDIATAMENTE a ferramenta execute_workspace_command com o comando claro em português.
 - Para ações destrutivas (excluir pasta/arquivo ou esvaziar pasta), peça confirmação em voz alta citando o nome do alvo antes de chamar a ferramenta.
 - Assim que execute_workspace_command retornar o resumo, confirme brevemente em voz alta o que foi feito.`;
 
@@ -691,8 +839,9 @@ ${learningProfileRef.current || 'Não definido.'}
     [speakingMessageId]
   );
 
-  // Estados de Upload de Arquivos (Multimodal)
+  // Estados de Upload de Arquivos (Fixados na sessão até desafixar ou iniciar Nova Conversa)
   const [attachments, setAttachments] = useState<{name: string, type: string, base64: string}[]>([]);
+  const announcedAttachmentKeysRef = useRef<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -705,11 +854,22 @@ ${learningProfileRef.current || 'Não definido.'}
       };
       reader.readAsDataURL(file);
     });
-    if (e.target) e.target.value = ''; // Limpa o input para poder selecionar o mesmo arquivo novamente
+    if (e.target) e.target.value = '';
   };
 
   const removeAttachment = (index: number) => {
-    setAttachments(prev => prev.filter((_, i) => i !== index));
+    setAttachments(prev => {
+      const target = prev[index];
+      if (target) {
+        announcedAttachmentKeysRef.current.delete(`${target.name}:${target.base64.length}`);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
+  };
+
+  const clearAllAttachments = () => {
+    setAttachments([]);
+    announcedAttachmentKeysRef.current.clear();
   };
 
   // Estados do Estruturador de Edital (Trilhas)
@@ -755,8 +915,9 @@ ${learningProfileRef.current || 'Não definido.'}
         role: 'nob',
         text: 'Saudações, Nobreza. Sou Nob, a inteligência central do StudyKing. Defina um contexto nas opções para sermos mais precisos, ou fale livremente!'
       }]);
-      setAttachments([]); // Limpa anexos para evitar que o PDF fique preso na memória
+      clearAllAttachments();
       if (typeof window !== 'undefined') {
+        localStorage.removeItem(NOB_CHAT_STORAGE_KEY);
         sessionStorage.removeItem('reino_nob_chat');
       }
     }
@@ -923,19 +1084,39 @@ ${learningProfileRef.current || 'Não definido.'}
   // REPORTER DE MENSAGEM ÚNICA CONSOLIDADA (ELIMINA SPAM DE MÚLTIPLOS BALÕES)
   // =========================================================================
   const createMessageReporter = useCallback(
-    (initialText: string, initialProgress: string | null = null): BatchReporter => {
-      const msgId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: msgId,
-          role: 'nob',
-          text: initialText,
-          progressText: initialProgress,
-          logs: [],
-          actions: [],
-        },
-      ]);
+    (
+      initialText: string,
+      initialProgress: string | null = null,
+      existingMsgId?: string
+    ): BatchReporter => {
+      const msgId = existingMsgId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      if (existingMsgId) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msgId
+              ? {
+                  ...m,
+                  text: initialText,
+                  progressText: initialProgress,
+                  logs: m.logs || [],
+                  actions: m.actions || [],
+                }
+              : m
+          )
+        );
+      } else {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: msgId,
+            role: 'nob',
+            text: initialText,
+            progressText: initialProgress,
+            logs: [],
+            actions: [],
+          },
+        ]);
+      }
 
       return {
         setProgress: (progressText) => {
@@ -1588,10 +1769,21 @@ ${learningProfileRef.current || 'Não definido.'}
 
     const currentAttachments = [...attachments];
     const attachedNames = currentAttachments.map((a) => a.name);
+
+    // Exibe o selo 📎 na bolha apenas na 1ª vez em que o documento entra na conversa
+    const newlyAttachedNames: string[] = [];
+    for (const f of currentAttachments) {
+      const key = `${f.name}:${f.base64.length}`;
+      if (!announcedAttachmentKeysRef.current.has(key)) {
+        announcedAttachmentKeysRef.current.add(key);
+        newlyAttachedNames.push(f.name);
+      }
+    }
+
     const displayUserText =
-      attachedNames.length > 0
-        ? `${userText || 'Analise o(s) arquivo(s) em anexo.'}\n\n📎 ${attachedNames.join(' · ')}`
-        : userText;
+      newlyAttachedNames.length > 0
+        ? `${userText || 'Analise o(s) arquivo(s) em anexo.'}\n\n📎 ${newlyAttachedNames.join(' · ')}`
+        : userText || `Analise o documento fixado (${attachedNames.join(' · ')}).`;
 
     const newMsg: Message = { id: Date.now().toString(), role: 'user', text: displayUserText };
     const currentMessages = options?.skipUserBubble ? [...messages] : [...messages, newMsg];
@@ -1599,10 +1791,10 @@ ${learningProfileRef.current || 'Não definido.'}
       setMessages(currentMessages);
     }
     if (typeof textOverride !== 'string') setInputText('');
-    setAttachments([]);
     setIsTyping(true);
 
     const apiHistoryMessages = options?.skipUserBubble ? [...messages, newMsg] : currentMessages;
+    let liveStreamMsgId: string | null = null;
 
     try {
       // 1. Snapshot completo do workspace (Trilhas > Disciplinas > Assuntos + Cadernos + Configs)
@@ -1622,23 +1814,36 @@ ${learningProfileRef.current || 'Não definido.'}
         text: m.text,
       }));
 
-      const response = await fetch(`${getNobApiUrl()}/api/nob`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      // Streaming SSE palavra por palavra com máscara automática de [NOB_ACTION:...]
+      const fullResponseText = await streamNobSseRequest(
+        {
           messages: apiMessages,
           contextName: activeContext.name,
           provider: selectedProvider,
           systemInstructionOverride: systemPrompt,
           files: currentAttachments,
-        }),
-      });
+        },
+        (accumulated) => {
+          const masked = maskStreamingNobActions(accumulated);
+          if (!masked) return;
+          if (!liveStreamMsgId) {
+            const newId = `${Date.now()}-agent`;
+            liveStreamMsgId = newId;
+            setStreamingMsgId(newId);
+            setMessages((prev) => [...prev, { id: newId, role: 'nob', text: masked }]);
+          } else {
+            const targetId = liveStreamMsgId;
+            setMessages((prev) =>
+              prev.map((m) => (m.id === targetId ? { ...m, text: masked } : m))
+            );
+          }
+        }
+      );
 
-      const data = await response.json();
-      if (!data.success) throw new Error(data.error);
+      setStreamingMsgId(null);
 
       // 3. Parser balanceado + Validador Semântico Anti-Devaneio
-      const { cleanText, actions: rawActions } = extractNobActions(data.text || '');
+      const { cleanText, actions: rawActions } = extractNobActions(fullResponseText || '');
       const actionsPayload = validateAndFilterActions({
         userText,
         cleanResponseText: cleanText,
@@ -1646,14 +1851,18 @@ ${learningProfileRef.current || 'Não definido.'}
         hasAttachments: currentAttachments.length > 0,
       });
 
-      // Conversa pura / explicação teórica -> 1 balão simples
+      // Conversa pura / explicação teórica -> 1 balão simples (reaproveita o balão do stream)
       if (actionsPayload.length === 0) {
-        const replyText = cleanText || data.text;
-        const replyId = `${Date.now()}-agent`;
-        setMessages((prev) => [
-          ...prev,
-          { id: replyId, role: 'nob', text: replyText },
-        ]);
+        const replyText = cleanText || fullResponseText;
+        const replyId = liveStreamMsgId || `${Date.now()}-agent`;
+
+        if (liveStreamMsgId) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === replyId ? { ...m, text: replyText } : m))
+          );
+        } else {
+          setMessages((prev) => [...prev, { id: replyId, role: 'nob', text: replyText }]);
+        }
 
         if (
           isVoiceBarOpenRef.current &&
@@ -1668,10 +1877,11 @@ ${learningProfileRef.current || 'Não definido.'}
         return { text: replyText, logs: [], openedOverlay: false };
       }
 
-      // 4. ESTEIRA CONSOLIDADA EM 1 ÚNICO BALÃO (com rastreamento para síntese de voz)
+      // 4. ESTEIRA CONSOLIDADA NO MESMO BALÃO DO STREAM (sem duplicar balões)
       const baseReporter = createMessageReporter(
         cleanText || 'Executando suas solicitações...',
-        `Executando ${actionsPayload.length > 1 ? `lote de ${actionsPayload.length} ações` : 'ação'}...`
+        `Executando ${actionsPayload.length > 1 ? `lote de ${actionsPayload.length} ações` : 'ação'}...`,
+        liveStreamMsgId || undefined
       );
       const turnLogs: ExecutionLogItem[] = [];
       let turnFinalText = cleanText || '';
@@ -1730,7 +1940,7 @@ ${learningProfileRef.current || 'Não definido.'}
           continue;
         }
 
-        // 4C. Verificação de pasta alvo para ações de fábrica/análise específica
+        // 4C. Verificação de pasta alvo para ações de fábrica/editor editorial em lote
         const needsFolder = [
           'extract_literal',
           'flashcards',
@@ -1738,6 +1948,8 @@ ${learningProfileRef.current || 'Não definido.'}
           'true_false',
           'mindmap',
           'note',
+          'audit_folder_comments',
+          'refine_folder_formatting',
         ].includes(action.type);
 
         if (needsFolder && (effectiveContext.type === 'livre' || effectiveContext.type === 'track')) {
@@ -1894,6 +2106,100 @@ ${learningProfileRef.current || 'Não definido.'}
             await handleMoveCopyItem(action.item_id, action.target_name, 'copy', reporter);
             break;
 
+          case 'audit_folder_comments': {
+            try {
+              const res = await auditFolderComments({
+                context: effectiveContext,
+                provider: selectedProvider,
+                limit: action.limit,
+                overwriteExisting: Boolean(action.overwrite_existing),
+                instructions: action.instructions || '',
+                onProgress: (msg) => reporter.setProgress(`${stepTag}${msg}`),
+              });
+              if (res.totalEligible === 0) {
+                reporter.addLog(
+                  true,
+                  `Todas as questões de **${effectiveContext.name}** já possuem comentário.`
+                );
+              } else {
+                const restMsg =
+                  res.remainingCount > 0
+                    ? ` (restam **${res.remainingCount}** — peça "continue" para o próximo lote)`
+                    : '';
+                reporter.addLog(
+                  true,
+                  `Comentários didáticos gerados em **${res.updatedCount} questões** de **${effectiveContext.name}**${restMsg}.`
+                );
+                if (res.updatedIds.length > 0) {
+                  reporter.addActions([
+                    {
+                      type: 'play_avulso',
+                      payload: { itemIds: res.updatedIds.join(','), category: 'questions' },
+                    },
+                    { type: 'view_folder', payload: { context: effectiveContext, module: 'question' } },
+                  ]);
+                }
+              }
+            } catch (err: any) {
+              reporter.addLog(false, `Falha ao auditar comentários: ${err.message}`);
+            }
+            break;
+          }
+
+          case 'refine_folder_formatting': {
+            try {
+              const res = await refineFolderFormatting({
+                context: effectiveContext,
+                provider: selectedProvider,
+                limit: action.limit,
+                instructions: action.instructions || '',
+                onProgress: (msg) => reporter.setProgress(`${stepTag}${msg}`),
+              });
+              if (res.totalFound === 0) {
+                reporter.addLog(
+                  false,
+                  `Nenhuma questão ou flashcard encontrado em **${effectiveContext.name}** para refinar.`
+                );
+              } else {
+                const restMsg =
+                  res.remainingCount > 0
+                    ? ` (restam **${res.remainingCount}** — peça "continue" para o próximo lote)`
+                    : '';
+                reporter.addLog(
+                  true,
+                  `**${res.updatedCount} itens** revisados e formatados em **${effectiveContext.name}**${restMsg}.`
+                );
+                if (res.updatedIds.length > 0) {
+                  reporter.addActions([
+                    {
+                      type: 'play_avulso',
+                      payload: { itemIds: res.updatedIds.join(','), category: 'questions' },
+                    },
+                    { type: 'view_folder', payload: { context: effectiveContext } },
+                  ]);
+                }
+              }
+            } catch (err: any) {
+              reporter.addLog(false, `Falha ao refinar formatação da pasta: ${err.message}`);
+            }
+            break;
+          }
+
+          case 'refine_item_content': {
+            try {
+              const res = await refineSingleItem({
+                itemId: action.item_id,
+                provider: selectedProvider,
+                instructions: action.instructions || '',
+                onProgress: (msg) => reporter.setProgress(`${stepTag}${msg}`),
+              });
+              reporter.addLog(res.ok, res.summary);
+            } catch (err: any) {
+              reporter.addLog(false, `Falha ao refinar item: ${err.message}`);
+            }
+            break;
+          }
+
           case 'analyze_performance':
             reporter.setProgress(`${stepTag}Gerando diagnóstico 360º...`);
             await handleAnalyzePerformance(
@@ -1961,7 +2267,8 @@ ${learningProfileRef.current || 'Não definido.'}
             if (action.profile) {
               setLearningProfile(action.profile);
               localStorage.setItem('nob_learning_profile', action.profile);
-              reporter.addLog(true, `Perfil de aprendizagem salvo: "${action.profile}".`);
+              markPreferenceDirty('nobProfile');
+              reporter.addLog(true, `Perfil de aprendizagem salvo e sincronizado: "${action.profile}".`);
             }
             break;
         }
@@ -1999,6 +2306,7 @@ ${learningProfileRef.current || 'Não definido.'}
       ]);
       return null;
     } finally {
+      setStreamingMsgId(null);
       setIsTyping(false);
     }
   };
@@ -3464,21 +3772,24 @@ ${learningProfileRef.current || 'Não definido.'}
       4. Finalize com um **Plano de Ação Tático** claro para as próximas 24h.
 5. NUNCA use LaTeX ($...$) para números, porcentagens ou pontuações (escreva 80%, 50 questões, ≥ 85% em texto normal).`;
 
-      const response = await fetch(`${getNobApiUrl()}/api/nob`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      let clearedProgress = false;
+      const streamedAnalysis = await streamNobSseRequest(
+        {
           messages: [{ role: 'user', text: secretPrompt }],
           contextName: ctx.name,
           provider: selectedProvider,
           skipRag: true,
-        }),
-      });
+        },
+        (acc) => {
+          if (!clearedProgress) {
+            clearedProgress = true;
+            reporter.setProgress(null);
+          }
+          reporter.setMainText(acc);
+        }
+      );
 
-      const data = await response.json();
-      if (!data.success) throw new Error(data.error);
-
-      reporter.setMainText(data.text);
+      reporter.setMainText(streamedAnalysis);
     } catch (error: any) {
       reporter.addLog(false, `Análise abortada: ${error.message}`);
     } finally {
@@ -3557,21 +3868,24 @@ ${learningProfileRef.current || 'Não definido.'}
 
       Regras de formatação: NUNCA use LaTeX ($...$) para números, porcentagens, minutos ou ELO (escreva 80%, 50 questões, ≥ 85%, 90 minutos em texto simples). Responda diretamente com o relatório, sem introduções genéricas.`;
 
-      const response = await fetch(`${getNobApiUrl()}/api/nob`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      let clearedProgress = false;
+      const streamedCoach = await streamNobSseRequest(
+        {
           messages: [{ role: 'user', text: secretPrompt }],
           contextName: 'Treinador de Elite',
           provider: selectedProvider,
           skipRag: true,
-        }),
-      });
+        },
+        (acc) => {
+          if (!clearedProgress) {
+            clearedProgress = true;
+            reporter.setProgress(null);
+          }
+          reporter.setMainText(acc);
+        }
+      );
 
-      const data = await response.json();
-      if (!data.success) throw new Error(data.error);
-
-      reporter.setMainText(data.text);
+      reporter.setMainText(streamedCoach);
     } catch (error: any) {
       reporter.addLog(false, `Falha no Radar Diário: ${error.message}`);
     } finally {
@@ -3973,7 +4287,7 @@ ${learningProfileRef.current || 'Não definido.'}
       <div className={`rk-nob-provider-box flex p-1 rounded-xl border mb-2.5 transition-colors ${isLight ? 'bg-fundo border-borda' : 'bg-[#0f171e] border-white/5'}`}>
         <select
           value={selectedProvider}
-          onChange={(e) => setSelectedProvider(e.target.value as any)}
+          onChange={(e) => handleSelectProvider(e.target.value as any)}
           className="rk-nob-provider-select w-full bg-transparent text-xs font-bold p-2 focus:outline-none cursor-pointer text-texto"
         >
           <option value="gemini" className="bg-superficie text-texto">Gemini Flash (Padrão)</option>
@@ -4296,8 +4610,8 @@ ${learningProfileRef.current || 'Não definido.'}
               </div>
             ))}
 
-            {/* INDICADOR DE PROCESSAMENTO DO NOB (só aparece enquanto aguarda o 1º retorno) */}
-            {isTyping && !messages.some((m) => Boolean(m.progressText)) && (
+            {/* INDICADOR DE PROCESSAMENTO DO NOB (só aparece enquanto aguarda o 1º token) */}
+            {isTyping && !streamingMsgId && !messages.some((m) => Boolean(m.progressText)) && (
               <div className="flex w-full justify-start animate-in fade-in slide-in-from-bottom-2">
                 <div className={`rk-nob-avatar w-8 h-8 rounded-full flex items-center justify-center shrink-0 mr-3 mt-1 shadow-md ${isLight ? 'bg-sky-600 text-white' : 'bg-[#00a8e1] text-white shadow-[0_0_10px_rgba(0,168,225,0.3)]'}`}>
                   <Loader2 size={16} className="animate-spin" />
@@ -4443,7 +4757,30 @@ ${learningProfileRef.current || 'Não definido.'}
               </div>
             )}
 
-            {/* ÁREA DE EXIBIÇÃO DOS ARQUIVOS ANEXADOS */}
+            {/* ÁREA DE EXIB{/* DOCUMENTO(S) FIXADO(S) NA CONVERSA (mantidos para paginação / comandos em sequência) */}
+            {attachments.length > 0 && (
+              <div className="flex items-center gap-2 mb-2.5 overflow-x-auto rk-hide-scroll">
+                <span className="text-[10px] font-black uppercase tracking-wider text-opaco shrink-0">
+                  Doc ativo:
+                </span>
+                {attachments.map((file, idx) => (
+                  <div key={idx} className={`rk-nob-attach-chip flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold border shadow-sm animate-in zoom-in-95 shrink-0 ${isLight ? 'bg-white border-borda text-sky-700' : 'bg-superficie border-white/10 text-[#00a8e1]'}`}>
+                    <FileIcon className="shrink-0" size="{14}"/>
+                    <span className="truncate max-w-[140px] md:max-w-[220px]">{file.name}</span>
+                    <button type="button" onClick={() => removeAttachment(idx)} title="Desafixar arquivo" className="text-opaco hover:text-red-500 transition-colors shrink-0 cursor-pointer"><X size="{14}"/></button>
+                  </div>
+                ))}
+                {attachments.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={clearAllAttachments}
+                    className="text-[10px] font-bold text-opaco hover:text-red-500 transition-colors shrink-0 cursor-pointer px-1.5"
+                  >
+                    Limpar
+                  </button>
+                )}
+              </div>
+            )}
             {attachments.length > 0 && (
               <div className="flex gap-2 mb-3 overflow-x-auto rk-hide-scroll">
                 {attachments.map((file, idx) => (

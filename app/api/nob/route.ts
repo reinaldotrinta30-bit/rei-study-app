@@ -212,10 +212,16 @@ async function openGeminiStream(
   const targetModel = await autoDiscoverGeminiModel(apiKey, tier);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:streamGenerateContent?alt=sse`;
 
-  const contents = messages.map(msg => ({
-    role: msg.role === 'nob' ? 'model' : 'user',
-    parts: [{ text: msg.text }]
-  }));
+  const contents = messages.map(msg => {
+    const parts: any[] = [{ text: msg.text }];
+    if (msg.fileParts && msg.fileParts.length > 0) {
+      parts.push(...msg.fileParts);
+    }
+    return {
+      role: msg.role === 'nob' ? 'model' : 'user',
+      parts
+    };
+  });
 
   const generationConfig: Record<string, any> = {
     temperature: typeof genOptions?.temperature === 'number' ? genOptions.temperature : 0.7,

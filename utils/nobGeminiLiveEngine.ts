@@ -435,6 +435,23 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
     this.prefs = { ...this.prefs, ...partial };
   }
 
+  /**
+   * Envia uma atualização silenciosa de contexto para a sessão WebSocket ativa
+   * sem interromper ou derrubar a chamada de voz (usado pelo Pesquisa Mestre ao trocar de pasta).
+   */
+  sendContextNotice(notice: string): void {
+    const clean = notice.trim();
+    if (!clean) return;
+    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isSetupComplete) {
+      this.sendWsJson({
+        clientContent: {
+          turns: [{ role: 'user', parts: [{ text: clean }] }],
+          turnComplete: false,
+        },
+      });
+    }
+  }
+
   updateContext(nextContext: NobTutorContext): void {
     const prevMode = this.mode;
     const prevItemId = this.context.itemId;
