@@ -46,6 +46,7 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import SimuladosPlayer from './SimuladosPlayer';
 import MixPlayer from './MixPlayer';
+import NobAudioReviewModal, { AudioReviewConfig } from './NobAudioReviewModal';
 
 const NOB_CHAT_STORAGE_KEY = 'reino_nob_chat_v2';
 const NOB_PROVIDER_STORAGE_KEY = 'reino_nob_provider_v1';
@@ -466,9 +467,10 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
   const [pbIneditas, setPbIneditas] = useState(true);
   const [pbAnos, setPbAnos] = useState('2022 a 2024');
 
-  // Estado que controla a Arena de Simulado via Chat
+  // Estados das Arenas e Revisão Auditiva via Chat
   const [activeSimulado, setActiveSimulado] = useState<any>(null);
   const [activeMix, setActiveMix] = useState<any>(null);
+  const [activeAudioReview, setActiveAudioReview] = useState<AudioReviewConfig | null>(null);
 
   // === ASSISTENTE DE VOZ INTEGRADO AO PESQUISA MESTRE (V1 HD + GEMINI LIVE) ===
   const [voicePrefs, setVoicePrefs] = useState<NobVoicePreferences>(() => loadNobVoicePreferences());
@@ -508,7 +510,9 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
     }
   }, [activeContext]);
   useEffect(() => { learningProfileRef.current = learningProfile; }, [learningProfile]);
-  useEffect(() => { hasOverlayOpenRef.current = Boolean(activeSimulado || activeMix); }, [activeSimulado, activeMix]);
+  useEffect(() => {
+    hasOverlayOpenRef.current = Boolean(activeSimulado || activeMix || activeAudioReview);
+  }, [activeSimulado, activeMix, activeAudioReview]);
 
   // Sincroniza preferências de voz alteradas nas Configurações
   useEffect(() => {
@@ -544,12 +548,12 @@ export default function PesquisaMestre({ onExit }: PesquisaMestreProps) {
     setVoiceUiState('idle');
   }, []);
 
-  // Pausa voz automaticamente ao abrir Simulado ou MixPlayer (evita conflito de microfone com os Players)
+  // Pausa voz automaticamente ao abrir Simulado, MixPlayer ou Revisão Auditiva
   useEffect(() => {
-    if (activeSimulado || activeMix) {
+    if (activeSimulado || activeMix || activeAudioReview) {
       void stopAllVoiceActivity(true);
     }
-  }, [activeSimulado, activeMix, stopAllVoiceActivity]);
+  }, [activeSimulado, activeMix, activeAudioReview, stopAllVoiceActivity]);
 
   // Inicializa adaptadores leves V1 (TTS HD + STT) e limpa tudo ao desmontar
   useEffect(() => {
@@ -647,7 +651,7 @@ ${learningProfileRef.current || 'Não definido.'}
 
 === REGRAS DE AÇÃO NO STUDYKING ===
 - Para dúvidas teóricas, explicações, revisões orais, brainstorming ou debate socrático: responda diretamente em voz alta, sem chamar ferramentas.
-- Sempre que o aluno pedir explicitamente uma ação no sistema (criar/renomear/excluir pastas, trilhas ou cadernos; gerar questões, flashcards, mapas mentais ou notas; gerar comentários em lote ou revisar/formatar questões e flashcards da pasta; mudar tema global, skin, leitura, voz ou backup; sincronizar nuvem; agendar tarefas; rodar Radar Diário ou Análise 360º; iniciar Mix ou Simulado), acione IMEDIATAMENTE a ferramenta execute_workspace_command com o comando claro em português.
+- Sempre que o aluno pedir explicitamente uma ação no sistema (criar/renomear/excluir pastas, trilhas ou cadernos; gerar questões, flashcards, mapas mentais ou notas; gerar comentários em lote ou revisar/formatar questões e flashcards da pasta; mudar tema global, skin, leitura, voz ou backup; sincronizar nuvem; agendar tarefas; rodar Radar Diário ou Análise 360º; iniciar Mix, Simulado ou Revisão Auditiva / Modo Podcast), acione IMEDIATAMENTE a ferramenta execute_workspace_command com o comando claro em português.
 - Para ações destrutivas (excluir pasta/arquivo ou esvaziar pasta), peça confirmação em voz alta citando o nome do alvo antes de chamar a ferramenta.
 - Assim que execute_workspace_command retornar o resumo, confirme brevemente em voz alta o que foi feito.`;
 
@@ -926,13 +930,13 @@ ${learningProfileRef.current || 'Não definido.'}
   // === REFERÊNCIA DE ESTADOS PARA O BOTÃO VOLTAR NATIVO ===
   const statesRef = useRef({
     isPromptBuilderOpen, isTrackBuilderOpen, isMobileContextOpen,
-    isActionMenuOpen, isDesktopContextOpen, activeSimulado, activeMix
+    isActionMenuOpen, isDesktopContextOpen, activeSimulado, activeMix, activeAudioReview
   });
 
   useEffect(() => {
     statesRef.current = {
       isPromptBuilderOpen, isTrackBuilderOpen, isMobileContextOpen,
-      isActionMenuOpen, isDesktopContextOpen, activeSimulado, activeMix
+      isActionMenuOpen, isDesktopContextOpen, activeSimulado, activeMix, activeAudioReview
     };
   });
 
@@ -946,8 +950,8 @@ ${learningProfileRef.current || 'Não definido.'}
     const closeLayers = () => {
       const s = statesRef.current;
 
-      // Se os players (Simulado/Mix) estiverem abertos, eles mesmos gerenciam o "voltar" internamente
-      if (s.activeSimulado || s.activeMix) return true;
+      // Se os players (Simulado/Mix/Revisão Auditiva) estiverem abertos, eles gerenciam o "voltar" internamente
+      if (s.activeSimulado || s.activeMix || s.activeAudioReview) return true;
 
       // Fechamento reverso das camadas (Modais)
       if (s.isPromptBuilderOpen) { setIsPromptBuilderOpen(false); return true; }
@@ -2259,6 +2263,36 @@ ${learningProfileRef.current || 'Não definido.'}
             );
             break;
 
+          case 'start_audio_review': {
+            const requestedSource =
+              action.source === 'due_flashcards' ||
+              action.source === 'error_notebook' ||
+              action.source === 'folder' ||
+              action.source === 'mixed_due'
+                ? action.source
+                : effectiveContext.type !== 'livre'
+                ? 'folder'
+                : 'mixed_due';
+            const resolvedSource =
+              requestedSource === 'folder' && effectiveContext.type === 'livre'
+                ? 'mixed_due'
+                : requestedSource;
+            const resolvedMode = action.mode === 'podcast' ? 'podcast' : 'interactive';
+
+            setActiveAudioReview({
+              source: resolvedSource,
+              mode: resolvedMode,
+              qty: Number(action.qty) || 15,
+              context: effectiveContext,
+              provider: selectedProvider,
+            });
+            reporter.addLog(
+              true,
+              `Modo **${resolvedMode === 'podcast' ? 'Podcast (Só Ouvir)' : 'Revisão Auditiva Interativa'}** aberto.`
+            );
+            break;
+          }
+
           case 'auto_flashcard':
             await handleAutoFlashcard(action.front, action.back, action.target_name, reporter);
             break;
@@ -2277,7 +2311,7 @@ ${learningProfileRef.current || 'Não definido.'}
       reporter.setProgress(null);
 
       const openedOverlay = actionsPayload.some((a) =>
-        ['start_simulation', 'start_mix', 'exit_to_context'].includes(a.type)
+        ['start_simulation', 'start_mix', 'start_audio_review', 'exit_to_context'].includes(a.type)
       );
 
       if (
@@ -4299,10 +4333,28 @@ ${learningProfileRef.current || 'Não definido.'}
 
       <div className="h-px bg-borda my-1 mx-1" />
 
-      {/* BOTÃO TREINADOR DE ELITE */}
+      {/* BOTÃO TREINADOR DE ELITE + REVISÃO AUDITIVA */}
       <span className="rk-st-kicker text-[10px] font-bold text-opaco uppercase tracking-widest px-1 mb-1 mt-1.5 block">Radar & Estratégia</span>
       <button type="button" onClick={() => void handleDailyCoach()} className="rk-nob-radar-btn flex items-center gap-3 p-3 text-sm font-bold text-white bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 rounded-xl transition-all shadow-md cursor-pointer text-left mb-1.5">
         <Activity size={18} /> Radar Diário (Treinador)
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setIsActionMenuOpen(false);
+          setActiveAudioReview({
+            source: activeContext.type !== 'livre' ? 'folder' : 'mixed_due',
+            mode: 'interactive',
+            qty: 15,
+            context: activeContext,
+            provider: selectedProvider,
+          });
+        }}
+        className={`rk-nob-action-btn flex items-center gap-3 p-2.5 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-all cursor-pointer text-left mb-1 ${
+          isLight ? 'border border-sky-200/70 bg-sky-50/50' : 'border border-[#00a8e1]/25 bg-[#00a8e1]/10'
+        }`}
+      >
+        <Headphones className={`shrink-0 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} size={18} /> Revisão Auditiva (Podcast)
       </button>
 
       <div className="h-px bg-borda my-1 mx-1" />
@@ -4983,6 +5035,15 @@ ${learningProfileRef.current || 'Não definido.'}
             onExit={() => setActiveMix(null)}
           />
         </div>
+      )}
+
+      {/* PORTAL DE REVISÃO AUDITIVA / MODO PODCAST SEM TELA */}
+      {activeAudioReview && (
+        <NobAudioReviewModal
+          config={activeAudioReview}
+          theme={theme}
+          onExit={() => setActiveAudioReview(null)}
+        />
       )}
 
     </div>
