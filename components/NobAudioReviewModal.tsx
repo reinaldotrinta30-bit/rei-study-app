@@ -840,6 +840,125 @@ Resposta falada do aluno:
   const currentItem = items[currentIndex] || null;
   const progressPct = items.length > 0 ? Math.round(((currentIndex + 1) / items.length) * 100) : 0;
 
+  // Integração com Fone Bluetooth e Tela Bloqueada (MediaSession API)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+
+    const registerHandler = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        // Ignora ações não suportadas em WebViews específicas
+      }
+    };
+
+    registerHandler('play', () => {
+      unlockNobAudioPlayback();
+      const curPhase = phaseRef.current;
+      if (curPhase === 'ready' || curPhase === 'finished') {
+        playItemAtRef.current(0);
+      } else if (curPhase === 'paused') {
+        playItemAtRef.current(indexRef.current);
+      }
+    });
+
+    registerHandler('pause', () => {
+      void stopAudioNow().then(() => {
+        if (mountedRef.current) setPhase('paused');
+      });
+    });
+
+    registerHandler('stop', () => {
+      handleSafeExit();
+    });
+
+    registerHandler('nexttrack', () => {
+      if (itemsRef.current.length === 0) return;
+      setStats((prev) => ({ ...prev, pulou: prev.pulou + 1 }));
+      advanceToNext();
+    });
+
+    registerHandler('previoustrack', () => {
+      if (itemsRef.current.length === 0) return;
+      const target = indexRef.current > 0 ? indexRef.current - 1 : 0;
+      playItemAtRef.current(target);
+    });
+
+    registerHandler('seekbackward', () => {
+      if (itemsRef.current.length === 0) return;
+      playItemAtRef.current(indexRef.current);
+    });
+
+    return () => {
+      const actions: MediaSessionAction[] = [
+        'play',
+        'pause',
+        'stop',
+        'nexttrack',
+        'previoustrack',
+        'seekbackward',
+      ];
+      actions.forEach((act) => registerHandler(act, null));
+      try {
+        ms.playbackState = 'none';
+      } catch {}
+    };
+  }, [advanceToNext, handleSafeExit, stopAudioNow]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+
+    const kindLabel = !currentItem
+      ? 'Revisão Auditiva NOB'
+      : currentItem.type === 'flashcard'
+      ? 'Flashcard'
+      : currentItem.type === 'true_false'
+      ? 'Certo / Errado'
+      : 'Múltipla Escolha';
+
+    const title =
+      items.length > 0 && phase !== 'finished'
+        ? `${kindLabel} · Item ${currentIndex + 1}/${items.length}`
+        : 'Revisão Auditiva NOB';
+
+    const album =
+      source === 'folder' && config.context?.name
+        ? config.context.name
+        : SOURCE_LABELS[source];
+
+    const assetPrefix =
+      (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_BASE_PATH) || '';
+
+    try {
+      if (typeof MediaMetadata !== 'undefined') {
+        ms.metadata = new MediaMetadata({
+          title,
+          artist: mode === 'podcast' ? 'NOB · Modo Podcast' : 'NOB · Prova Oral',
+          album,
+          artwork: [
+            { src: `${assetPrefix}/logo.png`, sizes: '512x512', type: 'image/png' },
+          ],
+        });
+      }
+
+      if (
+        phase === 'reading_prompt' ||
+        phase === 'speaking_feedback' ||
+        phase === 'thinking_pause' ||
+        phase === 'listening_user' ||
+        phase === 'evaluating'
+      ) {
+        ms.playbackState = 'playing';
+      } else if (phase === 'paused' || phase === 'ready') {
+        ms.playbackState = 'paused';
+      } else {
+        ms.playbackState = 'none';
+      }
+    } catch {}
+  }, [currentItem, currentIndex, items.length, phase, source, mode, config.context?.name]);
+
   const phaseTitle =
     phase === 'loading'
       ? 'Preparando trilha auditiva...'

@@ -11,6 +11,11 @@ import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb';
 import { database } from '../database';
 import ImageEditorModal from './ImageEditorModal';
+import {
+  loadNobVoicePreferences,
+  requestNobTextCompletion,
+} from '../utils/nobVoiceEngine';
+import { extractJsonObjectFromLlm } from '../utils/nobAgentCore';
 
 interface StudioCreatorProps {
   initialContext?: any;
@@ -916,6 +921,314 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
   const [isSaved, setIsSaved] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
 
+  // === MINI-NOB INTEGRADO AO ESTÚDIO ===
+  const [nobBusyAction, setNobBusyAction] = useState<
+    null | 'comment' | 'polish_prompt' | 'to_flashcard' | 'fc_back' | 'fc_polish'
+  >(null);
+  const [nobFlashcardToast, setNobFlashcardToast] = useState<string | null>(null);
+
+  const getActiveNobProvider = () => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('reino_nob_provider_v1');
+      if (saved && ['gemini', 'gemini_lite', 'openai', 'groq'].includes(saved)) {
+        return saved as 'gemini' | 'gemini_lite' | 'openai' | 'groq';
+      }
+    }
+    return loadNobVoicePreferences().provider || 'gemini';
+  };
+
+  const guardStudioImages = (originalHtml: string, refinedHtml: string): string => {
+    const origImgs = (originalHtml || '').match(/<img\b/gi)?.length || 0;
+    const nextImgs = (refinedHtml || '').match(/<img\b/gi)?.length || 0;
+    if (origImgs > 0 && nextImgs < origImgs) return originalHtml;
+    return refinedHtml.trim() || originalHtml;
+  };
+
+  const stripPlainText = (html: string) =>
+    String(html || '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const handleNobGenerateComment = async () => {
+    const cleanPrompt = stripPlainText(prompt);
+    if (!cleanPrompt) {
+      alert('Digite o enunciado da questão antes de gerar o comentário.');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      alert('Você está offline. Conecte-se à internet para usar o NOB.');
+      return;
+    }
+
+    setNobBusyAction('comment');
+    try {
+      const isTF = type === 'true_false';
+      const gabarito = isTF
+        ? correctOption === 0
+          ? 'Certo'
+          : 'Errado'
+        : String.fromCharCode(65 + correctOption);
+
+      const optsBlock = isTF
+        ? ''
+        : `\nAlternativas:\n${options
+            .map((o, i) => `${String.fromCharCode(65 + i)}) ${stripPlainText(o)}`)
+            .filter((line) => line.length > 3)
+            .join('\n')}`;
+
+      const aiPrompt = `Atue como professor especialista em concursos públicos. Gere um comentário didático, objetivo e de alto rendimento para a questão abaixo, respeitando RIGOROSAMENTE o gabarito oficial informado.
+- Use HTML limpo (<p>, <strong>, <mark>, <ul>, <li>).
+- NÃO use LaTeX ($...$) para números simples ou porcentagens comuns.
+- Retorne EXCLUSIVAMENTE o HTML do comentário, sem crases nem introduções.
+
+Tipo: ${isTF ? 'Certo ou Errado' : 'Múltipla Escolha'}
+Enunciado: ${cleanPrompt}${optsBlock}
+Gabarito oficial: ${gabarito}`;
+
+      const raw = await requestNobTextCompletion({
+        prompt: aiPrompt,
+        provider: getActiveNobProvider(),
+        contextName: 'Estúdio NOB',
+        temperature: 0.3,
+        maxOutputTokens: 900,
+      });
+
+      const cleaned = raw.replace(/```html/gi, '').replace(/```/g, '').trim();
+      if (cleaned) {
+        setExplanation((prev) => guardStudioImages(prev, cleaned));
+      }
+    } catch (err: any) {
+      alert(`Falha ao gerar comentário: ${err?.message || 'Erro de conexão.'}`);
+    } finally {
+      setNobBusyAction(null);
+    }
+  };
+
+  const handleNobPolishPrompt = async () => {
+    const cleanPrompt = stripPlainText(prompt);
+    if (!cleanPrompt) {
+      alert('Digite o enunciado antes de polir com o NOB.');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      alert('Você está offline. Conecte-se à internet para usar o NOB.');
+      return;
+    }
+
+    setNobBusyAction('polish_prompt');
+    try {
+      const aiPrompt = `Revise a ortografia, clareza e formatação visual do enunciado abaixo SEM alterar o sentido nem o gabarito.
+- PRESERVE 100% de qualquer tag <img ...> exatamente onde está.
+- Use <strong> em termos-chave ("INCORRETO", "EXCETO", prazos, palavras absolutas).
+- Se houver itens romanos (I., II., III.), separe cada um com <br/>.
+- NÃO use LaTeX ($...$) para números simples.
+- Retorne EXCLUSIVAMENTE o HTML refinado, sem crases nem explicações.
+
+Enunciado atual:
+${prompt}`;
+
+      const raw = await requestNobTextCompletion({
+        prompt: aiPrompt,
+        provider: getActiveNobProvider(),
+        contextName: 'Estúdio NOB',
+        temperature: 0.25,
+        maxOutputTokens: 1000,
+      });
+
+      const cleaned = raw.replace(/```html/gi, '').replace(/```/g, '').trim();
+      if (cleaned) {
+        setPrompt((prev) => guardStudioImages(prev, cleaned));
+      }
+    } catch (err: any) {
+      alert(`Falha ao polir enunciado: ${err?.message || 'Erro de conexão.'}`);
+    } finally {
+      setNobBusyAction(null);
+    }
+  };
+
+  const handleNobExtractFlashcard = async () => {
+    const cleanPrompt = stripPlainText(prompt);
+    if (!cleanPrompt) {
+      alert('Digite o enunciado da questão antes de extrair um flashcard.');
+      return;
+    }
+    if (!isEditing && destMode === 'tracks' && !selectedDiscipline) {
+      alert('Selecione a Disciplina de destino antes de salvar o flashcard.');
+      return;
+    }
+    if (!isEditing && destMode === 'notebooks' && !selectedNotebook) {
+      alert('Selecione o Caderno de destino antes de salvar o flashcard.');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      alert('Você está offline. Conecte-se à internet para usar o NOB.');
+      return;
+    }
+
+    setNobBusyAction('to_flashcard');
+    try {
+      const isTF = type === 'true_false';
+      const gabarito = isTF
+        ? correctOption === 0
+          ? 'Certo'
+          : 'Errado'
+        : String.fromCharCode(65 + correctOption);
+      const cleanExp = stripPlainText(explanation);
+
+      const aiPrompt = `Transforme a questão abaixo em 1 flashcard curto, direto e de altíssimo rendimento para memorização ativa.
+Use HTML limpo (<strong>, <mark>) e NÃO use LaTeX em números comuns.
+Retorne EXCLUSIVAMENTE JSON válido: {"front":"Pergunta objetiva","back":"Resposta concisa"}
+
+Enunciado: ${cleanPrompt}
+Gabarito: ${gabarito}
+Comentário: ${cleanExp || 'Não informado'}`;
+
+      const raw = await requestNobTextCompletion({
+        prompt: aiPrompt,
+        provider: getActiveNobProvider(),
+        contextName: 'Estúdio NOB',
+        temperature: 0.3,
+        maxOutputTokens: 500,
+      });
+
+      const parsed = extractJsonObjectFromLlm(raw);
+      if (!parsed?.front || !parsed?.back) {
+        throw new Error('O NOB não retornou Frente e Verso válidos.');
+      }
+
+      const targetDiscId =
+        selectedDiscipline || initialContext?.disciplineId || initialContext?.fileData?.discipline_id || null;
+      const targetTopicId =
+        selectedTopic || initialContext?.topicId || initialContext?.fileData?.topic_id || null;
+      const targetNotebookId =
+        destMode === 'notebooks' ? (selectedSubNotebook || selectedNotebook || null) : null;
+
+      await database.write(async () => {
+        const rec = await database.get('questions').create((q: any) => {
+          q.type = 'flashcard';
+          q.disciplineId = targetNotebookId ? null : targetDiscId;
+          q.topicId = targetNotebookId ? null : targetTopicId;
+          q.content = JSON.stringify({
+            type: 'flashcard',
+            front: String(parsed.front).trim(),
+            back: String(parsed.back).trim(),
+          });
+          q.metadata = JSON.stringify({
+            source: 'NOB Studio Extractor',
+            created_at: new Date().toISOString(),
+          });
+        });
+
+        await database.get('flashcard_reviews').create((r: any) => {
+          r.itemId = rec.id;
+          r.difficulty = 0;
+          r.stability = 0;
+          r.reps = 0;
+          r.lapses = 0;
+          r.lastReview = Date.now();
+          r.nextReview = Date.now();
+        });
+
+        if (targetNotebookId) {
+          await database.get('notebook_items').create((ni: any) => {
+            ni.notebookId = targetNotebookId;
+            ni.itemId = rec.id;
+          });
+        }
+      });
+
+      setNobFlashcardToast('Flashcard salvo na pasta!');
+      setTimeout(() => setNobFlashcardToast(null), 3200);
+    } catch (err: any) {
+      alert(`Falha ao criar flashcard: ${err?.message || 'Erro de conexão.'}`);
+    } finally {
+      setNobBusyAction(null);
+    }
+  };
+
+  const handleNobGenerateFlashcardBack = async () => {
+    const cleanFront = stripPlainText(front);
+    if (!cleanFront) {
+      alert('Digite a Frente (pergunta/termo) do flashcard primeiro.');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      alert('Você está offline. Conecte-se à internet para usar o NOB.');
+      return;
+    }
+
+    setNobBusyAction('fc_back');
+    try {
+      const aiPrompt = `Crie o VERSO (resposta concisa, direta e memorável para concursos) do flashcard abaixo.
+- Use HTML limpo (<strong>, <mark>, <ul><li> se necessário).
+- NÃO use LaTeX em números comuns.
+- Retorne EXCLUSIVAMENTE o HTML do verso, sem crases nem introduções.
+
+Frente do flashcard: ${cleanFront}`;
+
+      const raw = await requestNobTextCompletion({
+        prompt: aiPrompt,
+        provider: getActiveNobProvider(),
+        contextName: 'Estúdio NOB',
+        temperature: 0.3,
+        maxOutputTokens: 500,
+      });
+
+      const cleaned = raw.replace(/```html/gi, '').replace(/```/g, '').trim();
+      if (cleaned) {
+        setBack((prev) => guardStudioImages(prev, cleaned));
+        setIsFlipped(true);
+      }
+    } catch (err: any) {
+      alert(`Falha ao gerar verso: ${err?.message || 'Erro de conexão.'}`);
+    } finally {
+      setNobBusyAction(null);
+    }
+  };
+
+  const handleNobPolishFlashcard = async () => {
+    if (!stripPlainText(front) && !stripPlainText(back)) {
+      alert('Preencha a frente ou o verso antes de polir o flashcard.');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      alert('Você está offline. Conecte-se à internet para usar o NOB.');
+      return;
+    }
+
+    setNobBusyAction('fc_polish');
+    try {
+      const aiPrompt = `Revise a ortografia, objetividade e destaques visuais (<strong>, <mark>) deste flashcard sem perder nenhuma tag <img ...> existente.
+NÃO use LaTeX em números comuns.
+Retorne EXCLUSIVAMENTE JSON válido: {"front":"...","back":"..."}
+
+Frente atual: ${front}
+Verso atual: ${back}`;
+
+      const raw = await requestNobTextCompletion({
+        prompt: aiPrompt,
+        provider: getActiveNobProvider(),
+        contextName: 'Estúdio NOB',
+        temperature: 0.25,
+        maxOutputTokens: 800,
+      });
+
+      const parsed = extractJsonObjectFromLlm(raw);
+      if (typeof parsed?.front === 'string') {
+        setFront((prev) => guardStudioImages(prev, parsed.front));
+      }
+      if (typeof parsed?.back === 'string') {
+        setBack((prev) => guardStudioImages(prev, parsed.back));
+      }
+    } catch (err: any) {
+      alert(`Falha ao polir flashcard: ${err?.message || 'Erro de conexão.'}`);
+    } finally {
+      setNobBusyAction(null);
+    }
+  };
+
   const [tracks, setTracks] = useState<any[]>([]);
   const [disciplines, setDisciplines] = useState<any[]>([]);
   const [topics, setTopics] = useState<any[]>([]);
@@ -1499,7 +1812,22 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
               {type === 'multiple_choice' && (
                 <div className="flex flex-col gap-6">
                   <div>
-                    <label className="block text-xs font-bold text-opaco uppercase mb-2 transition-colors">Enunciado da Questão</label>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <label className="block text-xs font-bold text-opaco uppercase transition-colors">Enunciado da Questão</label>
+                      <button
+                        type="button"
+                        disabled={Boolean(nobBusyAction)}
+                        onClick={() => void handleNobPolishPrompt()}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+                          isLight
+                            ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                            : 'bg-[#00a8e1]/10 border-[#00a8e1]/30 text-[#00a8e1] hover:bg-[#00a8e1]/20'
+                        }`}
+                      >
+                        {nobBusyAction === 'polish_prompt' ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                        Polir com NOB
+                      </button>
+                    </div>
                     <RichTextarea theme={theme} focusColorClass={brandBorderFocus} variant="standard" value={prompt} onChange={setPrompt} minHeight="120px" placeholder="Digite o enunciado base..." />
                   </div>
                   <div>
@@ -1516,7 +1844,45 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-opaco uppercase mb-2 transition-colors">Comentário / Explicação (Opcional)</label>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <label className="block text-xs font-bold text-opaco uppercase transition-colors">Comentário / Explicação (Opcional)</label>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={Boolean(nobBusyAction)}
+                          onClick={() => void handleNobGenerateComment()}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+                            isLight
+                              ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                              : 'bg-[#00a8e1]/10 border-[#00a8e1]/30 text-[#00a8e1] hover:bg-[#00a8e1]/20'
+                          }`}
+                        >
+                          {nobBusyAction === 'comment' ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                          Gerar Comentário
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(nobBusyAction)}
+                          onClick={() => void handleNobExtractFlashcard()}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+                            nobFlashcardToast
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-500'
+                              : isLight
+                              ? 'bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100'
+                              : 'bg-orange-500/10 border-orange-500/30 text-orange-400 hover:bg-orange-500/20'
+                          }`}
+                        >
+                          {nobBusyAction === 'to_flashcard' ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : nobFlashcardToast ? (
+                            <CheckCircle2 size={12} />
+                          ) : (
+                            <Zap size={12} />
+                          )}
+                          {nobFlashcardToast || 'Virar Flashcard'}
+                        </button>
+                      </div>
+                    </div>
                     <RichTextarea theme={theme} focusColorClass={brandBorderFocus} variant="standard" value={explanation} onChange={setExplanation} minHeight="100px" placeholder="Digite a explicação da resposta..." />
                   </div>
                 </div>
@@ -1525,7 +1891,22 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
               {type === 'true_false' && (
                 <div className="flex flex-col gap-6">
                   <div>
-                    <label className="block text-xs font-bold text-opaco uppercase mb-2 transition-colors">Enunciado / Afirmação</label>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <label className="block text-xs font-bold text-opaco uppercase transition-colors">Enunciado / Afirmação</label>
+                      <button
+                        type="button"
+                        disabled={Boolean(nobBusyAction)}
+                        onClick={() => void handleNobPolishPrompt()}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+                          isLight
+                            ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                            : 'bg-[#00a8e1]/10 border-[#00a8e1]/30 text-[#00a8e1] hover:bg-[#00a8e1]/20'
+                        }`}
+                      >
+                        {nobBusyAction === 'polish_prompt' ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                        Polir com NOB
+                      </button>
+                    </div>
                     <RichTextarea theme={theme} focusColorClass={brandBorderFocus} variant="standard" value={prompt} onChange={setPrompt} minHeight="120px" placeholder="Digite a afirmação que será julgada..." />
                   </div>
                   <div>
@@ -1536,7 +1917,45 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-opaco uppercase mb-2 transition-colors">Comentário / Explicação (Opcional)</label>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <label className="block text-xs font-bold text-opaco uppercase transition-colors">Comentário / Explicação (Opcional)</label>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={Boolean(nobBusyAction)}
+                          onClick={() => void handleNobGenerateComment()}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+                            isLight
+                              ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                              : 'bg-[#00a8e1]/10 border-[#00a8e1]/30 text-[#00a8e1] hover:bg-[#00a8e1]/20'
+                          }`}
+                        >
+                          {nobBusyAction === 'comment' ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                          Gerar Comentário
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(nobBusyAction)}
+                          onClick={() => void handleNobExtractFlashcard()}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+                            nobFlashcardToast
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-500'
+                              : isLight
+                              ? 'bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100'
+                              : 'bg-orange-500/10 border-orange-500/30 text-orange-400 hover:bg-orange-500/20'
+                          }`}
+                        >
+                          {nobBusyAction === 'to_flashcard' ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : nobFlashcardToast ? (
+                            <CheckCircle2 size={12} />
+                          ) : (
+                            <Zap size={12} />
+                          )}
+                          {nobFlashcardToast || 'Virar Flashcard'}
+                        </button>
+                      </div>
+                    </div>
                     <RichTextarea theme={theme} focusColorClass={brandBorderFocus} variant="standard" value={explanation} onChange={setExplanation} minHeight="100px" placeholder="Justifique o gabarito..." />
                   </div>
                 </div>
@@ -1588,10 +2007,40 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
                    </div>
                 </div>
 
-                <button type="button" onClick={() => setIsFlipped(!isFlipped)} className={`rk-cr-flip-btn px-6 md:px-8 py-3 rounded-full font-bold text-xs uppercase tracking-widest shadow-sm flex items-center gap-3 transition-all cursor-pointer mb-4 border ${isFlipped ? (isLight ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100' : 'bg-green-500/10 border-green-500/30 text-green-400 hover:bg-green-500/20') : (isLight ? 'bg-orange-50 border-orange-300 text-orange-700 hover:bg-orange-100' : 'bg-orange-500/10 border-orange-500/30 text-orange-400 hover:bg-orange-500/20')}`}>
-                    <RotateCcw size={16} className={isFlipped ? (isLight ? 'text-emerald-600' : 'text-green-400') : (isLight ? 'text-orange-600' : 'text-orange-400')} />
+                <div className="flex flex-wrap items-center justify-center gap-2.5 mb-4">
+                  <button type="button" onClick={() => setIsFlipped(!isFlipped)} className={`rk-cr-flip-btn px-6 md:px-7 py-3 rounded-full font-bold text-xs uppercase tracking-widest shadow-sm flex items-center gap-2.5 transition-all cursor-pointer border ${isFlipped ? (isLight ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100' : 'bg-green-500/10 border-green-500/30 text-green-400 hover:bg-green-500/20') : (isLight ? 'bg-orange-50 border-orange-300 text-orange-700 hover:bg-orange-100' : 'bg-orange-500/10 border-orange-500/30 text-orange-400 hover:bg-orange-500/20')}`}>
+                    <RotateCcw size={15} className={isFlipped ? (isLight ? 'text-emerald-600' : 'text-green-400') : (isLight ? 'text-orange-600' : 'text-orange-400')} />
                     {isFlipped ? 'Voltar para a Pergunta' : 'Ir para a Resposta'}
-                </button>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={Boolean(nobBusyAction)}
+                    onClick={() => void handleNobGenerateFlashcardBack()}
+                    className={`px-4 py-3 rounded-full font-bold text-xs uppercase tracking-wider shadow-sm flex items-center gap-2 transition-all cursor-pointer border disabled:opacity-50 ${
+                      isLight
+                        ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                        : 'bg-[#00a8e1]/10 border-[#00a8e1]/30 text-[#00a8e1] hover:bg-[#00a8e1]/20'
+                    }`}
+                  >
+                    {nobBusyAction === 'fc_back' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                    Gerar Verso
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={Boolean(nobBusyAction)}
+                    onClick={() => void handleNobPolishFlashcard()}
+                    className={`px-4 py-3 rounded-full font-bold text-xs uppercase tracking-wider shadow-sm flex items-center gap-2 transition-all cursor-pointer border disabled:opacity-50 ${
+                      isLight
+                        ? 'bg-white border-borda text-opaco hover:text-texto hover:bg-hover'
+                        : 'bg-superficie border-borda text-opaco hover:text-texto hover:bg-hover'
+                    }`}
+                  >
+                    {nobBusyAction === 'fc_polish' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                    Polir Card
+                  </button>
+                </div>
 
                 <p className="rk-section-title text-center text-opaco text-[11px] md:text-sm transition-colors">Selecione um texto para usar a barra de formatação mágica.</p>
              </div>

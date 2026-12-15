@@ -528,19 +528,25 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
 
     try {
       this.setState('thinking');
-      await this.ensureConnected();
-      if (this.disposed) return;
       await this.startMicCapture();
+      if (this.disposed) return;
+      await this.ensureConnected();
       if (!this.disposed) {
         this.setState('listening');
       }
     } catch (err: any) {
       this.stopMicCapture();
+      const errName = String(err?.name || '');
       const msg = String(err?.message || '');
-      if (/NotAllowedError|Permission|denied/i.test(msg)) {
+      const isMicPermissionError =
+        errName === 'NotAllowedError' ||
+        errName === 'PermissionDeniedError' ||
+        /getUserMedia|microphone|microfone|RECORD_AUDIO|NotAllowedError/i.test(msg);
+
+      if (isMicPermissionError) {
         this.emitError(
           'mic_permission_denied',
-          'Permita o acesso ao microfone para conversar ao vivo com o NOB.'
+          `Permissão de microfone bloqueada pelo aparelho (${errName || 'NotAllowedError'}). Verifique a permissão de Microfone do app.`
         );
       } else {
         this.emitError(
@@ -957,20 +963,64 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
   // CAPTURA DE MICROFONE PCM 16KHZ (COM CANCELAMENTO DE ECO)
   // ==========================================================================
 
+  private async requestNativeMicPermissionIfNeeded(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    const cap = (window as any).Capacitor;
+    const isNative = cap
+      ? typeof cap.isNativePlatform === 'function'
+        ? cap.isNativePlatform()
+        : Boolean(cap.isNative)
+      : false;
+    if (!isNative || !cap?.Plugins) return;
+
+    const plugin = cap.Plugins.Permissions || cap.Plugins.SpeechRecognition || null;
+    if (!plugin) return;
+
+    try {
+      if (typeof plugin.checkPermissions === 'function') {
+        const status = await plugin.checkPermissions();
+        const state =
+          status?.microphone ||
+          status?.speechRecognition ||
+          status?.audioRecording ||
+          status?.permission ||
+          status?.status;
+        if (state !== 'granted' && typeof plugin.requestPermissions === 'function') {
+          await plugin.requestPermissions();
+        }
+      } else if (typeof plugin.requestPermissions === 'function') {
+        await plugin.requestPermissions();
+      }
+    } catch {
+      // Prossegue para o getUserMedia mesmo se o plugin não expuser esse método
+    }
+  }
+
   private async startMicCapture(): Promise<void> {
     if (this.micActive) return;
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       throw new Error('Captura de microfone em tempo real não suportada neste dispositivo.');
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-        channelCount: 1,
-      },
-    });
+    await this.requestNativeMicPermissionIfNeeded();
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      });
+    } catch (constraintErr: any) {
+      if (constraintErr?.name === 'OverconstrainedError' || constraintErr?.name === 'TypeError') {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } else {
+        throw constraintErr;
+      }
+    }
 
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
     const micCtx = new AudioCtx();

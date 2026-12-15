@@ -520,6 +520,7 @@ ${learningProfile || 'Não definido.'}
 - Mix Avulso focado: [NOB_ACTION: {"type":"start_mix","mode":"avulso","theme":"NOME_OU_GERAL","qty":15}]
 - Simulado Express: [NOB_ACTION: {"type":"start_simulation","mode":"errors|unseen|mix","qty":20,"theme":"NOME_OU_GERAL","timeLimitMinutes":60}]
 - Revisão Auditiva / Modo Podcast (treino no fone sem tela): [NOB_ACTION: {"type":"start_audio_review","source":"mixed_due|due_flashcards|error_notebook|folder","mode":"interactive|podcast","qty":15}]
+- Raio-X Cirúrgico de Erros (descobre os 3 piores assuntos reais e analisa os padrões de erro): [NOB_ACTION: {"type":"error_xray","scope":"global|specific"}]
 - Análise de Desempenho 360º: [NOB_ACTION: {"type":"analyze_performance","scope":"global|specific"}]
 - Radar Diário (Treinador de Elite): [NOB_ACTION: {"type":"daily_coach"}]
 
@@ -739,6 +740,7 @@ const KNOWN_ACTION_TYPES = new Set([
   'start_mix',
   'start_simulation',
   'start_audio_review',
+  'error_xray',
   'analyze_performance',
   'daily_coach',
   'create_task',

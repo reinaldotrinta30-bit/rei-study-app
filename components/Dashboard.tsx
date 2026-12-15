@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, startTransition } from 'react';
-import { Crown, Play, History, Target, Zap, Timer, Network, Search, User, ChevronRight, Loader2, FolderOpen, ArrowLeft, PlusCircle, UploadCloud, Folder, GripVertical, Settings2, Plus, FolderPlus, X, FileText, MoreVertical, Trash2, Edit2, PencilLine, LayoutGrid, List, ArrowDownAZ, ArrowUpZA, Clock, Copy, ArrowRightLeft, CheckSquare, Square, MapPin, CalendarDays, BarChart2, BookOpen, AlertCircle, Sun, Moon, Filter, BrainCircuit, Pin, Palette, Check, Gamepad2 } from 'lucide-react';
+import { Crown, Play, History, Target, Zap, Timer, Network, Search, User, ChevronRight, Loader2, FolderOpen, ArrowLeft, PlusCircle, UploadCloud, Folder, GripVertical, Settings2, Plus, FolderPlus, X, FileText, MoreVertical, Trash2, Edit2, PencilLine, LayoutGrid, List, ArrowDownAZ, ArrowUpZA, Clock, Copy, ArrowRightLeft, CheckSquare, Square, MapPin, CalendarDays, BarChart2, BookOpen, AlertCircle, Sun, Moon, Filter, BrainCircuit, Pin, Palette, Check, Gamepad2, Headphones } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Q } from '@nozbe/watermelondb'; // MÁGICA: O motor de busca offline
 import { database } from '../database'; // MÁGICA: O banco local
@@ -15,6 +15,7 @@ import HomePerformanceDashboard from './HomePerformanceDashboard';
 import { initReadingPreferences } from '../utils/readingPreferences';
 import { initPlayerSkinPreferences } from '../utils/playerSkins';
 import GamifiedTrackMap from './GamifiedTrackMap';
+import NobAudioReviewModal, { AudioReviewConfig } from './NobAudioReviewModal';
 import { markPreferenceDirty } from '../utils/cloudPreferences';
 import {
   SYSTEM_THEMES,
@@ -279,6 +280,7 @@ const bgImages = [
   useEffect(() => { sessionStorage.setItem('reino_isNotebookPerformanceModalOpen', String(isNotebookPerformanceModalOpen)); }, [isNotebookPerformanceModalOpen]);
   const [mindmapViewerConfig, setMindmapViewerConfig] = useState<{ itemIds: string[] } | null>(null);
   const [noteViewerConfig, setNoteViewerConfig] = useState<{ itemIds: string[] } | null>(null);
+  const [audioReviewConfig, setAudioReviewConfig] = useState<AudioReviewConfig | null>(null);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isDangerMenuOpen, setIsDangerMenuOpen] = useState(false);
 
@@ -349,14 +351,14 @@ const bgImages = [
   const statesRef = useRef({
  moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
  isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
- isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, isGlobalPerformanceMode, noteViewerConfig, folderPath, selectedCategory, searchQuery, viewMode
+ isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, isGlobalPerformanceMode, noteViewerConfig, audioReviewConfig, folderPath, selectedCategory, searchQuery, viewMode
  });
 
  useEffect(() => {
  statesRef.current = {
  moveCopyModal, isNewFolderModalOpen, promptConfig, activeMenu, isAddMenuOpen, 
  isOrganizeMenuOpen, isSelectionMode, isUserMenuOpen, isDangerMenuOpen,
- isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, isGlobalPerformanceMode, noteViewerConfig, folderPath, selectedCategory, searchQuery, viewMode
+ isTrackPlannerOpen, isPerformanceModalOpen, isNotebookPerformanceModalOpen, mindmapViewerConfig, isGlobalPerformanceMode, noteViewerConfig, audioReviewConfig, folderPath, selectedCategory, searchQuery, viewMode
  };
  });
 
@@ -382,6 +384,7 @@ const bgImages = [
       if (s.isNotebookPerformanceModalOpen) { setIsNotebookPerformanceModalOpen(false); return true; }
       if (s.mindmapViewerConfig) { setMindmapViewerConfig(null); return true; }
       if (s.noteViewerConfig) { setNoteViewerConfig(null); return true; }
+      if (s.audioReviewConfig) { setAudioReviewConfig(null); return true; }
       if (s.isGlobalPerformanceMode) { setIsGlobalPerformanceMode(false); return true; }
       
       if (s.viewMode === 'map') { setViewMode('grid'); return true; }
@@ -1794,12 +1797,16 @@ const bgImages = [
               targetNotebookIds = allNotebooks.map((n: any) => n.id);
             } else {
               const currentNbId = folderPath[folderPath.length - 1].id;
+              const visited = new Set<string>([currentNbId]);
               const getSubNbIds = (parentId: string): string[] => {
                 const children = allNotebooks
                   .filter((n: any) => (n.parentId || n._raw?.parent_id) === parentId)
-                  .map((n: any) => n.id);
-                let descendants = [...children];
+                  .map((n: any) => n.id)
+                  .filter((cid) => !visited.has(cid));
+                let descendants: string[] = [];
                 children.forEach((cid) => {
+                  visited.add(cid);
+                  descendants.push(cid);
                   descendants = descendants.concat(getSubNbIds(cid));
                 });
                 return descendants;
@@ -1828,10 +1835,64 @@ const bgImages = [
               }
             }
           } else if (activeTrack) {
-            const disciplines = await database.get('disciplines').query(Q.where('track_id', activeTrack)).fetch();
-            const dIds = disciplines.map(d => d.id);
-            if (dIds.length > 0) {
-              qDataRes = await database.get('questions').query(Q.where('discipline_id', Q.oneOf(dIds))).fetch();
+            if (folderPath.length === 0) {
+              // Raiz da Trilha: busca em todas as disciplinas e subpastas da trilha
+              const disciplines = await database.get('disciplines').query(Q.where('track_id', activeTrack)).fetch();
+              const dIds = disciplines.map(d => d.id);
+              if (dIds.length > 0) {
+                qDataRes = await database.get('questions').query(Q.where('discipline_id', Q.oneOf(dIds))).fetch();
+              }
+            } else {
+              const currentFolder = folderPath[folderPath.length - 1];
+
+              if (currentFolder.type === 'discipline') {
+                // Dentro de uma Disciplina: busca na disciplina atual + todos os seus tópicos/subtópicos
+                const discTopics = await database
+                  .get('topics')
+                  .query(Q.where('discipline_id', currentFolder.id))
+                  .fetch();
+                const discTopicIds = discTopics.map((t: any) => t.id);
+
+                qDataRes =
+                  discTopicIds.length > 0
+                    ? await database
+                        .get('questions')
+                        .query(
+                          Q.or(
+                            Q.where('discipline_id', currentFolder.id),
+                            Q.where('topic_id', Q.oneOf(discTopicIds))
+                          )
+                        )
+                        .fetch()
+                    : await database
+                        .get('questions')
+                        .query(Q.where('discipline_id', currentFolder.id))
+                        .fetch();
+              } else {
+                // Dentro de um Tópico/Subtópico: busca APENAS nele e em suas subpastas descendentes
+                const allTopics = await database.get('topics').query().fetch();
+                const visited = new Set<string>([currentFolder.id]);
+
+                const getSubTopicIds = (parentId: string): string[] => {
+                  const children = allTopics
+                    .filter((t: any) => (t.parentId || t._raw?.parent_id) === parentId)
+                    .map((t: any) => t.id)
+                    .filter((cid) => !visited.has(cid));
+                  let descendants: string[] = [];
+                  children.forEach((cid) => {
+                    visited.add(cid);
+                    descendants.push(cid);
+                    descendants = descendants.concat(getSubTopicIds(cid));
+                  });
+                  return descendants;
+                };
+
+                const targetTopicIds = [currentFolder.id, ...getSubTopicIds(currentFolder.id)];
+                qDataRes = await database
+                  .get('questions')
+                  .query(Q.where('topic_id', Q.oneOf(targetTopicIds)))
+                  .fetch();
+              }
             }
           }
 
@@ -2426,6 +2487,28 @@ const bgImages = [
                     >
                       <Play size={16} className="fill-current" /> Play Hard
                     </button>
+
+                    {/* ATALHO 1 TOQUE: MODO PODCAST / REVISÃO AUDITIVA */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAudioReviewConfig({
+                          source: 'mixed_due',
+                          mode: 'interactive',
+                          qty: 15,
+                        });
+                      }}
+                      className={`backdrop-blur-xl border px-3.5 py-1.5 md:px-4 md:py-2 rounded-full flex items-center gap-1.5 font-black text-[11px] md:text-xs uppercase tracking-wider shadow-lg transition-all cursor-pointer hover:scale-105 hover:-translate-y-0.5 ${
+                        theme === 'light'
+                          ? 'bg-white/90 border-sky-300 text-sky-700 hover:bg-sky-600 hover:text-white hover:border-sky-600'
+                          : 'bg-[#0f171e]/85 border-[#00a8e1]/40 text-[#00a8e1] hover:bg-[#00a8e1] hover:text-white'
+                      }`}
+                      title="Iniciar Revisão Auditiva / Modo Podcast"
+                    >
+                      <Headphones size={14} className="md:w-4 md:h-4" />
+                      <span>Podcast</span>
+                    </button>
                   </div>
 
                 </div>
@@ -3009,7 +3092,7 @@ const bgImages = [
                 {searchQuery.trim().length >= 2 ? (
                   <div className="mt-2 animate-in fade-in">
                     <h3 className={`text-xs font-bold uppercase tracking-widest mb-4 flex items-center gap-2 transition-colors duration-300 ${theme === 'light' ? 'text-sky-600' : 'text-[#00a8e1]'}`}>
-                      <Search size={14}/> Resultados da Pesquisa ({searchResults.length})
+                      <Search size={14}/> Resultados em {folderPath.length > 0 ? `"${folderPath[folderPath.length - 1].name}"` : isNotebookMode ? 'Meus Cadernos' : isAttentionMode ? 'Central de Atenção' : `"${activeTrackObj?.name || 'Trilha'}"`} ({searchResults.length})
                     </h3>
                     
                     {searchResults.length === 0 ? (
@@ -3481,6 +3564,14 @@ const bgImages = [
             }} 
           />
         </div>
+      )}
+
+      {audioReviewConfig && (
+        <NobAudioReviewModal
+          config={audioReviewConfig}
+          theme={theme}
+          onExit={() => setAudioReviewConfig(null)}
+        />
       )}
 
       {viewMode === 'map' && !!activeTrack && !isAttentionMode && !isNotebookMode && !isGlobalPerformanceMode && (

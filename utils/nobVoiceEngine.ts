@@ -1351,15 +1351,13 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
 
   private async startNativeListening(nativeStt: any): Promise<void> {
     try {
-      if (typeof nativeStt.checkPermissions === 'function') {
-        const perm = await nativeStt.checkPermissions();
-        if (perm?.speechRecognition !== 'granted' && typeof nativeStt.requestPermissions === 'function') {
-          const req = await nativeStt.requestPermissions();
-          if (req?.speechRecognition !== 'granted') {
-            this.emitError('mic_permission_denied', 'Permissão de microfone negada no Android.');
-            return;
-          }
-        }
+      const hasPermission = await ensureAndroidMicPermission(nativeStt);
+      if (!hasPermission) {
+        this.emitError(
+          'mic_permission_denied',
+          'Permissão de microfone negada no Android. Verifique nas permissões do app.'
+        );
+        return;
       }
 
       await this.cleanupNativeSttListeners();
@@ -1757,6 +1755,52 @@ export async function previewNobVoice(
   });
 }
 
+function parsePermissionResult(raw: any): 'granted' | 'denied' | 'unknown' {
+  if (!raw || typeof raw !== 'object') return 'unknown';
+
+  const candidates = [
+    raw.speechRecognition,
+    raw.microphone,
+    raw.audioRecording,
+    raw.permission,
+    raw.status,
+  ];
+
+  for (const val of candidates) {
+    if (val === true) return 'granted';
+    if (typeof val === 'string') {
+      const lower = val.toLowerCase();
+      if (lower === 'granted' || lower === 'authorized' || lower === 'always') return 'granted';
+      if (lower === 'denied' || lower === 'restricted') return 'denied';
+    }
+  }
+
+  return 'unknown';
+}
+
+async function ensureAndroidMicPermission(nativeStt: any): Promise<boolean> {
+  try {
+    if (typeof nativeStt.checkPermissions === 'function') {
+      const checkRes = await nativeStt.checkPermissions();
+      const checkStatus = parsePermissionResult(checkRes);
+      if (checkStatus === 'granted') return true;
+    }
+
+    if (typeof nativeStt.requestPermissions === 'function') {
+      const reqRes = await nativeStt.requestPermissions();
+      const reqStatus = parsePermissionResult(reqRes);
+      if (reqStatus === 'denied') return false;
+      if (reqStatus === 'granted') return true;
+    }
+
+    // Se o plugin não retornou status explícito (ex.: já concedido via sistema/manifesto),
+    // deixa prosseguir para nativeStt.start() em vez de travar prematuramente.
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 // ============================================================================
 // 11. ADAPTADORES REUTILIZÁVEIS PARA O PESQUISA MESTRE (TTS HD + STT NATIVO/WEB)
 // ============================================================================
@@ -1842,15 +1886,12 @@ export function createNobMicListener(callbacks: {
     const nativeStt = isCapacitorNative() ? getCapacitorPlugin('SpeechRecognition') : null;
     if (nativeStt && typeof nativeStt.start === 'function') {
       try {
-        if (typeof nativeStt.checkPermissions === 'function') {
-          const perm = await nativeStt.checkPermissions();
-          if (perm?.speechRecognition !== 'granted' && typeof nativeStt.requestPermissions === 'function') {
-            const req = await nativeStt.requestPermissions();
-            if (req?.speechRecognition !== 'granted') {
-              callbacks.onError?.('Permissão de microfone negada no Android.');
-              return;
-            }
-          }
+        const hasPermission = await ensureAndroidMicPermission(nativeStt);
+        if (!hasPermission) {
+          callbacks.onError?.(
+            'Permissão de microfone negada no Android. Verifique nas permissões do app.'
+          );
+          return;
         }
 
         await cleanupNative();

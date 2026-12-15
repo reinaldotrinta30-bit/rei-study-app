@@ -29,6 +29,7 @@ import {
   refineFolderFormatting,
   refineSingleItem,
 } from '../utils/nobEditorialEngine';
+import { buildErrorXrayData } from '../utils/nobErrorXray';
 import {
   NobMicListener,
   NobSpeechSpeaker,
@@ -2218,6 +2219,17 @@ ${learningProfileRef.current || 'Não definido.'}
             await handleDailyCoach(reporter);
             break;
 
+          case 'error_xray':
+            reporter.setProgress(`${stepTag}Mapeando seus 3 piores assuntos...`);
+            await handleErrorXray(
+              action.scope === 'specific' && effectiveContext.type !== 'livre'
+                ? 'specific'
+                : 'global',
+              effectiveContext,
+              reporter
+            );
+            break;
+
           case 'create_task':
             reporter.setProgress(`${stepTag}Agendando missão...`);
             await handleCreateTask(action.title, action.date, action.target_name, reporter);
@@ -3930,6 +3942,107 @@ ${learningProfileRef.current || 'Não definido.'}
     }
   };
 
+  // ============================================================================
+  // RAIO-X CIRÚRGICO DE ERROS REAIS (TOP 3 PONTOS FRACOS + TREINO IMEDIATO)
+  // ============================================================================
+  const handleErrorXray = async (
+    scope: 'global' | 'specific' = 'global',
+    ctxOverride?: ContextData,
+    batchReporter?: BatchReporter
+  ) => {
+    const ctx = ctxOverride || activeContext;
+    const effectiveScope = scope === 'specific' && ctx.type !== 'livre' ? 'specific' : 'global';
+
+    setIsActionMenuOpen(false);
+    if (!batchReporter) {
+      setInputText('');
+      setIsTyping(true);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now().toString(),
+          role: 'user',
+          text:
+            effectiveScope === 'specific'
+              ? `Faça um Raio-X cirúrgico dos meus erros em ${ctx.name}.`
+              : 'Faça um Raio-X cirúrgico dos meus piores assuntos e padrões de erro.',
+        },
+      ]);
+    }
+
+    const reporter =
+      batchReporter ||
+      createMessageReporter(
+        '',
+        'Raio-X de Erros: agrupando tentativas e lapsos por Disciplina e Assunto...'
+      );
+
+    try {
+      const xray = await buildErrorXrayData(effectiveScope, ctx);
+
+      if (xray.topWeakSpots.length === 0) {
+        reporter.setMainText(
+          `✅ **Raio-X Limpo (${xray.scopeLabel}):** ainda não há erros registrados neste escopo para mapear pontos fracos. Resolva algumas questões ou flashcards e volte aqui para o diagnóstico cirúrgico!`
+        );
+        return;
+      }
+
+      const secretPrompt = `Atue como um Analista de Performance Sênior para Concursos Públicos.
+Analise os dados REAIS abaixo do aluno e gere um **Raio-X Cirúrgico de Erros**:
+---
+${xray.promptBlock}
+---
+Estruture a resposta exatamente nestes 3 blocos (Markdown limpo, negritos nos nomes dos assuntos e números, sem LaTeX em números/porcentagens):
+
+🔬 **Top 3 Pontos Fracos Críticos:** (Liste os assuntos reais com taxa de acerto e quantidade de erros/lapsos, explicando qual deve ser atacado primeiro).
+
+🧠 **Padrão Real dos Seus Erros:** (Analisando a amostra das questões mais erradas, identifique o padrão dominante: falta de base teórica, pegadinha de prazo/exceção de lei ou interpretação de enunciado).
+
+🎯 **Protocolo de Correção Imediata:** (Dê 2 a 3 ações práticas curtas e diretas para zerar esses pontos fracos hoje).
+
+Responda diretamente com o relatório, sem introduções genéricas.`;
+
+      let clearedProgress = false;
+      const streamedReport = await streamNobSseRequest(
+        {
+          messages: [{ role: 'user', text: secretPrompt }],
+          contextName: xray.scopeLabel,
+          provider: selectedProvider,
+          skipRag: true,
+        },
+        (acc) => {
+          if (!clearedProgress) {
+            clearedProgress = true;
+            reporter.setProgress(null);
+          }
+          reporter.setMainText(acc);
+        }
+      );
+
+      reporter.setMainText(streamedReport);
+
+      if (xray.recommendedItemIds.length > 0) {
+        reporter.addActions([
+          {
+            type: 'play_avulso',
+            payload: {
+              itemIds: xray.recommendedItemIds.join(','),
+              category: 'questions',
+              label: `Treinar ${xray.topWeakSpots.length} Pontos Fracos (${xray.recommendedItemIds.length})`,
+            },
+          },
+        ]);
+      }
+    } catch (error: any) {
+      reporter.addLog(false, `Falha no Raio-X de Erros: ${error.message}`);
+    } finally {
+      if (!batchReporter) {
+        reporter.setProgress(null);
+        setIsTyping(false);
+      }
+    }
+  };
+
   // =========================================================================
   // INTERCEPTADOR DE AÇÕES REATIVAS (BOTÕES NO CHAT)
   // =========================================================================
@@ -4385,6 +4498,13 @@ ${learningProfileRef.current || 'Não definido.'}
       <div className="h-px bg-borda my-1.5 mx-1" />
 
       <span className="rk-st-kicker text-[10px] font-bold text-opaco uppercase tracking-widest px-1 mb-1 block">Analista de Desempenho</span>
+      <button
+        type="button"
+        onClick={() => void handleErrorXray(activeContext.type !== 'livre' ? 'specific' : 'global')}
+        className="rk-nob-action-btn flex items-center gap-3 p-2.5 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-all cursor-pointer text-left"
+      >
+        <Target className={`shrink-0 ${isLight ? 'text-red-600' : 'text-red-400'}`} size={18} /> Raio-X de Erros (Top 3)
+      </button>
       <button type="button" onClick={() => handleAnalyzePerformance('specific')} className="rk-nob-action-btn flex items-center gap-3 p-2.5 text-sm font-bold text-texto hover:bg-hover rounded-xl transition-all cursor-pointer text-left">
         <BarChart2 className={`shrink-0 ${isLight ? 'text-purple-600' : 'text-purple-500'}`} size={18} /> Análise Específica (Assuntos Específicos)
       </button>
@@ -4626,7 +4746,7 @@ ${learningProfileRef.current || 'Não definido.'}
                               onClick={() => handleActionClick(act)}
                               className={`rk-gm-btn-primary flex items-center gap-2 px-4 py-2 rounded-xl text-xs md:text-sm font-bold shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${isLight ? 'bg-gradient-to-r from-sky-600 to-sky-500 text-white shadow-sky-600/30' : 'bg-gradient-to-r from-[#00a8e1] to-sky-400 text-white shadow-[0_0_20px_rgba(0,168,225,0.4)]'}`}
                             >
-                              <Play size={14} className="fill-current" /> Treinar Agora
+                              <Play size={14} className="fill-current" /> {act.payload?.label || 'Treinar Agora'}
                             </button>
                           );
                         }
