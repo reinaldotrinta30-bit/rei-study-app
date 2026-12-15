@@ -152,17 +152,105 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
     setAttachments(prev => prev.filter((_, i) => i !== index));
   };
 
-  // === MÁGICA: RESGATE DO RASCUNHO ENVIADO PELO NOB + HISTÓRICO DE DESFAZER ===
+  // === MÁGICA: RESGATE DO RASCUNHO + PASTA DESTINO ENVIADOS PELO NOB ===
   useEffect(() => {
+    let cancelled = false;
+
     const draft = localStorage.getItem('reino_import_draft');
     if (draft) {
-       setJsonText(draft);
-       localStorage.removeItem('reino_import_draft'); // Limpa a memória para não resgatar repetido depois
+      setJsonText(draft);
+      setStatus({
+        tipo: 'success',
+        msg: '📸 Imagens detectadas pelo NOB! Cole (Ctrl+V) ou envie cada imagem abaixo e clique em "Concluir e Importar".',
+      });
+      localStorage.removeItem('reino_import_draft');
     }
+
+    const destRaw = localStorage.getItem('reino_import_draft_dest');
+    if (destRaw) {
+      (async () => {
+        try {
+          const ctx = JSON.parse(destRaw);
+          if (!ctx?.id || !ctx?.type || ctx.type === 'livre') {
+            localStorage.removeItem('reino_import_draft_dest');
+            return;
+          }
+
+          if (ctx.type === 'notebook') {
+            const chain: any[] = [];
+            let curId: string | null = ctx.id;
+            let guard = 0;
+            while (curId && guard < 12) {
+              guard++;
+              const nb: any = await database.get('notebooks').find(curId).catch(() => null);
+              if (!nb) break;
+              chain.unshift({ id: nb.id, name: nb.name, type: 'notebook' });
+              curId = nb.parentId || null;
+            }
+            if (!cancelled && chain.length > 0) {
+              setDestMode('notebooks');
+              setDestPath(chain);
+              localStorage.removeItem('reino_import_draft_dest');
+            }
+            return;
+          }
+
+          if (ctx.type === 'discipline' || ctx.type === 'topic') {
+            const path: any[] = [];
+            let discId: string | null = ctx.type === 'discipline' ? ctx.id : (ctx.discipline_id || null);
+
+            const topicChain: any[] = [];
+            if (ctx.type === 'topic') {
+              let curTopicId: string | null = ctx.id;
+              let guard = 0;
+              while (curTopicId && guard < 12) {
+                guard++;
+                const tp: any = await database.get('topics').find(curTopicId).catch(() => null);
+                if (!tp) break;
+                if (!discId && tp.disciplineId) discId = tp.disciplineId;
+                topicChain.unshift({
+                  id: tp.id,
+                  name: tp.name,
+                  type: 'topic',
+                  discipline_id: tp.disciplineId || discId,
+                });
+                curTopicId = tp.parentId || null;
+              }
+            }
+
+            if (discId) {
+              const disc: any = await database.get('disciplines').find(discId).catch(() => null);
+              if (disc) {
+                if (disc.trackId) {
+                  const track: any = await database.get('tracks').find(disc.trackId).catch(() => null);
+                  if (track) path.push({ id: track.id, name: track.name, type: 'track' });
+                }
+                path.push({ id: disc.id, name: disc.name, type: 'discipline', discipline_id: disc.id });
+              }
+            }
+
+            path.push(...topicChain);
+
+            if (!cancelled && path.length > 0) {
+              setDestMode('tracks');
+              setDestPath(path);
+              localStorage.removeItem('reino_import_draft_dest');
+            }
+          }
+        } catch {
+          localStorage.removeItem('reino_import_draft_dest');
+        }
+      })();
+    }
+
     try {
       const savedBatch = localStorage.getItem('reino_last_import_batch');
       if (savedBatch) setLastImportBatch(JSON.parse(savedBatch));
     } catch {}
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // MÁGICA: FUNÇÃO DE SAÍDA SEGURA E DO ESCUDO PROTETOR
@@ -569,7 +657,12 @@ export default function ImporterMass({ onExit }: ImporterMassProps) {
     setStatus({ tipo: 'idle', msg: 'Enviando imagem para a nuvem...' });
     
     try {
-      const apiUrl = 'https://rei-study-app.vercel.app';
+      const isNative =
+        typeof window !== 'undefined' &&
+        Boolean((window as any).Capacitor?.isNativePlatform?.());
+      const apiUrl = isNative
+        ? (process.env.NEXT_PUBLIC_API_URL || 'https://rei-study-app.vercel.app')
+        : '';
       const response = await fetch(`${apiUrl}/api/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

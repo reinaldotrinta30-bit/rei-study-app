@@ -1145,13 +1145,16 @@ const bgImages = [
     if (type === 'file' && isNotebookMode) {
       if (!window.confirm("Retirar este item do caderno?")) return;
       try {
-        const linkId = currentFiles.find(f => f.id === id)?._notebookLinkId;
+        const linkId =
+          currentFiles.find(f => f.id === id)?._notebookLinkId ||
+          searchResults.find(f => f.id === id)?._notebookLinkId;
         if (linkId) {
           await database.write(async () => {
              const link = await database.get('notebook_items').find(linkId);
              await link.markAsDeleted();
           });
           setCurrentFiles(prev => prev.filter(item => item.id !== id));
+          setSearchResults(prev => prev.filter(item => item.id !== id));
         }
       } catch (err: any) { alert(`Erro local: ${err.message}`); }
       return;
@@ -1164,8 +1167,12 @@ const bgImages = [
         const record = await database.get(table).find(id);
         await record.markAsDeleted();
       });
-      if (type === 'discipline' || type === 'topic' || type === 'notebook') setCurrentFolders(prev => prev.filter(item => item.id !== id));
-      else setCurrentFiles(prev => prev.filter(item => item.id !== id));
+      if (type === 'discipline' || type === 'topic' || type === 'notebook') {
+        setCurrentFolders(prev => prev.filter(item => item.id !== id));
+      } else {
+        setCurrentFiles(prev => prev.filter(item => item.id !== id));
+        setSearchResults(prev => prev.filter(item => item.id !== id));
+      }
     } catch (err: any) { alert(`Erro na base local: ${err.message}`); }
   };
 
@@ -1758,7 +1765,7 @@ const bgImages = [
   const currentFolderId = folderPath.length > 0 ? folderPath[folderPath.length - 1].id : (isAttentionMode ? 'attention' : '');
   const filesToRender = selectedCategory ? sortedFiles.filter(f => f._itemType === selectedCategory) : sortedFiles;
 
-  // === CIRURGIA 10: Busca Local na Lupa e Localização ===
+  // === CIRURGIA 10: Busca Local na Lupa e Localização (Trilhas, Cadernos e Atenção) ===
   useEffect(() => {
     if (!searchQuery || searchQuery.trim().length < 2) {
        setSearchResults([]);
@@ -1770,11 +1777,56 @@ const bgImages = [
          if (!c) return null;
          try { return typeof c === 'string' ? JSON.parse(c) : c; } catch(e) { return null; }
        };
+       const normalize = (s: string) =>
+         s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
        try {
           let qDataRes: any[] = [];
+          const notebookLinkMap = new Map<string, { linkId: string; notebookId: string }>();
+
           if (isAttentionMode) {
             qDataRes = await database.get('questions').query(Q.where('is_attention', true)).fetch();
+          } else if (isNotebookMode) {
+            const allNotebooks = await database.get('notebooks').query().fetch();
+            let targetNotebookIds: string[] = [];
+
+            if (folderPath.length === 0) {
+              targetNotebookIds = allNotebooks.map((n: any) => n.id);
+            } else {
+              const currentNbId = folderPath[folderPath.length - 1].id;
+              const getSubNbIds = (parentId: string): string[] => {
+                const children = allNotebooks
+                  .filter((n: any) => (n.parentId || n._raw?.parent_id) === parentId)
+                  .map((n: any) => n.id);
+                let descendants = [...children];
+                children.forEach((cid) => {
+                  descendants = descendants.concat(getSubNbIds(cid));
+                });
+                return descendants;
+              };
+              targetNotebookIds = [currentNbId, ...getSubNbIds(currentNbId)];
+            }
+
+            if (targetNotebookIds.length > 0) {
+              const links = await database
+                .get('notebook_items')
+                .query(Q.where('notebook_id', Q.oneOf(targetNotebookIds)))
+                .fetch();
+
+              const itemIds: string[] = [];
+              links.forEach((l: any) => {
+                const iId = l.itemId || l._raw?.item_id;
+                const nbId = l.notebookId || l._raw?.notebook_id;
+                if (iId && !notebookLinkMap.has(iId)) {
+                  notebookLinkMap.set(iId, { linkId: l.id, notebookId: nbId });
+                  itemIds.push(iId);
+                }
+              });
+
+              if (itemIds.length > 0) {
+                qDataRes = await database.get('questions').query(Q.where('id', Q.oneOf(itemIds))).fetch();
+              }
+            }
           } else if (activeTrack) {
             const disciplines = await database.get('disciplines').query(Q.where('track_id', activeTrack)).fetch();
             const dIds = disciplines.map(d => d.id);
@@ -1783,44 +1835,85 @@ const bgImages = [
             }
           }
 
-          const term = searchQuery.toLowerCase();
+          const term = normalize(searchQuery.trim());
           const filtered = qDataRes.filter((q: any) => {
-             // MÁGICA: Extrai o tipo detalhado para o filtro respeitando Múltipla e C/E
              const filterType = q.type === 'flashcard' ? 'flashcard' : q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : (q.type === 'true_false' ? 'true_false' : 'multiple_choice');
              if (!searchFilters.includes(filterType)) return false;
 
              const contentObj = parseContent(q.content) || {};
-             const prompt = stripFormat(contentObj.prompt || '').toLowerCase();
-             const front = stripFormat(contentObj.front || '').toLowerCase();
-             const back = stripFormat(contentObj.back || '').toLowerCase();
-             const title = stripFormat(contentObj.title || '').toLowerCase();
-             const name = stripFormat(q.name || '').toLowerCase();
-             return prompt.includes(term) || front.includes(term) || back.includes(term) || name.includes(term) || title.includes(term);
-          }).map((q: any) => ({
-             id: q.id, type: q.type, content: parseContent(q.content), name: q.name, discipline_id: q.disciplineId, topic_id: q.topicId,
-             _itemType: q.type === 'flashcard' ? 'flashcard' : q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : 'question'
-          }));
+             const prompt = normalize(stripFormat(contentObj.prompt || ''));
+             const front = normalize(stripFormat(contentObj.front || ''));
+             const back = normalize(stripFormat(contentObj.back || ''));
+             const title = normalize(stripFormat(contentObj.title || ''));
+             const rawText = normalize(stripFormat(contentObj.rawText || ''));
+             const name = normalize(stripFormat(q.name || ''));
+             return (
+               prompt.includes(term) ||
+               front.includes(term) ||
+               back.includes(term) ||
+               name.includes(term) ||
+               title.includes(term) ||
+               rawText.includes(term)
+             );
+          }).map((q: any) => {
+             const nbRef = notebookLinkMap.get(q.id);
+             return {
+               id: q.id,
+               type: q.type,
+               content: parseContent(q.content),
+               name: q.name,
+               discipline_id: q.disciplineId,
+               topic_id: q.topicId,
+               ...(nbRef ? { _notebookLinkId: nbRef.linkId, _notebookId: nbRef.notebookId } : {}),
+               _itemType: q.type === 'flashcard' ? 'flashcard' : q.type === 'mindmap' ? 'mindmap' : q.type === 'note' ? 'note' : 'question'
+             };
+          });
           setSearchResults(filtered);
 
        } catch(err) { console.error(err); }
        setIsLoading(false);
-    }, 600); 
+    }, 450); 
     return () => clearTimeout(timer);
-  }, [searchQuery, activeTrack, searchFilters, isAttentionMode]);
+  }, [searchQuery, activeTrack, searchFilters, isAttentionMode, isNotebookMode, folderPath]);
 
   const handleLocate = async (e: React.MouseEvent, item: any) => {
     e.stopPropagation();
     setIsLoading(true);
     try {
-       const dData = await database.get('disciplines').find(item.discipline_id) as any;
-       const newPath: any[] = [{ id: dData.id, name: dData.name, type: 'discipline', discipline_id: dData.id }];
-       
-       if (item.topic_id) {
-          const tData = await database.get('topics').find(item.topic_id) as any;
-          newPath.push({ id: tData.id, name: tData.name, type: 'topic', discipline_id: item.discipline_id });
+       if (isNotebookMode && item._notebookId) {
+          const nbChain: FolderNode[] = [];
+          let curId: string | null = item._notebookId;
+          let guard = 0;
+          while (curId && guard < 12) {
+            guard++;
+            const nb: any = await database.get('notebooks').find(curId).catch(() => null);
+            if (!nb) break;
+            nbChain.unshift({ id: nb.id, name: nb.name, type: 'notebook' });
+            curId = nb.parentId || nb._raw?.parent_id || null;
+          }
+          if (nbChain.length > 0) {
+            setFolderPath(nbChain);
+          }
+       } else if (item.discipline_id) {
+          const dData = await database.get('disciplines').find(item.discipline_id) as any;
+          const newPath: FolderNode[] = [{ id: dData.id, name: dData.name, type: 'discipline', discipline_id: dData.id }];
+          
+          if (item.topic_id) {
+            const topicChain: FolderNode[] = [];
+            let curTopicId: string | null = item.topic_id;
+            let guard = 0;
+            while (curTopicId && guard < 12) {
+              guard++;
+              const tData: any = await database.get('topics').find(curTopicId).catch(() => null);
+              if (!tData) break;
+              topicChain.unshift({ id: tData.id, name: tData.name, type: 'topic', discipline_id: item.discipline_id });
+              curTopicId = tData.parentId || tData._raw?.parent_id || null;
+            }
+            newPath.push(...topicChain);
+          }
+          setFolderPath(newPath);
        }
        
-       setFolderPath(newPath); 
        setSearchQuery('');     
        setSearchResults([]);
        setActiveMenu(null);

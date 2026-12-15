@@ -1756,3 +1756,245 @@ export async function previewNobVoice(
     }
   });
 }
+
+// ============================================================================
+// 11. ADAPTADORES REUTILIZÁVEIS PARA O PESQUISA MESTRE (TTS HD + STT NATIVO/WEB)
+// ============================================================================
+
+export interface NobSpeechSpeaker {
+  speakText: (rawText: string) => void;
+  stop: () => Promise<void>;
+  isSpeaking: () => boolean;
+  updatePreferences: (prefs: NobVoicePreferences) => void;
+}
+
+export function createNobSpeechSpeaker(callbacks?: {
+  onSpeakingChange?: (speaking: boolean) => void;
+  onComplete?: () => void;
+}): NobSpeechSpeaker {
+  const queue = new SpeechQueue(
+    loadNobVoicePreferences(),
+    (speaking) => callbacks?.onSpeakingChange?.(speaking),
+    () => callbacks?.onComplete?.()
+  );
+
+  return {
+    speakText: (rawText: string) => {
+      const clean = String(rawText || '').trim();
+      if (!clean) return;
+      unlockNobAudioPlayback();
+      void queue.cancel().then(() => {
+        const splitter = new SentenceStreamBuffer();
+        const sentences = [...splitter.push(clean), ...splitter.flush()];
+        for (const s of sentences) {
+          queue.enqueue(s);
+        }
+      });
+    },
+    stop: () => queue.cancel(),
+    isSpeaking: () => queue.isSpeaking(),
+    updatePreferences: (prefs: NobVoicePreferences) => queue.updatePreferences(prefs),
+  };
+}
+
+export interface NobMicListener {
+  start: () => Promise<void>;
+  stop: () => Promise<void>;
+  isListening: () => boolean;
+  dispose: () => Promise<void>;
+}
+
+export function createNobMicListener(callbacks: {
+  onListeningChange?: (listening: boolean) => void;
+  onPartial?: (text: string) => void;
+  onFinal?: (text: string) => void;
+  onError?: (message: string) => void;
+}): NobMicListener {
+  let listening = false;
+  let disposed = false;
+  let webRecognition: any = null;
+  let nativeHandles: Array<{ remove: () => void | Promise<void> }> = [];
+  let latestPartial = '';
+
+  const setListening = (next: boolean) => {
+    if (listening === next) return;
+    listening = next;
+    callbacks.onListeningChange?.(next);
+  };
+
+  const cleanupNative = async () => {
+    const list = nativeHandles;
+    nativeHandles = [];
+    for (const h of list) {
+      try {
+        await h.remove();
+      } catch {}
+    }
+  };
+
+  const start = async () => {
+    if (disposed || listening) return;
+    unlockNobAudioPlayback();
+    latestPartial = '';
+    callbacks.onPartial?.('');
+
+    // 1. Android Nativo (@capgo/capacitor-speech-recognition)
+    const nativeStt = isCapacitorNative() ? getCapacitorPlugin('SpeechRecognition') : null;
+    if (nativeStt && typeof nativeStt.start === 'function') {
+      try {
+        if (typeof nativeStt.checkPermissions === 'function') {
+          const perm = await nativeStt.checkPermissions();
+          if (perm?.speechRecognition !== 'granted' && typeof nativeStt.requestPermissions === 'function') {
+            const req = await nativeStt.requestPermissions();
+            if (req?.speechRecognition !== 'granted') {
+              callbacks.onError?.('Permissão de microfone negada no Android.');
+              return;
+            }
+          }
+        }
+
+        await cleanupNative();
+
+        if (typeof nativeStt.addListener === 'function') {
+          const pHandle = await nativeStt.addListener('partialResults', (data: any) => {
+            const best = Array.isArray(data?.matches) ? String(data.matches[0] || '') : '';
+            if (best) {
+              latestPartial = best;
+              callbacks.onPartial?.(best);
+            }
+          });
+          if (pHandle) nativeHandles.push(pHandle);
+
+          const sHandle = await nativeStt.addListener('listeningState', (data: any) => {
+            if (data?.status === 'stopped' && listening) {
+              const finalSpoken = latestPartial.trim();
+              latestPartial = '';
+              callbacks.onPartial?.('');
+              setListening(false);
+              if (finalSpoken && !disposed) callbacks.onFinal?.(finalSpoken);
+            }
+          });
+          if (sHandle) nativeHandles.push(sHandle);
+        }
+
+        setListening(true);
+        const result = await nativeStt.start({
+          language: 'pt-BR',
+          maxResults: 1,
+          partialResults: true,
+          popup: false,
+        });
+
+        if (Array.isArray(result?.matches) && result.matches[0] && listening) {
+          const finalSpoken = String(result.matches[0]).trim();
+          latestPartial = '';
+          callbacks.onPartial?.('');
+          setListening(false);
+          if (finalSpoken && !disposed) callbacks.onFinal?.(finalSpoken);
+        }
+        return;
+      } catch (err: any) {
+        await cleanupNative();
+        setListening(false);
+        callbacks.onError?.(err?.message || 'Erro ao iniciar reconhecimento de voz no aparelho.');
+        return;
+      }
+    }
+
+    // 2. Navegador / Desktop / WebView (Web Speech API)
+    if (typeof window === 'undefined') return;
+    const SpeechRecCtor =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecCtor) {
+      callbacks.onError?.('Reconhecimento de voz não disponível neste navegador.');
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecCtor();
+      recognition.lang = 'pt-BR';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+
+      let finalTranscript = '';
+
+      recognition.onstart = () => {
+        if (!disposed) setListening(true);
+      };
+
+      recognition.onresult = (event: any) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i][0]?.transcript || '';
+          if (event.results[i].isFinal) finalTranscript += piece + ' ';
+          else interim += piece;
+        }
+        const combined = (finalTranscript + interim).trim();
+        latestPartial = combined;
+        callbacks.onPartial?.(combined);
+      };
+
+      recognition.onerror = (event: any) => {
+        const code = event?.error;
+        callbacks.onPartial?.('');
+        setListening(false);
+        if (code === 'aborted' || code === 'no-speech') return;
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          callbacks.onError?.('Permita o acesso ao microfone para falar com o NOB.');
+          return;
+        }
+        callbacks.onError?.('Erro ao capturar áudio do microfone.');
+      };
+
+      recognition.onend = () => {
+        webRecognition = null;
+        const spoken = (finalTranscript || latestPartial).trim();
+        latestPartial = '';
+        callbacks.onPartial?.('');
+        setListening(false);
+        if (!disposed && spoken) callbacks.onFinal?.(spoken);
+      };
+
+      webRecognition = recognition;
+      recognition.start();
+    } catch {
+      setListening(false);
+      callbacks.onError?.('Não foi possível ativar o microfone.');
+    }
+  };
+
+  const stop = async () => {
+    const nativeStt = isCapacitorNative() ? getCapacitorPlugin('SpeechRecognition') : null;
+    if (nativeStt && typeof nativeStt.stop === 'function') {
+      try {
+        await nativeStt.stop();
+      } catch {}
+      await cleanupNative();
+    }
+    if (webRecognition) {
+      try {
+        webRecognition.stop();
+      } catch {}
+    }
+    setListening(false);
+  };
+
+  const dispose = async () => {
+    disposed = true;
+    await stop();
+    if (webRecognition) {
+      try {
+        webRecognition.abort();
+      } catch {}
+      webRecognition = null;
+    }
+  };
+
+  return {
+    start,
+    stop,
+    isListening: () => listening,
+    dispose,
+  };
+}

@@ -342,6 +342,11 @@ class LivePcmPlayer {
 // MOTOR V2: GEMINI LIVE API (ÁUDIO NATIVO BIDIRECIONAL EM TEMPO REAL)
 // ============================================================================
 
+export interface GeminiLiveSessionOverrides {
+  systemInstruction?: string;
+  toolDeclarations?: any[];
+}
+
 export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
   readonly kind: NobVoiceEngineKind = 'gemini_live';
   readonly capabilities: NobVoiceCapabilities = {
@@ -356,6 +361,7 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
   private state: NobVoiceState = 'idle';
   private prefs: NobVoicePreferences;
   private callbacks: NobVoiceEngineCallbacks;
+  private overrides?: GeminiLiveSessionOverrides;
   private messages: NobTutorMessage[] = [];
 
   private ws: WebSocket | null = null;
@@ -375,20 +381,25 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
   // Reprodução PCM 24kHz
   private pcmPlayer: LivePcmPlayer;
 
-  // Acumuladores de transcrição em tempo real para a gaveta "Ver texto"
+  // Acumuladores de transcrição em tempo real + corte imediato de turno
   private currentUserTranscript = '';
   private currentNobMsgId: string | null = null;
   private currentNobTranscript = '';
   private lastToolTransitionAt = 0;
+  private serverTurnActive = false;
+  private suppressCurrentTurnOutput = false;
+  private lastInterruptAt = 0;
 
   constructor(
     initialContext: NobTutorContext,
     callbacks: NobVoiceEngineCallbacks = {},
-    initialPrefs?: Partial<NobVoicePreferences>
+    initialPrefs?: Partial<NobVoicePreferences>,
+    overrides?: GeminiLiveSessionOverrides
   ) {
     this.context = initialContext;
     this.mode = resolveNobTutorMode(initialContext);
     this.callbacks = callbacks;
+    this.overrides = overrides;
     this.prefs = {
       ...loadNobVoicePreferences(),
       ...initialPrefs,
@@ -494,6 +505,9 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
     // Interrompe fala atual antes de abrir o microfone
     this.pcmPlayer.clear();
     await stopNobVoicePreview();
+    if (this.suppressCurrentTurnOutput && Date.now() - this.lastInterruptAt > 2500) {
+      this.suppressCurrentTurnOutput = false;
+    }
 
     try {
       this.setState('thinking');
@@ -525,6 +539,8 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
     this.stopMicCapture();
 
     if (wasMicActive && this.ws && this.ws.readyState === WebSocket.OPEN && this.isSetupComplete) {
+      this.suppressCurrentTurnOutput = false;
+      this.serverTurnActive = true;
       // Informa ao Gemini Live que o usuário terminou a fala para acelerar a resposta
       this.sendWsJson({
         realtimeInput: { audioStreamEnd: true },
@@ -557,6 +573,8 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
       await this.ensureConnected();
       if (this.disposed) return;
 
+      this.suppressCurrentTurnOutput = false;
+      this.serverTurnActive = true;
       this.pushUserMessage(clean);
       this.sendWsJson({
         realtimeInput: { text: clean },
@@ -594,6 +612,12 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
   }
 
   async interrupt(options?: { resumeListening?: boolean }): Promise<void> {
+    this.lastInterruptAt = Date.now();
+    if (this.serverTurnActive) {
+      // Ignora quaisquer pacotes residuais do turno atual vindos pelo WebSocket
+      this.suppressCurrentTurnOutput = true;
+    }
+
     this.pcmPlayer.clear();
     await stopNobVoicePreview();
     this.finalizeNobMessage();
@@ -666,8 +690,9 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
     const wsUrl: string = tokenData.wsUrl;
     const modelName: string = tokenData.model || 'gemini-4-live';
 
-    const baseInstruction = buildTutorSystemPrompt(this.context);
-    const liveSystemInstruction = `${baseInstruction}
+    const liveSystemInstruction = this.overrides?.systemInstruction
+      ? this.overrides.systemInstruction
+      : `${buildTutorSystemPrompt(this.context)}
 
 === REGRA ADICIONAL DE SESSÃO AO VIVO E COMANDOS DE TELA ===
 - Você possui ferramentas conectadas diretamente à tela do StudyKing (select_option, confirm_answer, flip_card, review_flashcard, navigate_item, toggle_attention, drawer_action).
@@ -677,7 +702,9 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
 - Assim que confirm_answer ou flip_card retornar que o Modo Diálogo Livre foi liberado, comente o resultado e explique livremente na mesma resposta.
 - Se você receber uma mensagem iniciada por "[ATUALIZAÇÃO DE TELA DO SISTEMA]", obedeça imediatamente à mudança de modo, mantendo a naturalidade da conversa.`;
 
-    const toolDeclarations = buildLiveToolDeclarations(this.context);
+    const toolDeclarations = this.overrides?.toolDeclarations
+      ? this.overrides.toolDeclarations
+      : buildLiveToolDeclarations(this.context);
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -791,6 +818,8 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
 
     // 1. Interrupção em tempo real (barge-in detectado pelo modelo)
     if (serverContent.interrupted) {
+      this.serverTurnActive = false;
+      this.suppressCurrentTurnOutput = false;
       this.pcmPlayer.clear();
       this.finalizeNobMessage();
       this.setState(this.micActive ? 'listening' : 'idle');
@@ -804,9 +833,10 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
       this.callbacks.onPartialTranscript?.(this.currentUserTranscript.trim());
     }
 
-    // 3. Áudio nativo e/ou texto da resposta do modelo
+    // 3. Áudio nativo e/ou texto da resposta do modelo (ignora resto de turno cortado)
     const parts = serverContent.modelTurn?.parts;
-    if (Array.isArray(parts) && parts.length > 0) {
+    if (!this.suppressCurrentTurnOutput && Array.isArray(parts) && parts.length > 0) {
+      this.serverTurnActive = true;
       this.commitPendingUserTranscript();
 
       for (const part of parts) {
@@ -822,15 +852,27 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
       }
     }
 
-    // 4. Transcrição sincronizada da fala do NOB (para a gaveta "Ver texto" e ações no DB)
+    // 4. Transcrição sincronizada da fala do NOB
     const outputText = serverContent.outputTranscription?.text;
-    if (typeof outputText === 'string' && outputText.length > 0) {
+    if (!this.suppressCurrentTurnOutput && typeof outputText === 'string' && outputText.length > 0) {
+      this.serverTurnActive = true;
       this.commitPendingUserTranscript();
       this.appendNobTranscriptDelta(outputText);
     }
 
     // 5. Fim de turno do modelo
     if (serverContent.turnComplete) {
+      const wasSuppressed = this.suppressCurrentTurnOutput;
+      this.serverTurnActive = false;
+      this.suppressCurrentTurnOutput = false;
+
+      if (wasSuppressed) {
+        if (!this.pcmPlayer.isSpeaking()) {
+          this.setState(this.micActive ? 'listening' : 'idle');
+        }
+        return;
+      }
+
       this.commitPendingUserTranscript();
       this.finalizeNobMessage();
 
@@ -1090,6 +1132,8 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
 
   private closeWebSocket(): void {
     this.isSetupComplete = false;
+    this.serverTurnActive = false;
+    this.suppressCurrentTurnOutput = false;
     if (this.ws) {
       try {
         this.ws.onopen = null;

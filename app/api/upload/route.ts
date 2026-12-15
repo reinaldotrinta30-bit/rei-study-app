@@ -1,6 +1,12 @@
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
 // 1. Inicializa o motor de comunicação com as suas chaves secretas do .env
 const s3Client = new S3Client({
   region: "auto",
@@ -16,7 +22,7 @@ export async function POST(request: Request) {
     const { imageBase64 } = await request.json();
 
     if (!imageBase64) {
-      return NextResponse.json({ error: "Nenhuma imagem foi enviada." }, { status: 400 });
+      return NextResponse.json({ error: "Nenhuma imagem foi enviada." }, { status: 400, headers: corsHeaders });
     }
 
     // 2. Limpa o prefixo do base64 (data:image/webp;base64,...) e converte para arquivo físico (Buffer)
@@ -41,10 +47,17 @@ export async function POST(request: Request) {
     // 6. Monta a URL pública final que será salva no banco de dados do app
     const imageUrl = `${process.env.NEXT_PUBLIC_R2_PUBLIC_URL}/${filename}`;
 
-    return NextResponse.json({ success: true, url: imageUrl });
+    return NextResponse.json({ success: true, url: imageUrl }, { headers: corsHeaders });
 
   } catch (error) {
     console.error("Erro no motor de Upload para o R2:", error);
-    return NextResponse.json({ error: "Falha ao enviar a imagem para as nuvens." }, { status: 500 });
+    return NextResponse.json({ error: "Falha ao enviar a imagem para as nuvens." }, { status: 500, headers: corsHeaders });
   }
+}
+
+export async function OPTIONS() {
+  return new Response(null, {
+    status: 204,
+    headers: corsHeaders,
+  });
 }

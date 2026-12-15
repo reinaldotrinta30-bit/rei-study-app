@@ -58,6 +58,18 @@ export default function App() {
     configureNativeUI();
   }, []);
 
+  // Escuta teletransporte direto do NOB para o Importador (quando detecta [IMAGEM_PENDENTE])
+  useEffect(() => {
+    const handleForceOpenImporter = () => {
+      document.body.classList.remove('global-modal-open');
+      setIsFilterOpen(false);
+      setIsSimuladoModalOpen(false);
+      setCurrentView('importer_mass');
+    };
+    window.addEventListener('reino_force_open_importer', handleForceOpenImporter);
+    return () => window.removeEventListener('reino_force_open_importer', handleForceOpenImporter);
+  }, []);
+
   const handleSelectTrack = (trackName: string | null) => {
     setActiveTrack(trackName);
     setCurrentView('dashboard');

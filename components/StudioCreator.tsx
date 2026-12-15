@@ -76,13 +76,27 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
 }) => {
   const editorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const savedRangeRef = useRef<Range | null>(null);
   const [activePopover, setActivePopover] = useState<RichPopover>(null);
   const [editingImage, setEditingImage] = useState<string | null>(null);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   const [selectedImg, setSelectedImg] = useState<HTMLImageElement | null>(null);
   const [targetImgToUpdate, setTargetImgToUpdate] = useState<HTMLImageElement | null>(null);
 
+  const saveCurrentSelection = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    if (editor.contains(range.commonAncestorContainer)) {
+      savedRangeRef.current = range.cloneRange();
+    }
+  }, []);
+
   const togglePopover = (name: Exclude<RichPopover, null>) => {
+    saveCurrentSelection();
     setActivePopover((prev) => (prev === name ? null : name));
   };
 
@@ -92,26 +106,67 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
       setSelectedImg(target as HTMLImageElement);
     } else {
       setSelectedImg(null);
+      saveCurrentSelection();
     }
     setActivePopover(null);
   };
 
   const handlePaste = (e: React.ClipboardEvent) => {
-    const items = e.clipboardData?.items;
-    if (!items) return;
+    const clipboard = e.clipboardData;
+    if (!clipboard) return;
 
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].type.indexOf('image') !== -1) {
-        e.preventDefault();
-        const blob = items[i].getAsFile();
-        if (blob) {
-          const reader = new FileReader();
-          reader.onload = (event) => {
-            const base64 = event.target?.result as string;
-            setEditingImage(base64);
-          };
-          reader.readAsDataURL(blob);
+    // 1. Busca imagem nos items da área de transferência (PrintScreen, Win+Shift+S, navegador, PDF)
+    let imageFile: File | null = null;
+    if (clipboard.items) {
+      for (let i = 0; i < clipboard.items.length; i++) {
+        const item = clipboard.items[i];
+        if (item.type?.startsWith('image/')) {
+          imageFile = item.getAsFile();
+          if (imageFile) break;
         }
+        if (item.kind === 'file') {
+          const candidate = item.getAsFile();
+          if (candidate && candidate.type.startsWith('image/')) {
+            imageFile = candidate;
+            break;
+          }
+        }
+      }
+    }
+
+    // 2. Fallback: clipboardData.files (Firefox / WebView / gerenciador de arquivos)
+    if (!imageFile && clipboard.files && clipboard.files.length > 0) {
+      for (let i = 0; i < clipboard.files.length; i++) {
+        if (clipboard.files[i].type.startsWith('image/')) {
+          imageFile = clipboard.files[i];
+          break;
+        }
+      }
+    }
+
+    if (imageFile) {
+      e.preventDefault();
+      saveCurrentSelection();
+      setTargetImgToUpdate(null);
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64 = event.target?.result as string;
+        if (base64) setEditingImage(base64);
+      };
+      reader.readAsDataURL(imageFile);
+      return;
+    }
+
+    // 3. Fallback: imagem embutida como data URL dentro de HTML colado
+    const htmlData = clipboard.getData('text/html');
+    const plainText = clipboard.getData('text/plain').trim();
+    if (htmlData && !plainText) {
+      const dataImgMatch = htmlData.match(/<img[^>]+src=["'](data:image\/[^"']+)["']/i);
+      if (dataImgMatch?.[1]) {
+        e.preventDefault();
+        saveCurrentSelection();
+        setTargetImgToUpdate(null);
+        setEditingImage(dataImgMatch[1]);
       }
     }
   };
@@ -119,15 +174,95 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const imageUrl = URL.createObjectURL(file);
-    setEditingImage(imageUrl);
+    setTargetImgToUpdate(null);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64 = event.target?.result as string;
+      if (base64) setEditingImage(base64);
+    };
+    reader.readAsDataURL(file);
     e.target.value = '';
+  };
+
+  const insertImageAtSavedCursor = (url: string) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    editor.focus();
+
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = 'Imagem anexada';
+    img.style.maxWidth = '100%';
+    img.style.borderRadius = '8px';
+    img.style.margin = '1rem auto';
+    img.style.display = 'block';
+
+    const sel = window.getSelection();
+    let range: Range | null = null;
+
+    if (savedRangeRef.current && editor.contains(savedRangeRef.current.commonAncestorContainer)) {
+      range = savedRangeRef.current.cloneRange();
+    } else if (sel && sel.rangeCount > 0) {
+      const current = sel.getRangeAt(0);
+      if (editor.contains(current.commonAncestorContainer)) {
+        range = current.cloneRange();
+      }
+    }
+
+    if (range) {
+      range.deleteContents();
+      range.insertNode(img);
+
+      // Se a imagem foi inserida no final sem texto após ela, adiciona <br> para continuar digitando abaixo
+      const hasContentAfter =
+        Boolean(img.nextSibling) &&
+        !(
+          img.nextSibling?.nodeType === Node.TEXT_NODE &&
+          (img.nextSibling.textContent || '').trim() === ''
+        );
+
+      let anchorNode: Node = img;
+      if (!hasContentAfter) {
+        const br = document.createElement('br');
+        img.parentNode?.insertBefore(br, img.nextSibling);
+        anchorNode = br;
+      }
+
+      const nextRange = document.createRange();
+      nextRange.setStartAfter(anchorNode);
+      nextRange.collapse(true);
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(nextRange);
+      }
+      savedRangeRef.current = nextRange.cloneRange();
+    } else {
+      editor.appendChild(img);
+      const br = document.createElement('br');
+      editor.appendChild(br);
+      const nextRange = document.createRange();
+      nextRange.setStartAfter(br);
+      nextRange.collapse(true);
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(nextRange);
+      }
+      savedRangeRef.current = nextRange.cloneRange();
+    }
   };
 
   const handleCropConfirm = async (base64Webp: string) => {
     setEditingImage(null);
+    setIsUploadingImage(true);
     try {
-      const apiUrl = 'https://rei-study-app.vercel.app';
+      const isNative =
+        typeof window !== 'undefined' &&
+        Boolean((window as any).Capacitor?.isNativePlatform?.());
+      const apiUrl = isNative
+        ? (process.env.NEXT_PUBLIC_API_URL || 'https://rei-study-app.vercel.app')
+        : '';
+
       const response = await fetch(`${apiUrl}/api/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -140,12 +275,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
           targetImgToUpdate.src = data.url;
           setTargetImgToUpdate(null);
         } else {
-          editorRef.current?.focus();
-          document.execCommand(
-            'insertHTML',
-            false,
-            `<br><img src="${data.url}" alt="Imagem anexada" style="max-width: 100%; border-radius: 8px; margin: 1rem auto; display: block;" /><br>`
-          );
+          insertImageAtSavedCursor(data.url);
         }
         handleInput();
       } else {
@@ -154,6 +284,8 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
     } catch (error) {
       console.error('Erro no upload do estúdio:', error);
       alert('Falha na conexão ao enviar a imagem.');
+    } finally {
+      setIsUploadingImage(false);
     }
   };
 
@@ -363,7 +495,17 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
 
       <div className="w-px h-4 mx-0.5 bg-borda shrink-0" />
 
-      <button type="button" onClick={() => fileInputRef.current?.click()} className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'text-sky-600 hover:text-sky-700 hover:bg-sky-50' : 'text-[#00a8e1] hover:text-sky-300 hover:bg-[#00a8e1]/10'}`} title="Inserir Imagem"><ImagePlus size={15} /></button>
+      <button
+        type="button"
+        onClick={() => {
+          saveCurrentSelection();
+          fileInputRef.current?.click();
+        }}
+        className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'text-sky-600 hover:text-sky-700 hover:bg-sky-50' : 'text-[#00a8e1] hover:text-sky-300 hover:bg-[#00a8e1]/10'}`}
+        title="Inserir Imagem (ou use Ctrl+V no texto)"
+      >
+        <ImagePlus size={15} />
+      </button>
       <button type="button" onClick={() => applyFormat('insertUnorderedList')} className={btnCls} title="Lista de Tópicos"><List size={15} /></button>
       <button type="button" onClick={() => applyFormat('insertOrderedList')} className={btnCls} title="Lista Numérica"><ListOrdered size={15} /></button>
       <button type="button" onClick={handleClearFormatting} className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${theme === 'light' ? 'text-red-600 hover:text-red-700 hover:bg-red-50' : 'text-red-400 hover:text-red-300 hover:bg-red-500/10'}`} title="Limpar Formatação"><Eraser size={15} /></button>
@@ -571,11 +713,35 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
   const baseClasses = `rich-editor w-full bg-transparent border-none focus:outline-none hide-scrollbar text-left transition-colors text-texto ${className || ''}`;
 
   const modalUI = editingImage ? (
-    <ImageEditorModal imageUrl={editingImage} theme={theme} onClose={() => setEditingImage(null)} onConfirm={handleCropConfirm} />
+    <ImageEditorModal
+      imageUrl={editingImage}
+      theme={theme}
+      onClose={() => {
+        setEditingImage(null);
+        setTargetImgToUpdate(null);
+      }}
+      onConfirm={handleCropConfirm}
+    />
+  ) : null;
+
+  const uploadingBadgeUI = isUploadingImage ? (
+    <div
+      className={`absolute bottom-2.5 right-2.5 z-40 px-3 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-2 shadow-lg pointer-events-none animate-in fade-in ${
+        theme === 'light'
+          ? 'bg-white/95 border-sky-200 text-sky-700'
+          : 'bg-superficie/95 border-[#00a8e1]/40 text-[#00a8e1]'
+      }`}
+    >
+      <Loader2 size={13} className="animate-spin shrink-0" />
+      <span>Enviando imagem...</span>
+    </div>
   ) : null;
 
   const imageMenuUI = selectedImg ? (
-    <div className={`rk-cr-float-toolbar absolute z-50 ${variant === 'standard' ? 'top-12' : 'top-2'} left-1/2 -translate-x-1/2 flex items-center gap-1.5 p-1.5 rounded-xl shadow-2xl border transition-colors ${theme === 'light' ? 'bg-white border-sky-200' : 'bg-[#19222c] border-[#00a8e1]/30'}`}>
+    <div
+      onMouseDown={(e) => e.preventDefault()}
+      className={`rk-cr-float-toolbar absolute z-50 ${variant === 'standard' ? 'top-12' : 'top-2'} left-1/2 -translate-x-1/2 flex items-center gap-1.5 p-1.5 rounded-xl shadow-2xl border transition-colors ${theme === 'light' ? 'bg-white border-sky-200' : 'bg-superficie border-[#00a8e1]/30'}`}
+    >
       <button type="button" onClick={() => { selectedImg.style.float = 'left'; selectedImg.style.margin = '0 1rem 1rem 0'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Esquerda"><AlignLeft size={16} /></button>
       <button type="button" onClick={() => { selectedImg.style.float = 'none'; selectedImg.style.display = 'block'; selectedImg.style.margin = '1rem auto'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Centralizar"><AlignCenter size={16} /></button>
       <button type="button" onClick={() => { selectedImg.style.float = 'right'; selectedImg.style.margin = '0 0 1rem 1rem'; handleInput(); }} className="p-1.5 rounded hover:bg-hover text-opaco hover:text-texto" title="Alinhar à Direita"><AlignRight size={16} /></button>
@@ -593,6 +759,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
       <div className={`rk-cr-editor group relative border rounded-xl transition-all flex flex-col shadow-sm ${theme === 'light' ? 'bg-white border-borda' : 'bg-fundo border-borda'} ${focusColorClass}`}>
         {modalUI}
         {imageMenuUI}
+        {uploadingBadgeUI}
 
         <div className="relative" onMouseDown={(e) => e.preventDefault()}>
           <div className={`rk-cr-toolbar-inline flex items-center overflow-x-auto rk-hide-scroll rounded-t-xl px-2 py-1.5 border-b opacity-75 group-focus-within:opacity-100 transition-opacity ${theme === 'light' ? 'bg-fundo border-borda' : 'bg-hover border-borda'}`}>
@@ -605,8 +772,13 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
           ref={editorRef}
           onPaste={handlePaste}
           onClick={handleEditorClick}
+          onKeyUp={saveCurrentSelection}
+          onMouseUp={saveCurrentSelection}
           onInput={handleInput}
-          onBlur={handleInput}
+          onBlur={() => {
+            saveCurrentSelection();
+            handleInput();
+          }}
           contentEditable
           suppressContentEditableWarning
           data-placeholder={placeholder}
@@ -622,6 +794,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
       <div className="group relative flex flex-col w-full h-full pointer-events-auto">
         {modalUI}
         {imageMenuUI}
+        {uploadingBadgeUI}
 
         <div
           className={`absolute -top-[52px] left-1/2 -translate-x-1/2 z-[110] max-w-[calc(100vw-2.5rem)] transition-all duration-200 ${
@@ -637,14 +810,27 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
           <ActivePopoverPanel />
         </div>
 
-        <div className="flex-1 overflow-y-auto rk-hide-scroll flex flex-col w-full">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              editorRef.current?.focus();
+              saveCurrentSelection();
+            }
+          }}
+          className="flex-1 overflow-y-auto rk-hide-scroll flex flex-col w-full cursor-text"
+        >
           <div className="flex-1 min-h-0 pointer-events-none" />
           <div
             ref={editorRef}
             onPaste={handlePaste}
             onClick={handleEditorClick}
+            onKeyUp={saveCurrentSelection}
+            onMouseUp={saveCurrentSelection}
             onInput={handleInput}
-            onBlur={handleInput}
+            onBlur={() => {
+              saveCurrentSelection();
+              handleInput();
+            }}
             contentEditable
             suppressContentEditableWarning
             data-placeholder={placeholder}
@@ -662,6 +848,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
       <div className="group relative flex-1 flex flex-col justify-center min-w-0">
         {modalUI}
         {imageMenuUI}
+        {uploadingBadgeUI}
 
         <div
           className={`absolute -top-12 right-0 md:left-1/2 md:-translate-x-1/2 z-[110] max-w-[calc(100vw-3rem)] transition-all duration-200 ${
@@ -681,8 +868,13 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
           ref={editorRef}
           onPaste={handlePaste}
           onClick={handleEditorClick}
+          onKeyUp={saveCurrentSelection}
+          onMouseUp={saveCurrentSelection}
           onInput={handleInput}
-          onBlur={handleInput}
+          onBlur={() => {
+            saveCurrentSelection();
+            handleInput();
+          }}
           contentEditable
           suppressContentEditableWarning
           data-placeholder={placeholder}
@@ -740,10 +932,16 @@ export default function StudioCreator({ initialContext, onExit, onOpenMindMap, o
   const [selectedSubNotebook, setSelectedSubNotebook] = useState<string>('');
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
-      if (savedTheme) setTheme(savedTheme);
-    }
+    if (typeof window === 'undefined') return;
+    const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+    if (savedTheme) setTheme(savedTheme);
+
+    const handleThemeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ basePolarity?: 'dark' | 'light' }>).detail;
+      if (detail?.basePolarity) setTheme(detail.basePolarity);
+    };
+    window.addEventListener('reino_system_theme_updated', handleThemeEvent);
+    return () => window.removeEventListener('reino_system_theme_updated', handleThemeEvent);
   }, []);
 
   // =========================================================================
