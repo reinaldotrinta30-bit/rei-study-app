@@ -17,6 +17,7 @@ import {
   GripVertical,
   Minimize2,
   Maximize2,
+  Radio,
 } from 'lucide-react';
 import {
   NOB_MODE_META,
@@ -28,7 +29,9 @@ import {
   resolveNobTutorMode,
 } from '../utils/nobQuestionTutor';
 import {
+  NobHeadsetAction,
   NobVoiceEngine,
+  NobVoiceEngineKind,
   NobVoiceError,
   NobVoicePreferences,
   NobVoiceState,
@@ -42,6 +45,12 @@ import {
   buildSpokenItemText,
   parseNobVoiceCommand,
 } from '../utils/nobVoiceCommands';
+import {
+  abandonNativeAudioFocus,
+  requestNativeMediaFocus,
+  startNativeBackgroundSession,
+  stopNativeBackgroundSession,
+} from '../utils/nobNativeAudioBridge';
 import { setPlayerSoundMutedByVoice } from '../utils/playerSkins';
 import NobTutorDbActions, { NobTutorDbActionsHandle } from './NobTutorDbActions';
 
@@ -50,6 +59,43 @@ import NobTutorDbActions, { NobTutorDbActionsHandle } from './NobTutorDbActions'
 // ============================================================================
 
 let activeNobBackConsumer: (() => boolean) | null = null;
+
+/**
+ * Gera uma URL de áudio WAV silencioso (1s, 8kHz mono PCM) para manter a
+ * MediaSession ativa no Android WebView e garantir que toques no fone Bluetooth
+ * caiam sempre no NOB (em vez de abrir outro app de música).
+ */
+function createSilentMediaAnchorUrl(): string | null {
+  if (typeof window === 'undefined' || typeof Blob === 'undefined') return null;
+  try {
+    const sampleRate = 8000;
+    const dataSize = sampleRate; // 1 segundo em 8-bit mono
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+    const writeStr = (offset: number, s: string) => {
+      for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 1, true); // Mono
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate, true);
+    view.setUint16(32, 1, true);
+    view.setUint16(34, 8, true);
+    writeStr(36, 'data');
+    view.setUint32(40, dataSize, true);
+    new Uint8Array(buffer, 44).fill(128); // silêncio exato em PCM 8-bit unsigned
+
+    return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Permite que os players (Etapa 4) consultem no listener do `@capacitor/app`
@@ -379,8 +425,17 @@ export default function NobVoiceTutor({
     };
   }, []);
 
+  const [norteadorUnlocked, setNorteadorUnlocked] = useState(false);
+  const effectiveContext = React.useMemo<NobTutorContext>(
+    () => ({
+      ...context,
+      norteadorUnlocked: Boolean(context.norteadorUnlocked || norteadorUnlocked),
+    }),
+    [context, norteadorUnlocked]
+  );
+
   const [voiceState, setVoiceState] = useState<NobVoiceState>('idle');
-  const [mode, setMode] = useState<NobTutorMode>(() => resolveNobTutorMode(context));
+  const [mode, setMode] = useState<NobTutorMode>(() => resolveNobTutorMode(effectiveContext));
   const [messages, setMessages] = useState<NobTutorMessage[]>([]);
   const [partialTranscript, setPartialTranscript] = useState('');
   const [errorInfo, setErrorInfo] = useState<NobVoiceError | null>(null);
@@ -396,16 +451,17 @@ export default function NobVoiceTutor({
   const [prefs, setPrefs] = useState<NobVoicePreferences>(() => loadNobVoicePreferences());
 
   // Refs sempre atualizadas para os comandos de voz sem recriar o motor
-  const contextRef = useRef<NobTutorContext>(context);
+  const contextRef = useRef<NobTutorContext>(effectiveContext);
   const playerActionsRef = useRef<NobVoicePlayerActions | undefined>(playerActions);
   const messagesRef = useRef<NobTutorMessage[]>(messages);
   const dbActionsRef = useRef<NobTutorDbActionsHandle | null>(null);
   const keepOpenOnNextItemRef = useRef(false);
+  const lastConfirmAdvanceAtRef = useRef<number>(0);
   const commandToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    contextRef.current = context;
-  }, [context]);
+    contextRef.current = effectiveContext;
+  }, [effectiveContext]);
 
   useEffect(() => {
     playerActionsRef.current = playerActions;
@@ -432,7 +488,18 @@ export default function NobVoiceTutor({
       if (!engine || !ctx) return false;
 
       const match = parseNobVoiceCommand(rawUtterance, ctx);
-      if (!match) return false;
+      if (!match) {
+        // No Modo Comando (antes de responder e sem pedido explícito de dúvida),
+        // economiza tokens e impede o LLM de dar explicações não solicitadas.
+        if (resolveNobTutorMode(ctx) === 'comando') {
+          showQuickToast('Modo Comando ativo');
+          await engine.speakDirect(
+            'Modo comando ativo. Diga ler enunciado, ler alternativas, marcar, descartar ou confirmar. Se precisar de ajuda, diga: estou com dúvida.'
+          );
+          return true;
+        }
+        return false;
+      }
 
       showQuickToast(match.label);
 
@@ -450,6 +517,10 @@ export default function NobVoiceTutor({
 
         case 'read_options':
           await engine.speakDirect(buildSpokenItemText(ctx, 'options'));
+          return true;
+
+        case 'read_single_option':
+          await engine.speakDirect(buildSpokenItemText(ctx, 'single_option', act.optionId));
           return true;
 
         case 'read_full':
@@ -470,21 +541,138 @@ export default function NobVoiceTutor({
             const spokenChoice =
               ctx.itemKind === 'true_false'
                 ? act.optionId === 'C'
-                  ? 'Marcado como Certo. Diga confirmar para enviar.'
-                  : 'Marcado como Errado. Diga confirmar para enviar.'
-                : `Letra ${act.optionId} marcada. Diga confirmar para enviar.`;
+                  ? 'Marcado como Certo.'
+                  : 'Marcado como Errado.'
+                : `Letra ${act.optionId} marcada.`;
             await engine.speakDirect(spokenChoice);
+            return true;
+          }
+          return false;
+
+        case 'select_and_confirm':
+          if (actions?.onConfirmAnswer) {
+            actions.onSelectOption?.(act.optionId);
+            const confirmed = await Promise.resolve(actions.onConfirmAnswer(act.optionId));
+            if (confirmed === false) {
+              await engine.speakDirect('Não foi possível confirmar esta opção.');
+              return true;
+            }
+            const official = String(ctx.correctAnswer?.[0] || '').toUpperCase();
+            const feedback =
+              official && official === act.optionId
+                ? 'Confirmado. Você acertou!'
+                : official
+                ? `Confirmado. O gabarito é ${ctx.itemKind === 'true_false' ? (official === 'C' ? 'Certo' : 'Errado') : `letra ${official}`}.`
+                : 'Resposta confirmada.';
+            await engine.speakDirect(feedback);
+            return true;
+          }
+          return false;
+
+        case 'confirm_and_next':
+          if (actions?.onConfirmAnswer) {
+            const targetOpt = (act.optionId || ctx.selectedAnswer || '').toUpperCase();
+            if (!targetOpt) {
+              await engine.speakDirect('Escolha uma alternativa primeiro.');
+              return true;
+            }
+            if (act.optionId) {
+              actions.onSelectOption?.(targetOpt);
+            }
+            const confirmed = await Promise.resolve(actions.onConfirmAnswer(targetOpt));
+            if (confirmed === false) {
+              await engine.speakDirect('Não foi possível confirmar esta opção.');
+              return true;
+            }
+
+            const official = String(ctx.correctAnswer?.[0] || '').toUpperCase();
+            const feedback =
+              official && official === targetOpt
+                ? 'Acertou! Próxima questão.'
+                : official
+                ? `Gabarito ${ctx.itemKind === 'true_false' ? (official === 'C' ? 'Certo' : 'Errado') : `letra ${official}`}. Próxima questão.`
+                : 'Confirmado. Próxima questão.';
+
+            // Aguarda o React consolidar responses/isAnswered e gravar a tentativa antes de avançar
+            await new Promise((r) => setTimeout(r, 280));
+
+            if (playerActionsRef.current?.onNextItem) {
+              lastConfirmAdvanceAtRef.current = Date.now();
+              keepOpenOnNextItemRef.current = true;
+              await engine.interrupt({ resumeListening: false });
+              playerActionsRef.current.onNextItem();
+              setTimeout(() => {
+                void engineRef.current?.speakDirect(feedback);
+              }, 240);
+            } else {
+              await engine.speakDirect(feedback);
+            }
+            return true;
+          }
+          return false;
+
+        case 'deselect_option':
+          if (actions?.onDeselectOption) {
+            actions.onDeselectOption();
+            await engine.speakDirect('Desmarcado.');
+            return true;
+          }
+          return false;
+
+        case 'cross_out_option':
+          if (actions?.onToggleCrossOut) {
+            actions.onToggleCrossOut(act.optionId, true);
+            const spoken =
+              ctx.itemKind === 'true_false'
+                ? `${act.optionId === 'C' ? 'Certo' : 'Errado'} descartado.`
+                : `Letra ${act.optionId} descartada.`;
+            await engine.speakDirect(spoken);
+            return true;
+          }
+          return false;
+
+        case 'restore_option':
+          if (actions?.onToggleCrossOut) {
+            actions.onToggleCrossOut(act.optionId, false);
+            const spoken =
+              ctx.itemKind === 'true_false'
+                ? `${act.optionId === 'C' ? 'Certo' : 'Errado'} restaurado.`
+                : `Letra ${act.optionId} restaurada.`;
+            await engine.speakDirect(spoken);
             return true;
           }
           return false;
 
         case 'confirm_answer':
           if (actions?.onConfirmAnswer) {
-            actions.onConfirmAnswer();
-            await engine.speakDirect('Resposta confirmada.');
+            const chosen = String(ctx.selectedAnswer || '').toUpperCase();
+            actions.onConfirmAnswer(chosen || undefined);
+            const official = String(ctx.correctAnswer?.[0] || '').toUpperCase();
+            const feedback =
+              official && chosen && official === chosen
+                ? 'Confirmado. Você acertou!'
+                : official
+                ? `Confirmado. O gabarito é ${ctx.itemKind === 'true_false' ? (official === 'C' ? 'Certo' : 'Errado') : `letra ${official}`}.`
+                : 'Resposta confirmada.';
+            await engine.speakDirect(feedback);
             return true;
           }
           return false;
+
+        case 'activate_norteador': {
+          const unlockedCtx: NobTutorContext = { ...ctx, norteadorUnlocked: true };
+          contextRef.current = unlockedCtx;
+          setNorteadorUnlocked(true);
+          setMode('norteador');
+          engine.updateContext(unlockedCtx);
+
+          if (act.followUpText) {
+            await engine.sendText(act.followUpText);
+          } else {
+            await engine.speakDirect('Modo norteador ativado. Qual é a sua dúvida?');
+          }
+          return true;
+        }
 
         case 'flip_card':
           if (actions?.onFlipCard) {
@@ -653,6 +841,74 @@ export default function NobVoiceTutor({
           };
         }
 
+        case 'deselect_option': {
+          if (ctx.itemKind === 'flashcard') {
+            return { ok: false, error: 'O item atual é um flashcard.' };
+          }
+          if (ctx.isAnswered) {
+            return { ok: false, error: 'Esta questão já foi confirmada.' };
+          }
+          if (!actions?.onDeselectOption) {
+            return { ok: false, error: 'Desmarcar não disponível nesta tela.' };
+          }
+          actions.onDeselectOption();
+          showQuickToast('Desmarcado');
+          return { ok: true, message: 'Alternativa desmarcada na tela.' };
+        }
+
+        case 'toggle_cross_out': {
+          if (ctx.itemKind === 'flashcard') {
+            return { ok: false, error: 'Tesourinha disponível apenas em questões.' };
+          }
+          if (ctx.isAnswered) {
+            return { ok: false, error: 'Esta questão já foi respondida.' };
+          }
+          const optId = normalizeOptionId(args?.optionId);
+          const exists = (ctx.options || []).some(
+            (o) => String(o.id).toUpperCase() === optId
+          );
+          if (!optId || !exists) {
+            return { ok: false, error: `Alternativa "${args?.optionId || ''}" não existe.` };
+          }
+          if (!actions?.onToggleCrossOut) {
+            return { ok: false, error: 'Tesourinha não disponível nesta tela.' };
+          }
+          const modeArg = args?.action === 'cross' ? true : args?.action === 'restore' ? false : undefined;
+          actions.onToggleCrossOut(optId, modeArg);
+          showQuickToast(modeArg === false ? `Restaurada: ${optId}` : `Tesourinha: ${optId}`);
+          return {
+            ok: true,
+            optionId: optId,
+            crossedOut: modeArg !== false,
+            message:
+              modeArg === false
+                ? `Alternativa ${optId} restaurada na tela.`
+                : `Alternativa ${optId} descartada com a tesourinha.`,
+          };
+        }
+
+        case 'activate_norteador': {
+          if (ctx.itemKind === 'flashcard' || ctx.isAnswered) {
+            return { ok: true, mode: resolveNobTutorMode(ctx) };
+          }
+          const unlockedCtx: NobTutorContext = { ...ctx, norteadorUnlocked: true };
+          contextRef.current = unlockedCtx;
+          setNorteadorUnlocked(true);
+          setMode('norteador');
+          showQuickToast('Modo Norteador ativado');
+          const official = (ctx.correctAnswer || []).join(', ').toUpperCase() || 'Não informado';
+          return {
+            ok: true,
+            mode: 'norteador',
+            hiddenReference: {
+              correctAnswer: official,
+              explanation: ctx.explanation || '',
+            },
+            message:
+              'Modo Norteador ativado! Agora você pode tirar a dúvida do aluno com pistas socráticas curtas. TRAVA ANTI-SPOILER ATIVA: NUNCA revele o gabarito nem confirme se um chute está certo ou errado.',
+          };
+        }
+
         case 'confirm_answer': {
           if (ctx.itemKind === 'flashcard') {
             return { ok: false, error: 'O item atual é um flashcard.' };
@@ -695,7 +951,13 @@ export default function NobVoiceTutor({
             return { ok: false, error: 'Confirmação não disponível nesta tela.' };
           }
 
-          latestActions.onConfirmAnswer();
+          const confirmed = await Promise.resolve(
+            latestActions.onConfirmAnswer(finalSelected.toUpperCase())
+          );
+          if (confirmed === false) {
+            return { ok: false, error: 'Não foi possível confirmar a alternativa escolhida.' };
+          }
+
           const official = String(latestCtx?.correctAnswer?.[0] || '').toUpperCase();
           const isCorrect = official ? finalSelected.toUpperCase() === official : null;
 
@@ -707,14 +969,37 @@ export default function NobVoiceTutor({
               : 'Resposta confirmada'
           );
 
+          // Garante que o React e o WatermelonDB consolidem a confirmação antes de qualquer avanço
+          await new Promise((r) => setTimeout(r, 260));
+
+          const shouldAdvance = Boolean(args?.advanceToNext);
+          if (shouldAdvance && playerActionsRef.current?.onNextItem) {
+            lastConfirmAdvanceAtRef.current = Date.now();
+            keepOpenOnNextItemRef.current = true;
+            playerActionsRef.current.onNextItem();
+            await new Promise((r) => setTimeout(r, 180));
+
+            return {
+              ok: true,
+              selectedOption: finalSelected.toUpperCase(),
+              correctAnswer: official || null,
+              isCorrect,
+              advancedToNext: true,
+              mode: 'comando',
+              message:
+                'Resposta confirmada e salva com sucesso! O sistema já avançou para a próxima questão. Diga em 1 frase curta se acertou ou qual era o gabarito da anterior e aguarde o comando para a nova questão.',
+            };
+          }
+
           return {
             ok: true,
             selectedOption: finalSelected.toUpperCase(),
             correctAnswer: official || null,
+            explanation: latestCtx?.explanation || '',
             isCorrect,
             mode: 'dialogo_livre',
             message:
-              'Resposta confirmada na tela! A trava do Modo Norteador foi liberada: você agora está no MODO DIÁLOGO LIVRE e pode comentar o resultado, o gabarito e a justificativa.',
+              'Resposta confirmada na tela! Agora você está no MODO DIÁLOGO LIVRE e pode comentar o resultado, o gabarito e a justificativa.',
           };
         }
 
@@ -759,6 +1044,13 @@ export default function NobVoiceTutor({
 
         case 'navigate_item': {
           const dir = args?.direction === 'previous' ? 'previous' : 'next';
+          if (dir === 'next' && Date.now() - lastConfirmAdvanceAtRef.current < 1500) {
+            return {
+              ok: true,
+              direction: 'next',
+              message: 'Já avançou para a próxima questão logo após confirmar.',
+            };
+          }
           const fn = dir === 'previous' ? actions?.onPreviousItem : actions?.onNextItem;
           if (!fn) {
             return { ok: false, error: 'Navegação não disponível nesta tela.' };
@@ -917,16 +1209,24 @@ export default function NobVoiceTutor({
       setIsOrbOnly(false);
       setTypedInput('');
       setModeToast(null);
+      setNorteadorUnlocked(false);
       return;
     }
 
-    const currentPrefs = loadNobVoicePreferences();
-    setPrefs(currentPrefs);
-    activeItemIdRef.current = context.itemId;
-    setMode(resolveNobTutorMode(context));
+    const currentPrefs: NobVoicePreferences = {
+      ...loadNobVoicePreferences(),
+      engineKind: prefs.engineKind,
+    };
+    const activeCtx = contextRef.current;
+    setVoiceState('idle');
+    setPartialTranscript('');
+    setErrorInfo(null);
+    setMessages([]);
+    activeItemIdRef.current = activeCtx.itemId;
+    setMode(resolveNobTutorMode(activeCtx));
 
     const engine = createNobVoiceEngine(
-      context,
+      activeCtx,
       {
         onStateChange: (nextState) => {
           setVoiceState(nextState);
@@ -971,7 +1271,7 @@ export default function NobVoiceTutor({
       onAudioActivityChange?.(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [isOpen, prefs.engineKind]);
 
   // Atualização ao vivo do contexto (mesmo item) OU encerramento automático (troca de questão/flashcard)
   useEffect(() => {
@@ -982,11 +1282,14 @@ export default function NobVoiceTutor({
 
       // Se a troca de questão/card veio de comando de voz ("próxima", "anterior", "acertei"),
       // limpa a conversa anterior e mantém o NOB aberto para continuar no modo mãos-livres.
+      setNorteadorUnlocked(false);
+
       if (keepOpenOnNextItemRef.current) {
         keepOpenOnNextItemRef.current = false;
         setIsDrawerOpen(false);
-        engineRef.current.updateContext(context);
-        showQuickToast(context.itemKind === 'flashcard' ? 'Novo card pronto' : 'Nova questão pronta');
+        const freshCtx: NobTutorContext = { ...context, norteadorUnlocked: false };
+        engineRef.current.updateContext(freshCtx);
+        showQuickToast(freshCtx.itemKind === 'flashcard' ? 'Novo card pronto' : 'Nova questão pronta');
         if (engineRef.current.getPreferences().handsFree) {
           setTimeout(() => {
             if (engineRef.current && engineRef.current.getState() === 'idle') {
@@ -1006,18 +1309,21 @@ export default function NobVoiceTutor({
       return;
     }
 
-    engineRef.current.updateContext(context);
+    engineRef.current.updateContext(effectiveContext);
   }, [
     isOpen,
     context,
+    effectiveContext,
     context.itemId,
     context.isAnswered,
     context.selectedAnswer,
     context.wasCorrect,
     context.isCardFlipped,
     context.explanation,
+    norteadorUnlocked,
     onClose,
     onAudioActivityChange,
+    showQuickToast,
   ]);
 
   // Atualiza a posição da gaveta no Desktop sempre que o dock se mover ou a tela redimensionar
@@ -1153,6 +1459,18 @@ export default function NobVoiceTutor({
     engineRef.current?.updatePreferences(updated);
   }, [prefs.handsFree]);
 
+  const handleToggleEngineKind = useCallback(() => {
+    unlockNobAudioPlayback();
+    const nextKind: NobVoiceEngineKind =
+      prefs.engineKind === 'gemini_live' ? 'modular_v1' : 'gemini_live';
+    const updated = saveNobVoicePreferences({ engineKind: nextKind });
+    setPrefs(updated);
+    setErrorInfo(null);
+    showQuickToast(
+      nextKind === 'gemini_live' ? 'Motor: Gemini Live' : 'Motor: V1 HD'
+    );
+  }, [prefs.engineKind, showQuickToast]);
+
   const handleChangeProvider = useCallback((nextProvider: NobProvider) => {
     const updated = saveNobVoicePreferences({ provider: nextProvider });
     setPrefs(updated);
@@ -1184,6 +1502,239 @@ export default function NobVoiceTutor({
     setErrorInfo(null);
     await engineRef.current.clearSession();
   }, []);
+
+  // ========================================================================
+  // FONE BLUETOOTH PRO (MEDIASESSION + ÂNCORA SILENCIOSA + AUDIO FOCUS)
+  // ========================================================================
+  const prefsRef = useRef<NobVoicePreferences>(prefs);
+  const handleOrbClickRef = useRef(handleOrbClick);
+  const mediaAnchorAudioRef = useRef<HTMLAudioElement | null>(null);
+  const mediaAnchorUrlRef = useRef<string | null>(null);
+  const lastHeadsetEventAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    prefsRef.current = prefs;
+  }, [prefs]);
+
+  useEffect(() => {
+    handleOrbClickRef.current = handleOrbClick;
+  }, [handleOrbClick]);
+
+  const executeHeadsetAction = useCallback(
+    async (action: NobHeadsetAction) => {
+      const now = Date.now();
+      if (now - lastHeadsetEventAtRef.current < 320) return;
+      lastHeadsetEventAtRef.current = now;
+
+      if (action === 'none') return;
+
+      const engine = engineRef.current;
+      const ctx = contextRef.current;
+      const actions = playerActionsRef.current;
+      if (!engine || !ctx) return;
+
+      unlockNobAudioPlayback();
+
+      switch (action) {
+        case 'toggle_mic_or_interrupt':
+          await handleOrbClickRef.current();
+          return;
+
+        case 'read_item':
+          showQuickToast(ctx.itemKind === 'flashcard' ? 'Fone: Lendo frente' : 'Fone: Lendo enunciado');
+          await engine.speakDirect(buildSpokenItemText(ctx, 'item'));
+          return;
+
+        case 'read_options':
+          if (ctx.itemKind === 'flashcard') {
+            await engine.speakDirect(buildSpokenItemText(ctx, 'item'));
+          } else {
+            showQuickToast('Fone: Lendo alternativas');
+            await engine.speakDirect(buildSpokenItemText(ctx, 'options'));
+          }
+          return;
+
+        case 'read_full':
+          showQuickToast('Fone: Lendo questão completa');
+          await engine.speakDirect(buildSpokenItemText(ctx, 'full'));
+          return;
+
+        case 'confirm_answer': {
+          if (ctx.itemKind === 'flashcard') return;
+          if (ctx.isAnswered) {
+            await engine.speakDirect('Resposta já confirmada.');
+            return;
+          }
+          const chosen = String(ctx.selectedAnswer || '').toUpperCase();
+          if (!chosen) {
+            await engine.speakDirect('Escolha uma alternativa primeiro.');
+            return;
+          }
+          if (actions?.onConfirmAnswer) {
+            actions.onConfirmAnswer(chosen);
+            const official = String(ctx.correctAnswer?.[0] || '').toUpperCase();
+            const feedback =
+              official && official === chosen
+                ? 'Confirmado. Você acertou!'
+                : official
+                ? `Confirmado. O gabarito é ${ctx.itemKind === 'true_false' ? (official === 'C' ? 'Certo' : 'Errado') : `letra ${official}`}.`
+                : 'Resposta confirmada.';
+            showQuickToast('Fone: Confirmado');
+            await engine.speakDirect(feedback);
+          }
+          return;
+        }
+
+        case 'next_item':
+          if (actions?.onNextItem) {
+            showQuickToast('Fone: Próximo item');
+            keepOpenOnNextItemRef.current = true;
+            await engine.interrupt({ resumeListening: false });
+            actions.onNextItem();
+          }
+          return;
+
+        case 'previous_item':
+          if (actions?.onPreviousItem) {
+            showQuickToast('Fone: Item anterior');
+            keepOpenOnNextItemRef.current = true;
+            await engine.interrupt({ resumeListening: false });
+            actions.onPreviousItem();
+          }
+          return;
+
+        case 'flip_card':
+          if (ctx.itemKind === 'flashcard' && actions?.onFlipCard) {
+            const wasFlipped = Boolean(ctx.isCardFlipped);
+            actions.onFlipCard();
+            showQuickToast(wasFlipped ? 'Fone: Frente' : 'Fone: Verso');
+            await engine.speakDirect(wasFlipped ? 'Mostrando a frente.' : buildSpokenItemText(ctx, 'back'));
+          } else if (ctx.itemKind !== 'flashcard' && ctx.isAnswered) {
+            showQuickToast('Fone: Lendo comentário');
+            await engine.speakDirect(buildSpokenItemText(ctx, 'explanation'));
+          }
+          return;
+
+        case 'activate_norteador': {
+          if (ctx.itemKind === 'flashcard' || ctx.isAnswered) {
+            await handleOrbClickRef.current();
+            return;
+          }
+          const unlockedCtx: NobTutorContext = { ...ctx, norteadorUnlocked: true };
+          contextRef.current = unlockedCtx;
+          setNorteadorUnlocked(true);
+          setMode('norteador');
+          engine.updateContext(unlockedCtx);
+          showQuickToast('Fone: Modo Norteador');
+          await engine.speakDirect('Modo norteador ativado. Pode perguntar.');
+          return;
+        }
+      }
+    },
+    [showQuickToast]
+  );
+
+  // Mantém a MediaSession ativa + AudioFocus imune a notificações enquanto o NOB está aberto
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+
+    void requestNativeMediaFocus();
+    void startNativeBackgroundSession(
+      'NOB Voz ativo',
+      'Tela livre • Controle o treino pelo fone Bluetooth'
+    );
+
+    // Âncora silenciosa garante que toques no fone Bluetooth sempre caiam no StudyKing
+    const anchorUrl = createSilentMediaAnchorUrl();
+    if (anchorUrl) {
+      const audio = new Audio(anchorUrl);
+      audio.loop = true;
+      audio.volume = 0.01;
+      audio.setAttribute('playsinline', 'true');
+      mediaAnchorUrlRef.current = anchorUrl;
+      mediaAnchorAudioRef.current = audio;
+      void audio.play().catch(() => {});
+    }
+
+    const ms = 'mediaSession' in navigator ? navigator.mediaSession : null;
+    const registerHandler = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null
+    ) => {
+      if (!ms) return;
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {}
+    };
+
+    const onPlayOrPause = () => {
+      void executeHeadsetAction(prefsRef.current.headsetControls.playPause);
+    };
+
+    registerHandler('play', onPlayOrPause);
+    registerHandler('pause', onPlayOrPause);
+    registerHandler('nexttrack', () => {
+      void executeHeadsetAction(prefsRef.current.headsetControls.nextTrack);
+    });
+    registerHandler('previoustrack', () => {
+      void executeHeadsetAction(prefsRef.current.headsetControls.previousTrack);
+    });
+    registerHandler('stop', () => {
+      void engineRef.current?.interrupt({ resumeListening: false });
+    });
+
+    return () => {
+      (['play', 'pause', 'nexttrack', 'previoustrack', 'stop'] as MediaSessionAction[]).forEach(
+        (act) => registerHandler(act, null)
+      );
+      if (ms) {
+        try {
+          ms.playbackState = 'none';
+        } catch {}
+      }
+
+      if (mediaAnchorAudioRef.current) {
+        try {
+          mediaAnchorAudioRef.current.pause();
+          mediaAnchorAudioRef.current.removeAttribute('src');
+          mediaAnchorAudioRef.current.load();
+        } catch {}
+        mediaAnchorAudioRef.current = null;
+      }
+      if (mediaAnchorUrlRef.current) {
+        try {
+          URL.revokeObjectURL(mediaAnchorUrlRef.current);
+        } catch {}
+        mediaAnchorUrlRef.current = null;
+      }
+      void abandonNativeAudioFocus();
+      void stopNativeBackgroundSession();
+    };
+  }, [isOpen, executeHeadsetAction]);
+
+  // Atualiza metadados na notificação/tela bloqueada conforme o modo e disciplina
+  useEffect(() => {
+    if (!isOpen || typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    const assetPrefix =
+      (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_BASE_PATH) || '';
+    try {
+      if (typeof MediaMetadata !== 'undefined') {
+        ms.metadata = new MediaMetadata({
+          title: `NOB · ${NOB_MODE_META[mode].label}`,
+          artist:
+            voiceState === 'listening'
+              ? 'Ouvindo você...'
+              : voiceState === 'speaking'
+              ? 'Falando...'
+              : 'Pronto (toque no fone para comandar)',
+          album: effectiveContext.disciplineName || 'StudyKing',
+          artwork: [{ src: `${assetPrefix}/logo.png`, sizes: '512x512', type: 'image/png' }],
+        });
+      }
+      ms.playbackState = 'playing';
+    } catch {}
+  }, [isOpen, mode, voiceState, effectiveContext.disciplineName]);
 
   if (!isOpen) return null;
 
@@ -1217,8 +1768,10 @@ export default function NobVoiceTutor({
     ? 'Toque no orbe para interromper'
     : voiceState === 'thinking'
     ? 'Formulando resposta oral...'
+    : mode === 'comando'
+    ? 'Comandos diretos'
     : mode === 'norteador'
-    ? 'Toque para pedir uma pista'
+    ? 'Toque para tirar sua dúvida (sem spoiler)'
     : mode === 'prova_oral'
     ? 'Explique o que lembra do card'
     : 'Toque para conversar sobre o item';
@@ -1260,7 +1813,9 @@ export default function NobVoiceTutor({
                     <span
                       data-mode={mode}
                       className={`rk-vt-mode-pill px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider shrink-0 ${
-                        mode === 'norteador'
+                        mode === 'comando'
+                          ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
+                          : mode === 'norteador'
                           ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
                           : mode === 'prova_oral'
                           ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30'
@@ -1330,7 +1885,9 @@ export default function NobVoiceTutor({
                   </div>
                   <p className="text-xs font-extrabold text-texto">{modeMeta.label}</p>
                   <p className="text-[11px] text-opaco leading-relaxed max-w-[270px]">
-                    {mode === 'norteador'
+                    {mode === 'comando'
+                      ? 'Leitura literal e comandos diretos (ler, marcar, descartar, desmarcar, confirmar). Diga "estou com dúvida" se quiser ativar o Norteador.'
+                      : mode === 'norteador'
                       ? 'Peça uma pista ou teste seu raciocínio falando. O NOB guia você sem revelar o gabarito.'
                       : mode === 'prova_oral'
                       ? 'Explique em voz alta o que você lembra antes de virar a carta. O NOB compara com o verso e dá feedback rápido.'
@@ -1343,7 +1900,9 @@ export default function NobVoiceTutor({
                       ? ['Lê a frente', 'Virar carta', 'Próxima']
                       : context.sourcePlayer === 'simulado_review'
                       ? ['Lê a questão', 'Lê o comentário']
-                      : ['Lê a questão', 'Lê as alternativas', 'Próxima']
+                      : mode === 'comando'
+                      ? ['Lê o enunciado', 'Lê as alternativas', 'Estou com dúvida', 'Próxima']
+                      : ['Lê o enunciado', 'Lê as alternativas', 'Próxima']
                     ).map((cmdPhrase) => (
                       <button
                         key={cmdPhrase}
@@ -1578,12 +2137,14 @@ export default function NobVoiceTutor({
                   <span
                     data-mode={mode}
                     className={`rk-vt-mode-pill px-1.5 py-[2px] rounded-full text-[9px] font-extrabold uppercase tracking-wider leading-none shrink-0 ${
-                      mode === 'norteador'
-                        ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
-                        : mode === 'prova_oral'
-                        ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30'
-                        : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                    }`}
+  mode === 'comando'
+    ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
+    : mode === 'norteador'
+    ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+    : mode === 'prova_oral'
+    ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30'
+    : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+}`}
                   >
                     {modeMeta.shortLabel}
                   </span>
@@ -1595,6 +2156,30 @@ export default function NobVoiceTutor({
 
               {/* CONTROLES DISCRETOS DO DOCK */}
               <div className="flex items-center gap-1 pl-1 border-l border-borda shrink-0">
+                {/* Alternar Motor: V1 HD <-> Gemini Live */}
+                <button
+                  type="button"
+                  onClick={handleToggleEngineKind}
+                  data-active={prefs.engineKind === 'gemini_live' ? 'true' : 'false'}
+                  title={
+                    prefs.engineKind === 'gemini_live'
+                      ? 'Motor: Gemini Live (toque para alternar para V1 HD)'
+                      : 'Motor: V1 HD (toque para alternar para Gemini Live)'
+                  }
+                  aria-label="Alternar motor entre V1 HD e Gemini Live"
+                  className={`rk-vt-dock-btn w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                    prefs.engineKind === 'gemini_live'
+                      ? 'bg-purple-500/20 text-purple-400 border border-purple-500/45'
+                      : 'text-opaco hover:text-texto hover:bg-hover'
+                  }`}
+                >
+                  {prefs.engineKind === 'gemini_live' ? (
+                    <Radio size={14} />
+                  ) : (
+                    <span className="text-[10px] font-black tracking-tighter leading-none">V1</span>
+                  )}
+                </button>
+
                 {/* Modo Contínuo / Mãos-livres */}
                 <button
                   type="button"

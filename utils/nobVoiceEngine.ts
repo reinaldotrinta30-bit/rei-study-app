@@ -9,6 +9,14 @@ import {
 } from './nobQuestionTutor';
 import { markPreferenceDirty } from './cloudPreferences';
 import { GeminiLiveNobVoiceEngine } from './nobGeminiLiveEngine';
+import {
+  markNativeMicClosed,
+  prepareNativeVoiceAudio,
+  requestNativeMediaFocus,
+  resetNativeAudioRoute,
+  waitForBluetoothPlaybackReady,
+  warmUpBluetoothAudioChannel,
+} from './nobNativeAudioBridge';
 
 // ============================================================================
 // 1. CONTRATO ABSTRATO DO MOTOR DE VOZ (Pronto para troca de motor V1 -> V2)
@@ -18,12 +26,50 @@ export type NobVoiceEngineKind = 'modular_v1' | 'gemini_live';
 
 export type NobVoiceState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
 
+export type NobHeadsetAction =
+  | 'toggle_mic_or_interrupt'
+  | 'read_item'
+  | 'read_options'
+  | 'read_full'
+  | 'confirm_answer'
+  | 'next_item'
+  | 'previous_item'
+  | 'flip_card'
+  | 'activate_norteador'
+  | 'none';
+
+export interface NobHeadsetControls {
+  playPause: NobHeadsetAction;
+  nextTrack: NobHeadsetAction;
+  previousTrack: NobHeadsetAction;
+}
+
+export const NOB_HEADSET_ACTION_OPTIONS: { id: NobHeadsetAction; label: string }[] = [
+  { id: 'toggle_mic_or_interrupt', label: 'Falar / Parar / Interromper NOB' },
+  { id: 'read_item', label: 'Ler Enunciado / Frente (Literal)' },
+  { id: 'read_options', label: 'Ler Alternativas (Literal)' },
+  { id: 'read_full', label: 'Ler Questão Completa (Literal)' },
+  { id: 'confirm_answer', label: 'Confirmar Resposta Marcada' },
+  { id: 'next_item', label: 'Próxima Questão / Card' },
+  { id: 'previous_item', label: 'Questão / Card Anterior' },
+  { id: 'flip_card', label: 'Virar Flashcard / Ler Comentário' },
+  { id: 'activate_norteador', label: 'Ativar Modo Norteador (Dúvida)' },
+  { id: 'none', label: 'Desativado' },
+];
+
+export const DEFAULT_NOB_HEADSET_CONTROLS: NobHeadsetControls = {
+  playPause: 'toggle_mic_or_interrupt',
+  nextTrack: 'next_item',
+  previousTrack: 'read_item',
+};
+
 export interface NobVoicePreferences {
   engineKind: NobVoiceEngineKind;
   provider: NobProvider;
   speechRate: number; // 0.8 a 1.5
   voiceURI: string;   // '' = seleção automática pt-BR
   handsFree: boolean; // volta a ouvir automaticamente após o NOB terminar de falar
+  headsetControls: NobHeadsetControls;
 }
 
 export interface NobVoiceCapabilities {
@@ -93,13 +139,37 @@ export const DEFAULT_NOB_VOICE_PREFS: NobVoicePreferences = {
   speechRate: 1.08,
   voiceURI: '',
   handsFree: false,
+  headsetControls: { ...DEFAULT_NOB_HEADSET_CONTROLS },
 };
 
+const VALID_HEADSET_ACTIONS = new Set<string>(NOB_HEADSET_ACTION_OPTIONS.map((o) => o.id));
+
+function parseHeadsetControls(raw: any): NobHeadsetControls {
+  const pick = (val: any, fallback: NobHeadsetAction): NobHeadsetAction =>
+    typeof val === 'string' && VALID_HEADSET_ACTIONS.has(val) ? (val as NobHeadsetAction) : fallback;
+
+  return {
+    playPause: pick(raw?.playPause, DEFAULT_NOB_HEADSET_CONTROLS.playPause),
+    nextTrack: pick(raw?.nextTrack, DEFAULT_NOB_HEADSET_CONTROLS.nextTrack),
+    previousTrack: pick(raw?.previousTrack, DEFAULT_NOB_HEADSET_CONTROLS.previousTrack),
+  };
+}
+
 export function loadNobVoicePreferences(): NobVoicePreferences {
-  if (typeof window === 'undefined') return { ...DEFAULT_NOB_VOICE_PREFS };
+  if (typeof window === 'undefined') {
+    return {
+      ...DEFAULT_NOB_VOICE_PREFS,
+      headsetControls: { ...DEFAULT_NOB_HEADSET_CONTROLS },
+    };
+  }
   try {
     const raw = localStorage.getItem(NOB_VOICE_PREFS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_NOB_VOICE_PREFS };
+    if (!raw) {
+      return {
+        ...DEFAULT_NOB_VOICE_PREFS,
+        headsetControls: { ...DEFAULT_NOB_HEADSET_CONTROLS },
+      };
+    }
     const parsed = JSON.parse(raw);
     return {
       engineKind: parsed.engineKind === 'gemini_live' ? 'gemini_live' : 'modular_v1',
@@ -112,16 +182,25 @@ export function loadNobVoicePreferences(): NobVoicePreferences {
           : DEFAULT_NOB_VOICE_PREFS.speechRate,
       voiceURI: typeof parsed.voiceURI === 'string' ? parsed.voiceURI : '',
       handsFree: Boolean(parsed.handsFree),
+      headsetControls: parseHeadsetControls(parsed.headsetControls),
     };
   } catch {
-    return { ...DEFAULT_NOB_VOICE_PREFS };
+    return {
+      ...DEFAULT_NOB_VOICE_PREFS,
+      headsetControls: { ...DEFAULT_NOB_HEADSET_CONTROLS },
+    };
   }
 }
 
 export function saveNobVoicePreferences(partial: Partial<NobVoicePreferences>): NobVoicePreferences {
+  const current = loadNobVoicePreferences();
   const merged: NobVoicePreferences = {
-    ...loadNobVoicePreferences(),
+    ...current,
     ...partial,
+    headsetControls: parseHeadsetControls({
+      ...current.headsetControls,
+      ...(partial.headsetControls || {}),
+    }),
   };
   if (typeof window !== 'undefined') {
     try {
@@ -588,6 +667,7 @@ interface QueuedSpeechItem {
 
 class SpeechQueue {
   private queue: QueuedSpeechItem[] = [];
+  private pumping = false;
   private speaking = false;
   private cancelled = false;
   private generation = 0;
@@ -634,7 +714,7 @@ class SpeechQueue {
       neuralBlobPromise,
     });
 
-    if (!this.speaking) {
+    if (!this.pumping) {
       void this.pump();
     }
   }
@@ -644,7 +724,13 @@ class SpeechQueue {
   }
 
   hasPending(): boolean {
-    return this.speaking || this.queue.length > 0;
+    return this.pumping || this.speaking || this.queue.length > 0;
+  }
+
+  private setAudibleSpeaking(next: boolean): void {
+    if (this.speaking === next) return;
+    this.speaking = next;
+    this.onSpeakingChange(next);
   }
 
   async cancel(): Promise<void> {
@@ -668,8 +754,8 @@ class SpeechQueue {
 
     this.stopActiveAudioElement();
 
-    const wasSpeaking = this.speaking;
-    this.speaking = false;
+    this.pumping = false;
+    this.setAudibleSpeaking(false);
 
     const nativeTts = isCapacitorNative() ? getCapacitorPlugin('TextToSpeech') : null;
     if (nativeTts && typeof nativeTts.stop === 'function') {
@@ -680,10 +766,6 @@ class SpeechQueue {
       try {
         window.speechSynthesis.cancel();
       } catch {}
-    }
-
-    if (wasSpeaking) {
-      this.onSpeakingChange(false);
     }
   }
 
@@ -713,14 +795,17 @@ class SpeechQueue {
 
   private async pump(): Promise<void> {
     const myGen = this.generation;
-    this.speaking = true;
-    this.onSpeakingChange(true);
+    this.pumping = true;
+    await requestNativeMediaFocus();
+
+    let warmedUpForBatch = false;
 
     while (this.queue.length > 0 && !this.cancelled && myGen === this.generation) {
       const nextItem = this.queue.shift()!;
       this.activeItemAbort = nextItem.abortController;
       try {
-        await this.speakItem(nextItem, myGen);
+        await this.speakItem(nextItem, myGen, !warmedUpForBatch);
+        warmedUpForBatch = true;
       } catch {
         // Continua a fila mesmo se uma frase isolada falhar
       } finally {
@@ -731,31 +816,46 @@ class SpeechQueue {
     }
 
     if (myGen === this.generation) {
-      this.speaking = false;
-      this.onSpeakingChange(false);
+      this.pumping = false;
+      this.setAudibleSpeaking(false);
       if (!this.cancelled) {
         this.onQueueEmpty();
       }
     }
   }
 
-  private async speakItem(item: QueuedSpeechItem, expectedGen: number): Promise<void> {
+  private async speakItem(
+    item: QueuedSpeechItem,
+    expectedGen: number,
+    isFirstInBatch: boolean
+  ): Promise<void> {
     if (this.cancelled || expectedGen !== this.generation) return;
 
-    // 1. Tenta reproduzir o áudio Neural HD pré-carregado
+    // 1. Aguarda o download do MP3 Neural HD (se online) sem mentir "Falando" antes do som sair
+    let neuralBlob: Blob | null = null;
     if (item.neuralBlobPromise) {
-      const blob = await item.neuralBlobPromise;
+      neuralBlob = await item.neuralBlobPromise;
       if (this.cancelled || expectedGen !== this.generation) return;
+    }
 
-      if (blob) {
-        const played = await this.playAudioBlob(blob, expectedGen);
-        if (played || this.cancelled || expectedGen !== this.generation) {
-          return;
-        }
+    // 2. Se o microfone fechou agora no Android Bluetooth, aguarda o chaveamento HFP -> A2DP
+    //    e aquece o canal silenciosamente para nunca cortar os primeiros segundos da fala.
+    if (isFirstInBatch) {
+      await waitForBluetoothPlaybackReady(850, item.abortController.signal);
+      if (this.cancelled || expectedGen !== this.generation) return;
+      await warmUpBluetoothAudioChannel(item.abortController.signal);
+      if (this.cancelled || expectedGen !== this.generation) return;
+    }
+
+    if (neuralBlob) {
+      const played = await this.playAudioBlob(neuralBlob, expectedGen);
+      if (played || this.cancelled || expectedGen !== this.generation) {
+        return;
       }
     }
 
-    // 2. Fallback automático para TTS local (Capacitor nativo no Android ou Web Speech API)
+    // 3. Fallback automático para TTS local (Capacitor nativo no Android ou Web Speech API)
+    this.setAudibleSpeaking(true);
     await this.speakSingleLocal(item.text, expectedGen);
   }
 
@@ -778,6 +878,7 @@ class SpeechQueue {
         if (this.activeAudio === audio) this.activeAudio = null;
         if (this.activeAudioUrl === url) this.activeAudioUrl = null;
         if (this.activeAudioResolver) this.activeAudioResolver = null;
+        audio.onplay = null;
         audio.onended = null;
         audio.onerror = null;
         try {
@@ -795,6 +896,12 @@ class SpeechQueue {
       this.activeAudioUrl = url;
       this.activeAudioResolver = () => finish(true);
 
+      // Só exibe o ícone "Falando..." quando o áudio realmente começar a tocar
+      audio.onplay = () => {
+        if (!this.cancelled && expectedGen === this.generation) {
+          this.setAudibleSpeaking(true);
+        }
+      };
       audio.onended = () => finish(true);
       audio.onerror = () => finish(false);
 
@@ -906,6 +1013,7 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
   // Controle de reconhecimento de voz (Web ou Capacitor)
   private webRecognition: any = null;
   private nativeSttListeners: Array<{ remove: () => void | Promise<void> }> = [];
+  private nativeSttWatchdog: ReturnType<typeof setTimeout> | null = null;
   private latestPartialTranscript = '';
   private disposed = false;
 
@@ -988,9 +1096,12 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
       return;
     }
 
-    // Transição pedagógica ao vivo no mesmo item (Norteador -> Livre ou Prova Oral -> Livre)
+    // Transição pedagógica ao vivo no mesmo item (Comando -> Norteador -> Livre ou Prova Oral -> Livre)
     if (prevMode !== nextMode) {
-      if (prevMode === 'norteador' && nextMode === 'dialogo_livre') {
+      if (prevMode === 'comando' && nextMode === 'norteador') {
+        this.pendingTransitionNotice =
+          'O aluno pediu explicitamente ajuda/dúvida. Agora você entrou no Modo Norteador (anti-spoiler ativo: ajude a raciocinar sem revelar o gabarito).';
+      } else if ((prevMode === 'norteador' || prevMode === 'comando') && nextMode === 'dialogo_livre') {
         const sel = nextContext.selectedAnswer ? `marcou ${nextContext.selectedAnswer.toUpperCase()}` : 'respondeu a questão';
         const outcome =
           nextContext.wasCorrect === true
@@ -998,7 +1109,7 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
             : nextContext.wasCorrect === false
             ? 'e errou'
             : '';
-        this.pendingTransitionNotice = `O aluno acabou de responder a questão na tela (${sel} ${outcome}). Agora você saiu do Modo Norteador e entrou no Modo Diálogo Livre — pode comentar livremente o gabarito e as alternativas na próxima fala.`;
+        this.pendingTransitionNotice = `O aluno acabou de responder a questão na tela (${sel} ${outcome}). Agora você entrou no Modo Diálogo Livre — pode comentar livremente o gabarito e as alternativas na próxima fala.`;
       } else if (prevMode === 'prova_oral' && nextMode === 'dialogo_livre') {
         this.pendingTransitionNotice =
           'O aluno acabou de virar o flashcard na tela e agora vê o verso completo. Você entrou no Modo Diálogo Livre.';
@@ -1039,12 +1150,15 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
   }
 
   async stopListening(): Promise<void> {
+    this.clearNativeSttWatchdog();
     const nativeStt = isCapacitorNative() ? getCapacitorPlugin('SpeechRecognition') : null;
     if (nativeStt && typeof nativeStt.stop === 'function') {
       try {
         await nativeStt.stop();
       } catch {}
       await this.cleanupNativeSttListeners();
+      markNativeMicClosed();
+      await resetNativeAudioRoute();
     }
 
     if (this.webRecognition) {
@@ -1349,6 +1463,34 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
     await this.sendText(spoken);
   }
 
+  private clearNativeSttWatchdog(): void {
+    if (this.nativeSttWatchdog) {
+      clearTimeout(this.nativeSttWatchdog);
+      this.nativeSttWatchdog = null;
+    }
+  }
+
+  private armNativeSttWatchdog(nativeStt: any, ms = 12000): void {
+    this.clearNativeSttWatchdog();
+    this.nativeSttWatchdog = setTimeout(async () => {
+      if (this.disposed || this.state !== 'listening') return;
+      const pending = this.latestPartialTranscript.trim();
+      this.latestPartialTranscript = '';
+      this.callbacks.onPartialTranscript?.('');
+      try {
+        if (typeof nativeStt.stop === 'function') await nativeStt.stop();
+      } catch {}
+      await this.cleanupNativeSttListeners();
+      markNativeMicClosed();
+      await resetNativeAudioRoute();
+      if (pending) {
+        void this.handleCapturedTranscript(pending);
+      } else {
+        this.setState('idle');
+      }
+    }, ms);
+  }
+
   private async startNativeListening(nativeStt: any): Promise<void> {
     try {
       const hasPermission = await ensureAndroidMicPermission(nativeStt);
@@ -1360,7 +1502,15 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
         return;
       }
 
+      // Reset preventivo: impede o SpeechRecognizer do Android de ficar preso após várias questões
+      this.clearNativeSttWatchdog();
+      if (typeof nativeStt.stop === 'function') {
+        try {
+          await nativeStt.stop();
+        } catch {}
+      }
       await this.cleanupNativeSttListeners();
+      await prepareNativeVoiceAudio();
 
       if (typeof nativeStt.addListener === 'function') {
         const partialHandle = await nativeStt.addListener('partialResults', (data: any) => {
@@ -1368,22 +1518,28 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
           if (best) {
             this.latestPartialTranscript = best;
             this.callbacks.onPartialTranscript?.(best);
+            this.armNativeSttWatchdog(nativeStt, 9000);
           }
         });
         if (partialHandle) this.nativeSttListeners.push(partialHandle);
 
         const stateHandle = await nativeStt.addListener('listeningState', (data: any) => {
           if (data?.status === 'stopped' && this.state === 'listening') {
+            this.clearNativeSttWatchdog();
             const finalSpoken = this.latestPartialTranscript.trim();
             this.latestPartialTranscript = '';
             this.callbacks.onPartialTranscript?.('');
-            void this.handleCapturedTranscript(finalSpoken);
+            markNativeMicClosed();
+            void resetNativeAudioRoute().then(() => {
+              void this.handleCapturedTranscript(finalSpoken);
+            });
           }
         });
         if (stateHandle) this.nativeSttListeners.push(stateHandle);
       }
 
       this.setState('listening');
+      this.armNativeSttWatchdog(nativeStt, 12000);
 
       const result = await nativeStt.start({
         language: 'pt-BR',
@@ -1394,13 +1550,19 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
 
       // Alguns dispositivos devolvem o resultado final diretamente na promise do start()
       if (Array.isArray(result?.matches) && result.matches[0] && this.state === 'listening') {
+        this.clearNativeSttWatchdog();
         const finalSpoken = String(result.matches[0]).trim();
         this.latestPartialTranscript = '';
         this.callbacks.onPartialTranscript?.('');
+        markNativeMicClosed();
+        await resetNativeAudioRoute();
         void this.handleCapturedTranscript(finalSpoken);
       }
     } catch (err: any) {
+      this.clearNativeSttWatchdog();
       await this.cleanupNativeSttListeners();
+      markNativeMicClosed();
+      await resetNativeAudioRoute();
       this.emitError(
         'mic_error',
         err?.message || 'Não foi possível iniciar o reconhecimento de voz no aparelho.'
@@ -1409,6 +1571,7 @@ export class ModularNobVoiceEngine implements NobVoiceEngine {
   }
 
   private async cleanupNativeSttListeners(): Promise<void> {
+    this.clearNativeSttWatchdog();
     const list = this.nativeSttListeners;
     this.nativeSttListeners = [];
     for (const handle of list) {
@@ -1858,7 +2021,15 @@ export function createNobMicListener(callbacks: {
   let disposed = false;
   let webRecognition: any = null;
   let nativeHandles: Array<{ remove: () => void | Promise<void> }> = [];
+  let nativeWatchdog: ReturnType<typeof setTimeout> | null = null;
   let latestPartial = '';
+
+  const clearWatchdog = () => {
+    if (nativeWatchdog) {
+      clearTimeout(nativeWatchdog);
+      nativeWatchdog = null;
+    }
+  };
 
   const setListening = (next: boolean) => {
     if (listening === next) return;
@@ -1894,7 +2065,32 @@ export function createNobMicListener(callbacks: {
           return;
         }
 
+        clearWatchdog();
+        if (typeof nativeStt.stop === 'function') {
+          try {
+            await nativeStt.stop();
+          } catch {}
+        }
         await cleanupNative();
+        await prepareNativeVoiceAudio();
+
+        const armWatchdog = (ms = 12000) => {
+          clearWatchdog();
+          nativeWatchdog = setTimeout(async () => {
+            if (disposed || !listening) return;
+            const pending = latestPartial.trim();
+            latestPartial = '';
+            callbacks.onPartial?.('');
+            try {
+              if (typeof nativeStt.stop === 'function') await nativeStt.stop();
+            } catch {}
+            await cleanupNative();
+            markNativeMicClosed();
+            await resetNativeAudioRoute();
+            setListening(false);
+            if (pending && !disposed) callbacks.onFinal?.(pending);
+          }, ms);
+        };
 
         if (typeof nativeStt.addListener === 'function') {
           const pHandle = await nativeStt.addListener('partialResults', (data: any) => {
@@ -1902,23 +2098,29 @@ export function createNobMicListener(callbacks: {
             if (best) {
               latestPartial = best;
               callbacks.onPartial?.(best);
+              armWatchdog(9000);
             }
           });
           if (pHandle) nativeHandles.push(pHandle);
 
           const sHandle = await nativeStt.addListener('listeningState', (data: any) => {
             if (data?.status === 'stopped' && listening) {
+              clearWatchdog();
               const finalSpoken = latestPartial.trim();
               latestPartial = '';
               callbacks.onPartial?.('');
+              markNativeMicClosed();
               setListening(false);
-              if (finalSpoken && !disposed) callbacks.onFinal?.(finalSpoken);
+              void resetNativeAudioRoute().then(() => {
+                if (finalSpoken && !disposed) callbacks.onFinal?.(finalSpoken);
+              });
             }
           });
           if (sHandle) nativeHandles.push(sHandle);
         }
 
         setListening(true);
+        armWatchdog(12000);
         const result = await nativeStt.start({
           language: 'pt-BR',
           maxResults: 1,
@@ -1927,15 +2129,21 @@ export function createNobMicListener(callbacks: {
         });
 
         if (Array.isArray(result?.matches) && result.matches[0] && listening) {
+          clearWatchdog();
           const finalSpoken = String(result.matches[0]).trim();
           latestPartial = '';
           callbacks.onPartial?.('');
+          markNativeMicClosed();
+          await resetNativeAudioRoute();
           setListening(false);
           if (finalSpoken && !disposed) callbacks.onFinal?.(finalSpoken);
         }
         return;
       } catch (err: any) {
+        clearWatchdog();
         await cleanupNative();
+        markNativeMicClosed();
+        await resetNativeAudioRoute();
         setListening(false);
         callbacks.onError?.(err?.message || 'Erro ao iniciar reconhecimento de voz no aparelho.');
         return;
@@ -2006,12 +2214,15 @@ export function createNobMicListener(callbacks: {
   };
 
   const stop = async () => {
+    clearWatchdog();
     const nativeStt = isCapacitorNative() ? getCapacitorPlugin('SpeechRecognition') : null;
     if (nativeStt && typeof nativeStt.stop === 'function') {
       try {
         await nativeStt.stop();
       } catch {}
       await cleanupNative();
+      markNativeMicClosed();
+      await resetNativeAudioRoute();
     }
     if (webRecognition) {
       try {

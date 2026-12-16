@@ -43,6 +43,12 @@ import {
   unlockNobAudioPlayback,
 } from '../utils/nobVoiceEngine';
 import { GeminiLiveNobVoiceEngine } from '../utils/nobGeminiLiveEngine';
+import {
+  abandonNativeAudioFocus,
+  requestNativeMediaFocus,
+  startNativeBackgroundSession,
+  stopNativeBackgroundSession,
+} from '../utils/nobNativeAudioBridge';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import SimuladosPlayer from './SimuladosPlayer';
@@ -815,6 +821,61 @@ ${learningProfileRef.current || 'Não definido.'}
     setVoicePrefs(updated);
     liveEngineRef.current?.updatePreferences(updated);
   }, [voicePrefs.handsFree]);
+
+  const handleVoiceOrbToggleRef = useRef(handleVoiceOrbToggle);
+  useEffect(() => {
+    handleVoiceOrbToggleRef.current = handleVoiceOrbToggle;
+  }, [handleVoiceOrbToggle]);
+
+  // Mantém Foreground Service + MediaSession ativos enquanto a faixa de voz do Pesquisa Mestre estiver aberta
+  // (e sem nenhum overlay de Simulado/Mix/Podcast assumindo o controle de áudio)
+  const isPesquisaVoiceActive = isVoiceBarOpen && !activeSimulado && !activeMix && !activeAudioReview;
+  useEffect(() => {
+    if (!isPesquisaVoiceActive || typeof window === 'undefined') return;
+
+    void requestNativeMediaFocus();
+    void startNativeBackgroundSession(
+      'NOB Pesquisa Mestre',
+      'Voz ativa • Toque no fone para falar ou interromper'
+    );
+
+    const ms = 'mediaSession' in navigator ? navigator.mediaSession : null;
+    const setHandler = (act: MediaSessionAction, fn: MediaSessionActionHandler | null) => {
+      if (!ms) return;
+      try {
+        ms.setActionHandler(act, fn);
+      } catch {}
+    };
+
+    const onPlayPause = () => {
+      void handleVoiceOrbToggleRef.current();
+    };
+    setHandler('play', onPlayPause);
+    setHandler('pause', onPlayPause);
+    setHandler('stop', () => {
+      void stopAllVoiceActivity(false);
+    });
+
+    try {
+      if (ms && typeof MediaMetadata !== 'undefined') {
+        ms.metadata = new MediaMetadata({
+          title: 'NOB · Pesquisa Mestre',
+          artist: 'Conversa e comandos por voz',
+          album: activeContextRef.current.name || 'StudyKing',
+        });
+        ms.playbackState = 'playing';
+      }
+    } catch {}
+
+    return () => {
+      (['play', 'pause', 'stop'] as MediaSessionAction[]).forEach((act) => setHandler(act, null));
+      // Só encerra o serviço nativo se não estiver abrindo outro player de áudio/voz por cima
+      if (!hasOverlayOpenRef.current) {
+        void abandonNativeAudioFocus();
+        void stopNativeBackgroundSession();
+      }
+    };
+  }, [isPesquisaVoiceActive, stopAllVoiceActivity]);
 
   const handleSpeakMessageBubble = useCallback(
     async (msg: Message) => {
@@ -4929,7 +4990,7 @@ Responda diretamente com o relatório, sem introduções genéricas.`;
               </div>
             )}
 
-            {/* ÁREA DE EXIB{/* DOCUMENTO(S) FIXADO(S) NA CONVERSA (mantidos para paginação / comandos em sequência) */}
+            {/* DOCUMENTO(S) FIXADO(S) NA CONVERSA (mantidos para paginação / comandos em sequência) */}
             {attachments.length > 0 && (
               <div className="flex items-center gap-2 mb-2.5 overflow-x-auto rk-hide-scroll">
                 <span className="text-[10px] font-black uppercase tracking-wider text-opaco shrink-0">
@@ -4937,9 +4998,9 @@ Responda diretamente com o relatório, sem introduções genéricas.`;
                 </span>
                 {attachments.map((file, idx) => (
                   <div key={idx} className={`rk-nob-attach-chip flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold border shadow-sm animate-in zoom-in-95 shrink-0 ${isLight ? 'bg-white border-borda text-sky-700' : 'bg-superficie border-white/10 text-[#00a8e1]'}`}>
-                    <FileIcon className="shrink-0" size="{14}"/>
+                    <FileIcon className="shrink-0" size={14} />
                     <span className="truncate max-w-[140px] md:max-w-[220px]">{file.name}</span>
-                    <button type="button" onClick={() => removeAttachment(idx)} title="Desafixar arquivo" className="text-opaco hover:text-red-500 transition-colors shrink-0 cursor-pointer"><X size="{14}"/></button>
+                    <button type="button" onClick={() => removeAttachment(idx)} title="Desafixar arquivo" className="text-opaco hover:text-red-500 transition-colors shrink-0 cursor-pointer"><X size={14} /></button>
                   </div>
                 ))}
                 {attachments.length > 1 && (
@@ -4951,17 +5012,6 @@ Responda diretamente com o relatório, sem introduções genéricas.`;
                     Limpar
                   </button>
                 )}
-              </div>
-            )}
-            {attachments.length > 0 && (
-              <div className="flex gap-2 mb-3 overflow-x-auto rk-hide-scroll">
-                {attachments.map((file, idx) => (
-                  <div key={idx} className={`rk-nob-attach-chip flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold border shadow-sm animate-in zoom-in-95 ${isLight ? 'bg-white border-borda text-sky-700' : 'bg-superficie border-white/10 text-[#00a8e1]'}`}>
-                    <FileIcon size={14} className="shrink-0" />
-                    <span className="truncate max-w-[120px] md:max-w-[200px]">{file.name}</span>
-                    <button type="button" onClick={() => removeAttachment(idx)} className="text-opaco hover:text-red-500 transition-colors shrink-0 cursor-pointer"><X size={14} /></button>
-                  </div>
-                ))}
               </div>
             )}
 

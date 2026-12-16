@@ -44,6 +44,12 @@ import {
   extractJsonObjectFromLlm,
   normalizeSearchKey,
 } from '../utils/nobAgentCore';
+import {
+  abandonNativeAudioFocus,
+  requestNativeMediaFocus,
+  startNativeBackgroundSession,
+  stopNativeBackgroundSession,
+} from '../utils/nobNativeAudioBridge';
 
 export type AudioReviewSource = 'mixed_due' | 'due_flashcards' | 'error_notebook' | 'folder';
 export type AudioReviewMode = 'interactive' | 'podcast';
@@ -236,9 +242,18 @@ export default function NobAudioReviewModal({
       } catch {}
       wakeLockRef.current = null;
     }
+    void abandonNativeAudioFocus();
+    void stopNativeBackgroundSession();
   }, []);
 
   const acquireWakeLock = useCallback(async () => {
+    void requestNativeMediaFocus();
+    void startNativeBackgroundSession(
+      'Revisão Auditiva NOB',
+      modeRef.current === 'podcast'
+        ? 'Modo Podcast ativo • Controle pelo fone'
+        : 'Prova Oral ativa • Controle pelo fone'
+    );
     try {
       const nav: any = typeof navigator !== 'undefined' ? navigator : null;
       if (nav?.wakeLock && !wakeLockRef.current) {
@@ -983,22 +998,22 @@ Resposta falada do aluno:
   const hasFolderContext = Boolean(config.context && config.context.type !== 'livre');
 
   return (
-    <div className="fixed inset-0 z-[999999] flex flex-col h-[100dvh] w-screen bg-fundo text-texto font-sans overflow-hidden animate-in fade-in duration-200">
+    <div className="rk-cast-modal fixed inset-0 z-[999999] flex flex-col h-[100dvh] w-screen bg-fundo text-texto font-sans overflow-hidden animate-in fade-in duration-200">
       {/* CABEÇALHO */}
       <header className="rk-page-header px-4 py-3.5 md:px-8 md:py-4 border-b border-borda bg-superficie/90 backdrop-blur-xl flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+            className={`rk-gm-header-icon rk-cast-hdr-icon w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
               isLight ? 'bg-sky-100 text-sky-600' : 'bg-[#00a8e1]/15 text-[#00a8e1]'
             }`}
           >
             <Headphones size={19} />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm md:text-base font-black text-texto leading-tight truncate">
+            <h2 className="rk-gm-header-title text-sm md:text-base font-black text-texto leading-tight truncate">
               Revisão Auditiva NOB
             </h2>
-            <p className="text-[11px] text-opaco font-semibold truncate">
+            <p className="rk-gm-header-sub text-[11px] text-opaco font-semibold truncate">
               {source === 'folder' && config.context?.name
                 ? config.context.name
                 : SOURCE_LABELS[source]}
@@ -1012,20 +1027,17 @@ Resposta falada do aluno:
             type="button"
             onClick={handleCycleSpeed}
             title="Alterar velocidade da voz"
-            className="px-2.5 h-8 rounded-xl border border-borda bg-fundo text-xs font-black text-texto hover:border-[#00a8e1]/50 transition-colors cursor-pointer tabular-nums"
+            className="rk-cast-hdr-btn px-2.5 h-8 rounded-xl text-xs font-black text-texto transition-all cursor-pointer tabular-nums"
           >
             {voicePrefs.speechRate.toFixed(2)}x
           </button>
 
           <button
             type="button"
+            data-active={showText ? 'true' : 'false'}
             onClick={() => setShowText((prev) => !prev)}
             title={showText ? 'Ocultar texto (modo sem tela)' : 'Mostrar texto do item'}
-            className={`w-8 h-8 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
-              showText
-                ? 'bg-[#00a8e1]/15 border-[#00a8e1]/50 text-[#00a8e1]'
-                : 'bg-fundo border-borda text-opaco hover:text-texto'
-            }`}
+            className="rk-cast-hdr-btn w-8 h-8 rounded-xl flex items-center justify-center text-texto transition-all cursor-pointer"
           >
             {showText ? <Eye size={15} /> : <EyeOff size={15} />}
           </button>
@@ -1034,7 +1046,7 @@ Resposta falada do aluno:
             type="button"
             onClick={handleSafeExit}
             aria-label="Fechar Revisão Auditiva"
-            className="w-8 h-8 rounded-xl bg-hover text-opaco hover:text-red-400 flex items-center justify-center transition-colors cursor-pointer"
+            className="rk-cast-hdr-btn w-8 h-8 rounded-xl flex items-center justify-center text-texto transition-all cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -1042,20 +1054,22 @@ Resposta falada do aluno:
       </header>
 
       {/* BARRA DE PROGRESSO */}
-      <div className="h-1 w-full bg-superficie shrink-0">
+      <div className="rk-cast-progress-track h-1 w-full bg-superficie shrink-0">
         <div
-          className={`h-full transition-all duration-500 ${isLight ? 'bg-sky-600' : 'bg-[#00a8e1]'}`}
+          className={`rk-cast-progress-fill h-full transition-all duration-500 ${isLight ? 'bg-sky-600' : 'bg-[#00a8e1]'}`}
           style={{ width: `${phase === 'finished' ? 100 : progressPct}%` }}
         />
       </div>
 
       {/* SELETORES RÁPIDOS (FONTE + RITMO) */}
-      <div className="px-4 py-2.5 border-b border-borda/60 bg-superficie/40 flex flex-wrap items-center justify-center gap-2 shrink-0">
-        <div className="flex items-center p-0.5 rounded-xl bg-fundo border border-borda">
+      <div className="rk-cast-subbar px-4 py-2.5 border-b border-borda/60 bg-superficie/40 flex flex-wrap items-center justify-center gap-2 shrink-0">
+        <div className="rk-cast-seg-wrap flex items-center p-0.5 rounded-xl bg-fundo border border-borda gap-0.5">
           <button
             type="button"
+            data-active={mode === 'interactive' ? 'true' : 'false'}
+            data-mode="interactive"
             onClick={() => setMode('interactive')}
-            className={`px-3 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`rk-cast-seg-btn px-3 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
               mode === 'interactive'
                 ? isLight
                   ? 'bg-sky-600 text-white'
@@ -1067,8 +1081,10 @@ Resposta falada do aluno:
           </button>
           <button
             type="button"
+            data-active={mode === 'podcast' ? 'true' : 'false'}
+            data-mode="podcast"
             onClick={() => setMode('podcast')}
-            className={`px-3 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`rk-cast-seg-btn px-3 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
               mode === 'podcast'
                 ? 'bg-purple-600 text-white'
                 : 'text-opaco hover:text-texto'
@@ -1081,7 +1097,7 @@ Resposta falada do aluno:
         <select
           value={source}
           onChange={(e) => setSource(e.target.value as AudioReviewSource)}
-          className="bg-fundo border border-borda rounded-xl px-3 py-1.5 text-[11px] font-bold text-texto focus:outline-none cursor-pointer"
+          className="rk-cast-select bg-fundo border border-borda rounded-xl px-3 py-1.5 text-[11px] font-bold text-texto focus:outline-none cursor-pointer"
         >
           <option value="mixed_due" className="bg-superficie text-texto">
             Mix Auditivo (FSRS + Erros)
@@ -1101,15 +1117,15 @@ Resposta falada do aluno:
       </div>
 
       {/* PALCO CENTRAL */}
-      <main className="rk-gm-scroll flex-1 overflow-y-auto flex flex-col items-center justify-center px-5 py-6 gap-6">
+      <main className="rk-page rk-cast-stage rk-gm-scroll flex-1 overflow-y-auto flex flex-col items-center justify-center px-5 py-6 gap-6">
         {phase === 'loading' ? (
-          <div className="flex flex-col items-center gap-3 text-opaco">
-            <Loader2 size={40} className="animate-spin text-[#00a8e1]" />
-            <p className="text-sm font-bold">Montando fila de áudio...</p>
+          <div className="rk-cast-loading flex flex-col items-center gap-3 text-opaco">
+            <Loader2 size={40} className="rk-cast-spinner animate-spin text-[#00a8e1]" />
+            <p className="rk-cast-status-title text-sm font-bold">Montando fila de áudio...</p>
           </div>
         ) : phase === 'empty' ? (
-          <div className="max-w-sm text-center flex flex-col items-center gap-3">
-            <div className="w-16 h-16 rounded-2xl bg-superficie border border-borda flex items-center justify-center text-opaco">
+          <div className="rk-cast-empty-card max-w-sm w-full text-center flex flex-col items-center gap-3 p-6 rounded-3xl">
+            <div className="rk-cast-empty-icon w-16 h-16 rounded-2xl bg-superficie border border-borda flex items-center justify-center text-opaco">
               <AlertCircle size={30} />
             </div>
             <h3 className="text-lg font-black text-texto">Nada pendente nesta fonte</h3>
@@ -1119,9 +1135,9 @@ Resposta falada do aluno:
             </p>
           </div>
         ) : phase === 'finished' ? (
-          <div className="rk-card w-full max-w-md rounded-3xl border border-borda bg-superficie p-6 text-center flex flex-col gap-5 shadow-xl animate-in zoom-in-95">
+          <div className="rk-card rk-res-card w-full max-w-md rounded-3xl border border-borda bg-superficie p-6 text-center flex flex-col gap-5 shadow-xl animate-in zoom-in-95">
             <div className="flex flex-col items-center gap-2">
-              <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+              <div className="rk-res-section-icon w-14 h-14 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
                 <Sparkles size={28} />
               </div>
               <h3 className="text-xl font-black text-texto">Treino Auditivo Concluído!</h3>
@@ -1133,17 +1149,17 @@ Resposta falada do aluno:
 
             {mode === 'interactive' && (
               <div className="grid grid-cols-3 gap-2.5">
-                <div className="p-3 rounded-2xl bg-fundo border border-borda flex flex-col items-center">
+                <div className="rk-res-kpi p-3 rounded-2xl bg-fundo border border-borda flex flex-col items-center">
                   <CheckCircle2 size={18} className="text-emerald-500 mb-1" />
                   <span className="text-xl font-black text-emerald-500 tabular-nums">{stats.acertou}</span>
                   <span className="text-[10px] font-bold uppercase text-opaco">Acertos</span>
                 </div>
-                <div className="p-3 rounded-2xl bg-fundo border border-borda flex flex-col items-center">
+                <div className="rk-res-kpi p-3 rounded-2xl bg-fundo border border-borda flex flex-col items-center">
                   <HelpCircle size={18} className="text-amber-500 mb-1" />
                   <span className="text-xl font-black text-amber-500 tabular-nums">{stats.duvida}</span>
                   <span className="text-[10px] font-bold uppercase text-opaco">Dúvidas</span>
                 </div>
-                <div className="p-3 rounded-2xl bg-fundo border border-borda flex flex-col items-center">
+                <div className="rk-res-kpi p-3 rounded-2xl bg-fundo border border-borda flex flex-col items-center">
                   <XCircle size={18} className="text-red-500 mb-1" />
                   <span className="text-xl font-black text-red-500 tabular-nums">{stats.errou}</span>
                   <span className="text-[10px] font-bold uppercase text-opaco">Erros</span>
@@ -1155,14 +1171,14 @@ Resposta falada do aluno:
               <button
                 type="button"
                 onClick={() => void handlePrimaryOrbAction()}
-                className="flex-1 py-3 rounded-xl border border-borda bg-fundo text-xs font-bold text-texto hover:bg-hover transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                className="rk-res-btn-sec flex-1 py-3 rounded-xl border border-borda bg-fundo text-xs font-bold text-texto hover:bg-hover transition-all cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <RotateCcw size={14} /> Ouvir Novamente
               </button>
               <button
                 type="button"
                 onClick={handleSafeExit}
-                className={`flex-1 py-3 rounded-xl text-xs font-black text-white transition-all cursor-pointer ${
+                className={`rk-res-btn-primary flex-1 py-3 rounded-xl text-xs font-black text-white transition-all cursor-pointer ${
                   isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'
                 }`}
               >
@@ -1175,7 +1191,8 @@ Resposta falada do aluno:
             {/* TAG DO TIPO DE ITEM */}
             {currentItem && (
               <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider border ${
+                data-kind={currentItem.type === 'flashcard' ? 'flashcard' : 'question'}
+                className={`rk-cast-kind-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider border ${
                   currentItem.type === 'flashcard'
                     ? 'bg-orange-500/10 text-orange-400 border-orange-500/30'
                     : 'bg-[#00a8e1]/10 text-[#00a8e1] border-[#00a8e1]/30'
@@ -1193,8 +1210,9 @@ Resposta falada do aluno:
             {/* ORBE GIGANTE DE ÁUDIO */}
             <button
               type="button"
+              data-phase={phase}
               onClick={() => void handlePrimaryOrbAction()}
-              className={`rk-vt-orb relative w-32 h-32 md:w-36 md:h-36 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-2xl active:scale-95 ${
+              className={`rk-vt-orb rk-cast-orb relative w-32 h-32 md:w-36 md:h-36 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-2xl active:scale-95 ${
                 phase === 'listening_user'
                   ? 'bg-red-500 text-white shadow-[0_0_45px_rgba(239,68,68,0.5)]'
                   : phase === 'reading_prompt' || phase === 'speaking_feedback'
@@ -1228,8 +1246,8 @@ Resposta falada do aluno:
 
             {/* STATUS + TRANSCRIÇÃO AO VIVO */}
             <div className="flex flex-col items-center gap-1.5 max-w-md">
-              <h3 className="text-lg md:text-xl font-black text-texto">{phaseTitle}</h3>
-              <p className="text-xs text-opaco leading-relaxed min-h-[2rem]">
+              <h3 className="rk-cast-status-title text-lg md:text-xl font-black text-texto">{phaseTitle}</h3>
+              <p className="rk-cast-status-sub text-xs text-opaco leading-relaxed min-h-[2rem]">
                 {errorMsg
                   ? errorMsg
                   : partialSpeech
@@ -1269,27 +1287,30 @@ Resposta falada do aluno:
 
       {/* CONTROLES INFERIORES DE TRANSPORTE E AUTOAVALIAÇÃO RÁPIDA */}
       {items.length > 0 && phase !== 'loading' && phase !== 'empty' && phase !== 'finished' && (
-        <footer className="px-4 py-4 border-t border-borda bg-superficie/90 backdrop-blur-xl flex flex-col items-center gap-3 shrink-0 pb-safe">
+        <footer className="rk-cast-footer px-4 py-4 border-t border-borda bg-superficie/90 backdrop-blur-xl flex flex-col items-center gap-3 shrink-0 pb-safe">
           {mode === 'interactive' && phase !== 'ready' && (
             <div className="flex items-center justify-center gap-2 w-full max-w-md">
               <button
                 type="button"
+                data-rate="errou"
                 onClick={() => void handleManualRate('errou')}
-                className="flex-1 py-2 rounded-xl border border-red-500/30 bg-red-500/10 text-red-400 text-xs font-bold hover:bg-red-500/20 transition-colors cursor-pointer"
+                className="rk-cast-rate-btn flex-1 py-2 rounded-xl border border-red-500/30 bg-red-500/10 text-red-400 text-xs font-bold hover:bg-red-500/20 transition-all cursor-pointer"
               >
                 Errei
               </button>
               <button
                 type="button"
+                data-rate="duvida"
                 onClick={() => void handleManualRate('duvida')}
-                className="flex-1 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-400 text-xs font-bold hover:bg-amber-500/20 transition-colors cursor-pointer"
+                className="rk-cast-rate-btn flex-1 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-400 text-xs font-bold hover:bg-amber-500/20 transition-all cursor-pointer"
               >
                 Dúvida
               </button>
               <button
                 type="button"
+                data-rate="acertou"
                 onClick={() => void handleManualRate('acertou')}
-                className="flex-1 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-xs font-bold hover:bg-emerald-500/20 transition-colors cursor-pointer"
+                className="rk-cast-rate-btn flex-1 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 text-xs font-bold hover:bg-emerald-500/20 transition-all cursor-pointer"
               >
                 Acertei
               </button>
@@ -1302,7 +1323,7 @@ Resposta falada do aluno:
               disabled={currentIndex === 0}
               onClick={() => playItemAt(currentIndex - 1)}
               title="Item anterior"
-              className="w-11 h-11 rounded-full bg-fundo border border-borda text-opaco hover:text-texto flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35"
+              className="rk-cast-transport-btn w-11 h-11 rounded-full bg-fundo border border-borda text-opaco hover:text-texto flex items-center justify-center transition-all cursor-pointer disabled:opacity-35"
             >
               <SkipBack size={18} />
             </button>
@@ -1311,7 +1332,7 @@ Resposta falada do aluno:
               type="button"
               onClick={() => playItemAt(currentIndex)}
               title="Repetir leitura"
-              className="w-11 h-11 rounded-full bg-fundo border border-borda text-opaco hover:text-texto flex items-center justify-center transition-colors cursor-pointer"
+              className="rk-cast-transport-btn w-11 h-11 rounded-full bg-fundo border border-borda text-opaco hover:text-texto flex items-center justify-center transition-all cursor-pointer"
             >
               <RotateCcw size={17} />
             </button>
@@ -1320,7 +1341,7 @@ Resposta falada do aluno:
               type="button"
               onClick={() => void handlePrimaryOrbAction()}
               title={phase === 'paused' || phase === 'ready' ? 'Iniciar / Continuar' : 'Pausar'}
-              className={`w-12 h-12 rounded-full text-white flex items-center justify-center shadow-md transition-all cursor-pointer ${
+              className={`rk-cast-play-btn w-12 h-12 rounded-full text-white flex items-center justify-center shadow-md transition-all cursor-pointer ${
                 isLight ? 'bg-sky-600 hover:bg-sky-700' : 'bg-[#00a8e1] hover:bg-sky-400'
               }`}
             >
@@ -1338,7 +1359,7 @@ Resposta falada do aluno:
                 advanceToNext();
               }}
               title="Pular para o próximo"
-              className="w-11 h-11 rounded-full bg-fundo border border-borda text-opaco hover:text-texto flex items-center justify-center transition-colors cursor-pointer"
+              className="rk-cast-transport-btn w-11 h-11 rounded-full bg-fundo border border-borda text-opaco hover:text-texto flex items-center justify-center transition-all cursor-pointer"
             >
               <SkipForward size={18} />
             </button>

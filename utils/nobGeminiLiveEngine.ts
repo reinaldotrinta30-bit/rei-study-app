@@ -4,7 +4,14 @@ import {
   NobTutorMode,
   buildTutorSystemPrompt,
   resolveNobTutorMode,
+  stripHtmlForPrompt,
 } from './nobQuestionTutor';
+import {
+  markNativeMicClosed,
+  prepareNativeVoiceAudio,
+  resetNativeAudioRoute,
+  waitForBluetoothPlaybackReady,
+} from './nobNativeAudioBridge';
 import {
   NobVoiceCapabilities,
   NobVoiceEngine,
@@ -143,9 +150,38 @@ function buildLiveToolDeclarations(ctx: NobTutorContext): any[] {
         },
       },
       {
+        name: 'deselect_option',
+        description:
+          'Desmarca/limpa a alternativa atualmente selecionada na tela antes de confirmar. Use quando o aluno pedir "desmarca", "tira a marcação" ou "limpa".',
+        parameters: {
+          type: 'OBJECT',
+          properties: {},
+        },
+      },
+      {
+        name: 'toggle_cross_out',
+        description:
+          'Usa a tesourinha para descartar/riscar ou restaurar uma alternativa na tela antes de confirmar (ex: "descarta a B", "risca a letra A", "tesourinha na D", "restaura a B").',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            optionId: {
+              type: 'STRING',
+              description: `ID da alternativa (${idsHint}).`,
+            },
+            action: {
+              type: 'STRING',
+              enum: ['cross', 'restore', 'toggle'],
+              description: '"cross" para descartar/riscar, "restore" para desfazer o corte, "toggle" para alternar.',
+            },
+          },
+          required: ['optionId'],
+        },
+      },
+      {
         name: 'confirm_answer',
         description:
-          'Confirma/envia a resposta da questão atual na tela e revela o gabarito. Se o aluno pediu para marcar e confirmar de uma vez (ex: "marca e confirma a C" ou "responde errado"), informe também optionId.',
+          'Confirma/envia a resposta da questão atual na tela e revela o gabarito. Se o aluno pediu para marcar e confirmar de uma vez (ex: "marca e confirma a C" ou "responde errado"), informe optionId. Se pediu para confirmar E já avançar para a próxima questão no mesmo comando, informe também advanceToNext: true.',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -153,7 +189,21 @@ function buildLiveToolDeclarations(ctx: NobTutorContext): any[] {
               type: 'STRING',
               description: `Opcional. ID da alternativa (${idsHint}) caso o aluno queira marcar e confirmar no mesmo comando.`,
             },
+            advanceToNext: {
+              type: 'BOOLEAN',
+              description:
+                'Opcional. Defina como true SOMENTE quando o aluno pedir para confirmar e já ir para a próxima questão no mesmo comando.',
+            },
           },
+        },
+      },
+      {
+        name: 'activate_norteador',
+        description:
+          'Destrava o Modo Norteador (ajuda socrática sem revelar gabarito) SOMENTE quando o aluno pedir ajuda ou tirar dúvida explicitamente antes de responder (ex: "me tire uma dúvida", "estou com dúvida", "preciso de ajuda", "me ajude", "me dá uma dica").',
+        parameters: {
+          type: 'OBJECT',
+          properties: {},
         },
       }
     );
@@ -377,6 +427,9 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
   private micMuteGain: GainNode | null = null;
   private micSampleBuffer: number[] = [];
   private micActive = false;
+  private micZeroFramesCount = 0;
+  private micRecoveryAttempted = false;
+  private isRecoveringMic = false;
 
   // Reprodução PCM 24kHz
   private pcmPlayer: LivePcmPlayer;
@@ -455,12 +508,49 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
   updateContext(nextContext: NobTutorContext): void {
     const prevMode = this.mode;
     const prevItemId = this.context.itemId;
+    const prevIsFlashcard = this.context.itemKind === 'flashcard';
+    const prevSourcePlayer = this.context.sourcePlayer;
     const nextMode = resolveNobTutorMode(nextContext);
 
     this.context = nextContext;
     this.mode = nextMode;
 
     if (prevItemId !== nextContext.itemId) {
+      const nextIsFlashcard = nextContext.itemKind === 'flashcard';
+      const sameToolFamily =
+        prevIsFlashcard === nextIsFlashcard && prevSourcePlayer === nextContext.sourcePlayer;
+
+      // BLINDAGEM BLUETOOTH/ANDROID: reaproveita o mesmo WebSocket e o mesmo MediaStream
+      // quando avança de questão em questão (evita travar o mic após ~5 questões).
+      if (
+        sameToolFamily &&
+        this.ws &&
+        this.ws.readyState === WebSocket.OPEN &&
+        this.isSetupComplete
+      ) {
+        this.pcmPlayer.clear();
+        this.messages = [];
+        this.currentUserTranscript = '';
+        this.currentNobMsgId = null;
+        this.currentNobTranscript = '';
+        this.serverTurnActive = false;
+        this.suppressCurrentTurnOutput = false;
+        this.micZeroFramesCount = 0;
+        this.callbacks.onPartialTranscript?.('');
+        this.callbacks.onMessagesChange?.([]);
+
+        const itemUpdateNotice = this.buildItemSwitchNotice(nextContext, nextMode);
+        this.sendWsJson({
+          clientContent: {
+            turns: [{ role: 'user', parts: [{ text: itemUpdateNotice }] }],
+            turnComplete: false,
+          },
+        });
+
+        this.callbacks.onModeChange?.(nextMode, prevMode);
+        return;
+      }
+
       void this.clearSession();
       this.callbacks.onModeChange?.(nextMode, prevMode);
       return;
@@ -478,7 +568,12 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
 
       if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isSetupComplete) {
         let notice = '';
-        if (prevMode === 'norteador' && nextMode === 'dialogo_livre') {
+        const ansStr = (nextContext.correctAnswer || []).join(', ').toUpperCase() || 'Não informado';
+        const expStr = stripHtmlForPrompt(nextContext.explanation) || '(sem comentário cadastrado)';
+
+        if (prevMode === 'comando' && nextMode === 'norteador') {
+          notice = `[ATUALIZAÇÃO DE TELA DO SISTEMA]: O aluno ativou o MODO NORTEADOR. Referência oculta (PROIBIDO REVELAR OU CONFIRMAR CHUTE): Gabarito ${ansStr} | Comentário: ${expStr}. Ajude com pistas socráticas curtas sem nunca entregar a resposta.`;
+        } else if ((prevMode === 'comando' || prevMode === 'norteador') && nextMode === 'dialogo_livre') {
           const sel = nextContext.selectedAnswer
             ? `marcou ${nextContext.selectedAnswer.toUpperCase()}`
             : 'respondeu a questão';
@@ -488,7 +583,7 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
               : nextContext.wasCorrect === false
               ? 'e errou'
               : '';
-          notice = `[ATUALIZAÇÃO DE TELA DO SISTEMA]: O aluno acabou de confirmar a resposta (${sel} ${outcome}). A trava do Modo Norteador foi liberada: agora você está no MODO DIÁLOGO LIVRE e pode comentar abertamente o gabarito, as alternativas e a justificativa na próxima fala.`;
+          notice = `[ATUALIZAÇÃO DE TELA DO SISTEMA]: O aluno confirmou a resposta (${sel} ${outcome}). MODO DIÁLOGO LIVRE LIBERADO. Gabarito oficial: ${ansStr}. Comentário: ${expStr}. Agora você pode explicar livremente na próxima fala.`;
         } else if (prevMode === 'prova_oral' && nextMode === 'dialogo_livre') {
           notice =
             '[ATUALIZAÇÃO DE TELA DO SISTEMA]: O aluno acabou de virar o flashcard e vê o verso completo. Agora você está no MODO DIÁLOGO LIVRE.';
@@ -623,6 +718,8 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
     this.setState('speaking');
 
     try {
+      await resetNativeAudioRoute();
+      await waitForBluetoothPlaybackReady(850);
       await previewNobVoice(this.prefs, clean);
     } finally {
       if (!this.disposed && this.state === 'speaking') {
@@ -661,6 +758,7 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
     this.pcmPlayer.clear();
     await stopNobVoicePreview();
     this.closeWebSocket();
+    await resetNativeAudioRoute();
 
     this.messages = [];
     this.currentUserTranscript = '';
@@ -677,6 +775,7 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
     this.pcmPlayer.dispose();
     await stopNobVoicePreview();
     this.closeWebSocket();
+    await resetNativeAudioRoute();
   }
 
   // ==========================================================================
@@ -718,12 +817,13 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
       : `${buildTutorSystemPrompt(this.context)}
 
 === REGRA ADICIONAL DE SESSÃO AO VIVO E COMANDOS DE TELA ===
-- Você possui ferramentas conectadas diretamente à tela do StudyKing (select_option, confirm_answer, flip_card, review_flashcard, navigate_item, toggle_attention, drawer_action).
-- NUNCA acione essas ferramentas se o aluno estiver apenas pensando alto ou perguntando uma dúvida (ex.: "será que é a B?", "acho que está certo?").
-- Acione a ferramenta IMEDIATAMENTE quando o aluno der um comando claro de ação (ex.: "marca a letra C", "marca errado", "confirma", "marca e confirma a B", "vira o card", "próxima questão", "anexa no comentário", "cria um flashcard").
-- Ao chamar select_option no Modo Norteador, confirme apenas que a opção foi marcada na tela e pergunte se deseja confirmar — NUNCA revele se está certa ou errada antes de confirm_answer retornar sucesso.
+- Você possui ferramentas conectadas diretamente à tela do StudyKing (select_option, deselect_option, toggle_cross_out, confirm_answer, activate_norteador, flip_card, review_flashcard, navigate_item, toggle_attention, drawer_action).
+- LEITURA LITERAL ABSOLUTA: Quando o aluno pedir "lê a questão", "leia o enunciado", "lê as alternativas" ou "lê a letra X", leia LITERALMENTE palavra por palavra o texto exato da questão, sem reformular, sem interpretar e sem dizer "Claro, vou ler...".
+- MODO COMANDO (antes da resposta): Apenas leia literalmente ou execute os comandos de tela com respostas ultra-curtas (ex.: "Letra C marcada.", "Alternativa B descartada.", "Desmarcado."). NÃO dê dicas nem explicações teóricas a menos que o aluno peça explicitamente ajuda/dúvida — nesse caso, chame activate_norteador primeiro e então tire a dúvida sem revelar o gabarito.
+- NUNCA acione ferramentas de resposta se o aluno estiver apenas pensando alto (ex.: "será que é a B?").
+- REGRA DE CONFIRMAR E AVANÇAR: Se o aluno pedir para marcar, confirmar e já ir para a próxima questão, chame APENAS confirm_answer com optionId (se informado) e advanceToNext: true. NUNCA chame navigate_item antes de confirmar a questão atual.
 - Assim que confirm_answer ou flip_card retornar que o Modo Diálogo Livre foi liberado, comente o resultado e explique livremente na mesma resposta.
-- Se você receber uma mensagem iniciada por "[ATUALIZAÇÃO DE TELA DO SISTEMA]", obedeça imediatamente à mudança de modo, mantendo a naturalidade da conversa.`;
+- Se você receber uma mensagem iniciada por "[ATUALIZAÇÃO DE TELA DO SISTEMA]", obedeça imediatamente à mudança de modo.`;
 
     const toolDeclarations = this.overrides?.toolDeclarations
       ? this.overrides.toolDeclarations
@@ -1003,6 +1103,8 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
     }
 
     await this.requestNativeMicPermissionIfNeeded();
+    await prepareNativeVoiceAudio();
+    this.micZeroFramesCount = 0;
 
     let stream: MediaStream;
     try {
@@ -1047,6 +1149,29 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
       }
 
       const inputData = evt.inputBuffer.getChannelData(0);
+
+      // Watchdog de silêncio digital (detecta travamento do roteamento SCO Bluetooth no Android)
+      let maxAbs = 0;
+      for (let i = 0; i < inputData.length; i += 8) {
+        const v = Math.abs(inputData[i]);
+        if (v > maxAbs) maxAbs = v;
+      }
+      if (maxAbs < 0.000001) {
+        this.micZeroFramesCount += 1;
+        if (
+          this.micZeroFramesCount >= 35 &&
+          !this.micRecoveryAttempted &&
+          !this.isRecoveringMic
+        ) {
+          this.micRecoveryAttempted = true;
+          void this.recoverFrozenMic();
+          return;
+        }
+      } else {
+        this.micZeroFramesCount = 0;
+        this.micRecoveryAttempted = false;
+      }
+
       const resampled = downsampleToInt16(inputData, micCtx.sampleRate, TARGET_INPUT_SAMPLE_RATE);
 
       for (let i = 0; i < resampled.length; i++) {
@@ -1079,8 +1204,48 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
     this.micActive = true;
   }
 
+  private async recoverFrozenMic(): Promise<void> {
+    if (this.isRecoveringMic || this.disposed || !this.micActive) return;
+    this.isRecoveringMic = true;
+    try {
+      this.stopMicCapture();
+      await resetNativeAudioRoute();
+      await new Promise((r) => setTimeout(r, 380));
+      if (!this.disposed && this.ws && this.ws.readyState === WebSocket.OPEN) {
+        await this.startMicCapture();
+      }
+    } catch {
+      // Se falhar, mantém a sessão sem travar a UI
+    } finally {
+      this.isRecoveringMic = false;
+    }
+  }
+
+  private buildItemSwitchNotice(ctx: NobTutorContext, nextMode: NobTutorMode): string {
+    if (ctx.itemKind === 'flashcard') {
+      const front = stripHtmlForPrompt(ctx.front) || '(vazio)';
+      const back = stripHtmlForPrompt(ctx.back) || '(vazio)';
+      return `[TROCA DE ITEM NA TELA - NOVO FLASHCARD]: Esqueça o item anterior. Modo atual: ${nextMode === 'dialogo_livre' ? 'DIÁLOGO LIVRE' : 'PROVA ORAL (verso oculto)'}. Disciplina: ${ctx.disciplineName || 'Geral'}. Frente (leia literalmente se solicitado): ${front}. Verso oculto de referência: ${back}. Aguarde o comando do aluno sem falar espontaneamente.`;
+    }
+
+    const prompt = stripHtmlForPrompt(ctx.prompt) || '(vazio)';
+    const opts = (ctx.options || [])
+      .map((o) => `${o.id}) ${stripHtmlForPrompt(o.text)}`)
+      .join('\n');
+
+    if (nextMode === 'comando') {
+      return `[TROCA DE ITEM NA TELA - NOVA QUESTÃO]: Esqueça completamente a questão anterior. Você voltou para o MODO COMANDO (leitura literal sem firulas; NÃO explique nem dê dicas sem o aluno pedir ajuda/dúvida explicitamente). Disciplina: ${ctx.disciplineName || 'Geral'} | Tipo: ${ctx.itemKind === 'true_false' ? 'Certo ou Errado' : 'Múltipla Escolha'}.\nEnunciado (leia literalmente quando pedido):\n${prompt}\nAlternativas (leia literalmente quando pedido):\n${opts || '(sem alternativas)'}\nAguarde o comando do aluno sem falar nada até ele falar.`;
+    }
+
+    const ans = (ctx.correctAnswer || []).join(', ').toUpperCase() || 'Não informado';
+    const exp = stripHtmlForPrompt(ctx.explanation) || '(sem comentário)';
+    return `[TROCA DE ITEM NA TELA - NOVA QUESTÃO]: Esqueça a questão anterior. Modo atual: ${nextMode.toUpperCase()}. Enunciado: ${prompt}\nAlternativas:\n${opts}\nGabarito: ${ans} | Comentário: ${exp}. Aguarde o aluno falar.`;
+  }
+
   private stopMicCapture(): void {
+    const wasActive = this.micActive || Boolean(this.micStream);
     this.micActive = false;
+    this.micZeroFramesCount = 0;
     this.micSampleBuffer = [];
 
     if (this.micProcessor) {
@@ -1115,6 +1280,10 @@ export class GeminiLiveNobVoiceEngine implements NobVoiceEngine {
         void this.micCtx.close();
       } catch {}
       this.micCtx = null;
+    }
+    if (wasActive) {
+      markNativeMicClosed();
+      void resetNativeAudioRoute();
     }
   }
 

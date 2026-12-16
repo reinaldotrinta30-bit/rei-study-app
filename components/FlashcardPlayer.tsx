@@ -13,6 +13,7 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { playPlayerSound } from '../utils/playerSkins';
 import PlayerJumpBar from './PlayerJumpBar';
+import PlayerThemePickerButton from './PlayerThemePickerButton';
 import StudioCreator from './StudioCreator';
 import { parsePlayerContent } from '../utils/parsePlayerContent';
 import { recordGamifiedProgressStep } from '../utils/gamificationEngine';
@@ -195,20 +196,31 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
         
         let p = text;
         
-        // 1. Renderiza Fórmulas Matemáticas (LaTeX) PRIMEIRO para evitar conflitos com Markdown
-        // Display Math (Fórmulas em blocos separados com $$...$$)
-        p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
-           try { 
-             return `<div class="math-display">${katex.renderToString(formula, { displayMode: true, throwOnError: false })}</div>`; 
-           } catch (e) { return match; }
+        p = p.replace(/(?<!\\)\b(R|US|U)\$(?=(?:\s|&nbsp;)*\d)/g, '%%CURR_$1%%');
+
+    p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
+      try {
+        return `<div class="math-display">${katex.renderToString(formula, {
+          displayMode: true,
+          throwOnError: false,
+        })}</div>`;
+      } catch {
+        return match;
+      }
+    });
+
+    p = p.replace(/(?<!\\)(?<!\$)\$(?!\s|&nbsp;)([^$\n]+?)(?<!\s)\$(?!\$)(?!\d)/g, (match, formula) => {
+      try {
+        return katex.renderToString(formula, {
+          displayMode: false,
+          throwOnError: false,
         });
-        
-        // Inline Math (Fórmulas no meio da frase com $...$)
-        p = p.replace(/(?<!\$)\$([^$\n]+?)\$(?!\$)/g, (match, formula) => {
-           try { 
-             return katex.renderToString(formula, { displayMode: false, throwOnError: false }); 
-           } catch (e) { return match; }
-        });
+      } catch {
+        return match;
+      }
+    });
+
+    p = p.replace(/%%CURR_(R|US|U)%%/g, '$1$');
 
         // 2. Processa o restante do Markdown normalmente
         p = p
@@ -468,6 +480,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
 
   // === CIRURGIA 4: Concluir Missão na Agenda (Offline) ===
   const finishSession = async () => {
+    setIsNobVoiceOpen(false);
     setIsFinished(true);
     setIsMarkingPlanner(true);
     try {
@@ -841,6 +854,7 @@ export default function FlashcardPlayer({ onExit, config }: FlashcardPlayerProps
            
            {currentItem && (
              <div className="flex items-center gap-1 md:gap-2">
+               <PlayerThemePickerButton isLight={theme === 'light'} />
                {/* Botão de Polinização (Cadernos) */}
                <button 
                  onClick={handleOpenNotebookModal}

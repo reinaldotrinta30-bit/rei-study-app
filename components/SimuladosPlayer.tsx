@@ -14,6 +14,7 @@ import { formatQuestionPrompt } from '../utils/formatQuestionPrompt';
 import PlayerCompanionBanner from './PlayerCompanionBanner';
 import { playPlayerSound } from '../utils/playerSkins';
 import { parsePlayerContent } from '../utils/parsePlayerContent';
+import PlayerThemePickerButton from './PlayerThemePickerButton';
 import NobVoiceTutor, { NobVoiceTriggerButton, consumeNobVoiceBack } from './NobVoiceTutor';
 import { NobTutorContext } from '../utils/nobQuestionTutor';
 import { fetchQuestionAttemptStats, resolveContextHierarchyNames } from '../utils/nobTutorActions';
@@ -161,20 +162,31 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
         
         let p = text;
         
-        // 1. Renderiza Fórmulas Matemáticas (LaTeX) PRIMEIRO para evitar conflitos com Markdown
-        // Display Math (Fórmulas em blocos separados com $$...$$)
-        p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
-           try { 
-             return `<div class="math-display">${katex.renderToString(formula, { displayMode: true, throwOnError: false })}</div>`; 
-           } catch (e) { return match; }
+        p = p.replace(/(?<!\\)\b(R|US|U)\$(?=(?:\s|&nbsp;)*\d)/g, '%%CURR_$1%%');
+
+    p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
+      try {
+        return `<div class="math-display">${katex.renderToString(formula, {
+          displayMode: true,
+          throwOnError: false,
+        })}</div>`;
+      } catch {
+        return match;
+      }
+    });
+
+    p = p.replace(/(?<!\\)(?<!\$)\$(?!\s|&nbsp;)([^$\n]+?)(?<!\s)\$(?!\$)(?!\d)/g, (match, formula) => {
+      try {
+        return katex.renderToString(formula, {
+          displayMode: false,
+          throwOnError: false,
         });
-        
-        // Inline Math (Fórmulas no meio da frase com $...$)
-        p = p.replace(/(?<!\$)\$([^$\n]+?)\$(?!\$)/g, (match, formula) => {
-           try { 
-             return katex.renderToString(formula, { displayMode: false, throwOnError: false }); 
-           } catch (e) { return match; }
-        });
+      } catch {
+        return match;
+      }
+    });
+
+    p = p.replace(/%%CURR_(R|US|U)%%/g, '$1$');
 
         // 2. Processa o restante do Markdown normalmente
         p = p
@@ -1142,6 +1154,7 @@ export default function SimuladosPlayer({ onExit, config }: SimuladosPlayerProps
                <span>{formatCountdown(timeLeft)}</span>
              </span>
            )}
+           <PlayerThemePickerButton isLight={isLight} variant="round" />
            {currentItem && (
              <button 
                onClick={toggleAttention}

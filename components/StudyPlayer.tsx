@@ -15,6 +15,7 @@ import { formatQuestionPrompt } from '../utils/formatQuestionPrompt';
 import PlayerCompanionBanner from './PlayerCompanionBanner';
 import { playPlayerSound } from '../utils/playerSkins';
 import PlayerJumpBar from './PlayerJumpBar';
+import PlayerThemePickerButton from './PlayerThemePickerButton';
 import StudioCreator from './StudioCreator';
 import { parsePlayerContent } from '../utils/parsePlayerContent';
 import { recordGamifiedProgressStep } from '../utils/gamificationEngine';
@@ -38,6 +39,8 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
 
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [responses, setResponses] = useState<Record<number, { option: string, isCorrect: boolean }>>({});
+  const responsesRef = useRef(responses);
+  useEffect(() => { responsesRef.current = responses; }, [responses]);
   const [forceShowExp, setForceShowExp] = useState(false); 
   const [startTime, setStartTime] = useState<number>(0);
   const [isFinished, setIsFinished] = useState(false);
@@ -150,10 +153,16 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
   }, [onExit]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
-      if (savedTheme) setTheme(savedTheme);
-    }
+    if (typeof window === 'undefined') return;
+    const savedTheme = localStorage.getItem('reino_theme') as 'dark' | 'light';
+    if (savedTheme) setTheme(savedTheme);
+
+    const handleThemeEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ basePolarity?: 'dark' | 'light' }>).detail;
+      if (detail?.basePolarity) setTheme(detail.basePolarity);
+    };
+    window.addEventListener('reino_system_theme_updated', handleThemeEvent);
+    return () => window.removeEventListener('reino_system_theme_updated', handleThemeEvent);
   }, []);
 
   // =========================================================================
@@ -203,20 +212,31 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
         
         let p = text;
         
-        // 1. Renderiza Fórmulas Matemáticas (LaTeX) PRIMEIRO para evitar conflitos com Markdown
-        // Display Math (Fórmulas em blocos separados com $$...$$)
-        p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
-           try { 
-             return `<div class="math-display">${katex.renderToString(formula, { displayMode: true, throwOnError: false })}</div>`; 
-           } catch (e) { return match; }
+        p = p.replace(/(?<!\\)\b(R|US|U)\$(?=(?:\s|&nbsp;)*\d)/g, '%%CURR_$1%%');
+
+    p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
+      try {
+        return `<div class="math-display">${katex.renderToString(formula, {
+          displayMode: true,
+          throwOnError: false,
+        })}</div>`;
+      } catch {
+        return match;
+      }
+    });
+
+    p = p.replace(/(?<!\\)(?<!\$)\$(?!\s|&nbsp;)([^$\n]+?)(?<!\s)\$(?!\$)(?!\d)/g, (match, formula) => {
+      try {
+        return katex.renderToString(formula, {
+          displayMode: false,
+          throwOnError: false,
         });
-        
-        // Inline Math (Fórmulas no meio da frase com $...$)
-        p = p.replace(/(?<!\$)\$([^$\n]+?)\$(?!\$)/g, (match, formula) => {
-           try { 
-             return katex.renderToString(formula, { displayMode: false, throwOnError: false }); 
-           } catch (e) { return match; }
-        });
+      } catch {
+        return match;
+      }
+    });
+
+    p = p.replace(/%%CURR_(R|US|U)%%/g, '$1$');
 
         // 2. Processa o restante do Markdown normalmente
         p = p
@@ -424,10 +444,11 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
       isAnswered,
       selectedAnswer: activeOption,
       wasCorrect: isAnswered ? Boolean(responses[currentIndex]?.isCorrect) : null,
+      crossedOutOptions: Object.keys(crossedOut).filter((k) => crossedOut[k]),
       previousAttemptsCount: nobMeta.previousAttemptsCount,
       previousErrorsCount: nobMeta.previousErrorsCount,
     };
-  }, [currentItem, isAnswered, activeOption, responses, currentIndex, nobMeta]);
+  }, [currentItem, isAnswered, activeOption, responses, currentIndex, nobMeta, crossedOut]);
 
   const handleNobExplanationUpdated = useCallback((updatedExplanationHtml: string, itemId: string) => {
     const formatted = parsePlayerContent({ explanation: updatedExplanationHtml }, false).explanation || updatedExplanationHtml;
@@ -446,10 +467,10 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
   const skippedCount = items.length - (correctCount + wrongCount);
 
   // === LÓGICA DA TESOURINHA ===
-  const toggleCrossOut = (optId: string, e?: React.MouseEvent) => {
+  const toggleCrossOut = (optId: string, e?: React.MouseEvent, forceState?: boolean) => {
     if (e) e.stopPropagation();
     if (isAnswered) return;
-    const willCrossOut = !crossedOut[optId];
+    const willCrossOut = typeof forceState === 'boolean' ? forceState : !crossedOut[optId];
     setCrossedOut(prev => ({ ...prev, [optId]: willCrossOut }));
     if (willCrossOut && selectedOption === optId) {
       setSelectedOption(null);
@@ -576,16 +597,20 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
     setIsLinkingNotebook(false);
   };
 
-  const handleSubmitAnswer = () => {
-  if (!selectedOption) return;
+  const handleSubmitAnswer = async (overrideOptId?: string | React.MouseEvent): Promise<boolean> => {
+  if (responsesRef.current[currentIndex]) return true;
+  const chosen = typeof overrideOptId === 'string' ? overrideOptId : selectedOption;
+  if (!chosen || !currentItem) return false;
+  if (chosen !== selectedOption) setSelectedOption(chosen);
   const correctAns = currentItem?.content?.correct_answer?.[0];
-  const isAnsCorrect = selectedOption === correctAns;
+  const isAnsCorrect = chosen === correctAns;
   const timeSpent = Date.now() - questionStartTime;
 
-  setResponses(prev => ({ ...prev, [currentIndex]: { option: selectedOption, isCorrect: isAnsCorrect } }));
+  const nextResponses = { ...responsesRef.current, [currentIndex]: { option: chosen, isCorrect: isAnsCorrect } };
+  responsesRef.current = nextResponses;
+  setResponses(nextResponses);
   setStreak(prev => (isAnsCorrect ? prev + 1 : 0));
   playPlayerSound(isAnsCorrect ? 'correct' : 'wrong');
-  saveAttemptStats(currentItem.id, isAnsCorrect, timeSpent);
 
   // Dispara a telemetria silenciosa
   trackResponse('geral', 'geral', isAnsCorrect);
@@ -596,6 +621,9 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
       isCorrect: isAnsCorrect,
     });
   }
+
+  await saveAttemptStats(currentItem.id, isAnsCorrect, timeSpent);
+  return true;
 };
 
   const handleSkip = () => {
@@ -608,7 +636,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
      setIsFinished(true);
      setIsMarkingPlanner(true);
      try {
-       const answeredIndexes = Object.keys(responses).map(Number);
+       const answeredIndexes = Object.keys(responsesRef.current).map(Number);
        const answeredTopics = answeredIndexes.map(i => items[i]?.topic_id).filter(Boolean);
        const uniqueTopics = [...new Set(answeredTopics)];
 
@@ -910,6 +938,7 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
            
            {currentItem && (
              <div className="flex items-center gap-1 md:gap-2">
+               <PlayerThemePickerButton isLight={isLight} />
                {/* NOVO: Botão de Polinização (Cadernos) */}
                <button 
                  onClick={handleOpenNotebookModal}
@@ -1199,7 +1228,11 @@ export default function StudyPlayer({ onExit, config }: StudyPlayerProps) {
           context={nobTutorContext}
           playerActions={{
             onSelectOption: (optId) => handleSelectOption(optId, true),
-            onConfirmAnswer: handleSubmitAnswer,
+            onDeselectOption: () => {
+              if (!isAnswered) setSelectedOption(null);
+            },
+            onToggleCrossOut: (optId, forceState) => toggleCrossOut(optId, undefined, forceState),
+            onConfirmAnswer: (optId) => handleSubmitAnswer(optId),
             onNextItem: () => (isAnswered ? handleNext() : handleSkip()),
             onPreviousItem: handlePrevious,
             onToggleAttention: toggleAttention,

@@ -6,6 +6,8 @@ export function parsePlayerContent(c: any, formatPrompt = true) {
     if (!text || typeof text !== 'string') return text;
     let p = text;
 
+    p = p.replace(/(?<!\\)\b(R|US|U)\$(?=(?:\s|&nbsp;)*\d)/g, '%%CURR_$1%%');
+
     p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
       try {
         return `<div class="math-display">${katex.renderToString(formula, {
@@ -17,7 +19,7 @@ export function parsePlayerContent(c: any, formatPrompt = true) {
       }
     });
 
-    p = p.replace(/(?<!\$)\$([^$\n]+?)\$(?!\$)/g, (match, formula) => {
+    p = p.replace(/(?<!\\)(?<!\$)\$(?!\s|&nbsp;)([^$\n]+?)(?<!\s)\$(?!\$)(?!\d)/g, (match, formula) => {
       try {
         return katex.renderToString(formula, {
           displayMode: false,
@@ -27,6 +29,8 @@ export function parsePlayerContent(c: any, formatPrompt = true) {
         return match;
       }
     });
+
+    p = p.replace(/%%CURR_(R|US|U)%%/g, '$1$');
 
     p = p
       .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')

@@ -49,7 +49,11 @@ import {
   NobProvider,
 } from '../utils/nobQuestionTutor';
 import {
+  DEFAULT_NOB_HEADSET_CONTROLS,
   DEFAULT_NOB_VOICE_PREFS,
+  NOB_HEADSET_ACTION_OPTIONS,
+  NobHeadsetAction,
+  NobHeadsetControls,
   NobVoiceEngineKind,
   NobVoicePreferences,
   listAvailablePtBrVoices,
@@ -214,10 +218,26 @@ export default function SettingsModal({
     setVoicePrefs(saved);
   };
 
+  const updateHeadsetControl = (
+    button: keyof NobHeadsetControls,
+    action: NobHeadsetAction
+  ) => {
+    const saved = saveNobVoicePreferences({
+      headsetControls: {
+        ...voicePrefs.headsetControls,
+        [button]: action,
+      },
+    });
+    setVoicePrefs(saved);
+  };
+
   const handleResetVoicePrefs = () => {
     void stopNobVoicePreview();
     setIsTestingVoice(false);
-    const saved = saveNobVoicePreferences({ ...DEFAULT_NOB_VOICE_PREFS });
+    const saved = saveNobVoicePreferences({
+      ...DEFAULT_NOB_VOICE_PREFS,
+      headsetControls: { ...DEFAULT_NOB_HEADSET_CONTROLS },
+    });
     setVoicePrefs(saved);
   };
 
@@ -1532,6 +1552,72 @@ export default function SettingsModal({
                     {voicePrefs.handsFree ? 'Ativo' : 'Off'}
                   </span>
                 </button>
+
+                {/* CONTROLES PERSONALIZÁVEIS DO FONE BLUETOOTH (AVRCP / MEDIASESSION) */}
+                <div className="rk-st-card p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Headphones size={15} className={`rk-st-accent-icon shrink-0 ${isLight ? 'text-sky-600' : 'text-[#00a8e1]'}`} />
+                      <span className="rk-st-kicker text-xs font-bold uppercase tracking-wider text-opaco">
+                        Botões do Fone Bluetooth
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-semibold text-opaco">
+                      Ativo nos Players
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-opaco leading-relaxed">
+                    Escolha o que cada comando multimídia do fone dispara durante o treino com o NOB aberto (ex.: no QCY T13: 1 toque = Play/Pause, 2 toques direito = Próxima, 2 toques esquerdo = Anterior).
+                  </p>
+
+                  <div className="flex flex-col gap-3">
+                    {(
+                      [
+                        {
+                          key: 'playPause' as keyof NobHeadsetControls,
+                          label: 'Play / Pause',
+                          hint: '1 toque no fone (também interrompe o NOB no modo V1)',
+                        },
+                        {
+                          key: 'nextTrack' as keyof NobHeadsetControls,
+                          label: 'Próxima Faixa',
+                          hint: '2 toques no lado direito',
+                        },
+                        {
+                          key: 'previousTrack' as keyof NobHeadsetControls,
+                          label: 'Faixa Anterior',
+                          hint: '2 toques no lado esquerdo',
+                        },
+                      ]
+                    ).map((slot) => (
+                      <div
+                        key={slot.key}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-superficie border border-borda"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-xs font-black text-texto block">{slot.label}</span>
+                          <span className="text-[10px] text-opaco block">{slot.hint}</span>
+                        </div>
+                        <select
+                          value={voicePrefs.headsetControls?.[slot.key] || DEFAULT_NOB_HEADSET_CONTROLS[slot.key]}
+                          onChange={(e) => updateHeadsetControl(slot.key, e.target.value as NobHeadsetAction)}
+                          className="rk-gm-input w-full sm:w-[235px] bg-fundo border border-borda rounded-xl px-3 py-2 text-xs font-bold text-texto focus:outline-none cursor-pointer shrink-0"
+                        >
+                          {NOB_HEADSET_ACTION_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id} className="bg-superficie text-texto">
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+
+                  <p className="text-[10px] text-opaco leading-relaxed">
+                    Gestos de volume do fone (como 3 toques) são tratados diretamente pelo aparelho e controlam o volume da voz do NOB automaticamente.
+                  </p>
+                </div>
 
                 {/* ARQUITETURA DE MOTOR DE VOZ (V1 Modular vs V2 Gemini Live) */}
                 <div className="rk-st-card p-4 md:p-5 rounded-2xl border border-borda bg-fundo flex flex-col gap-3">

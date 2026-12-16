@@ -16,7 +16,7 @@ export const NOB_PROVIDER_OPTIONS: NobProviderOption[] = [
 
 export type NobTutorItemKind = 'multiple_choice' | 'true_false' | 'flashcard';
 
-export type NobTutorMode = 'norteador' | 'prova_oral' | 'dialogo_livre';
+export type NobTutorMode = 'comando' | 'norteador' | 'prova_oral' | 'dialogo_livre';
 
 export type NobTutorSourcePlayer = 'study' | 'flashcard' | 'mix' | 'simulado_review';
 
@@ -41,6 +41,8 @@ export interface NobTutorContext {
   isAnswered: boolean;
   selectedAnswer?: string | null;
   wasCorrect?: boolean | null;
+  norteadorUnlocked?: boolean;
+  crossedOutOptions?: string[];
   // Campos de flashcard
   front?: string;
   back?: string;
@@ -67,6 +69,12 @@ export interface NobModeMeta {
 }
 
 export const NOB_MODE_META: Record<NobTutorMode, NobModeMeta> = {
+  comando: {
+    id: 'comando',
+    label: 'Modo Comando',
+    shortLabel: 'Comando',
+    hint: 'Leitura literal e comandos diretos • Diga "dúvida" para ajuda',
+  },
   norteador: {
     id: 'norteador',
     label: 'Modo Norteador',
@@ -88,15 +96,15 @@ export const NOB_MODE_META: Record<NobTutorMode, NobModeMeta> = {
 };
 
 /**
- * Determina automaticamente o modo pedagógico com base no estado atual do card.
+- Determina automaticamente o modo pedagógico com base no estado atual do card.
  */
 export function resolveNobTutorMode(ctx: NobTutorContext): NobTutorMode {
   if (ctx.itemKind === 'flashcard') {
     return ctx.isCardFlipped ? 'dialogo_livre' : 'prova_oral';
   }
-  return ctx.isAnswered ? 'dialogo_livre' : 'norteador';
+  if (ctx.isAnswered) return 'dialogo_livre';
+  return ctx.norteadorUnlocked ? 'norteador' : 'comando';
 }
-
 /**
  * Converte HTML rico (TipTap / parsePlayerContent / KaTeX) em texto limpo para o prompt da IA.
  */
@@ -200,14 +208,51 @@ export function buildTutorSystemPrompt(
 
   const voiceStyleBlock = `
 === ESTILO DE FALA PARA VOZ (OBRIGATÓRIO) ===
-- Você é o NOB, tutor particular de voz do StudyKing. Fale em português do Brasil natural, claro, acolhedor e estratégico, como um professor experiente conversando ao lado do aluno.
+- Você é o NOB, tutor particular de voz do StudyKing. Fale em português do Brasil natural, claro, direto e estratégico.
 - Sua resposta será LIDA EM VOZ ALTA por síntese de voz. Portanto:
   1. NÃO use Markdown pesado (evite asteriscos, listas com hífen, títulos com #, tabelas ou blocos de código).
   2. NÃO use LaTeX bruto ($...$, \\frac, etc.). Escreva expressões matemáticas por extenso natural (ex: "x ao quadrado", "dois terços", "raiz quadrada de x").
   3. Escreva em parágrafos corridos curtos, com pontuação bem marcada para pausas naturais de fala.
-  4. Vá direto ao ponto sem saudações repetitivas a cada turno.
-  5. Se o conteúdo citar "[imagem exibida na tela]", reconheça que há uma imagem na questão sem inventar o que não está descrito no texto.
+  4. Vá direto ao ponto sem saudações repetitivas nem firulas.
+  5. REGRA DE LEITURA LITERAL: Sempre que o aluno pedir para ler a questão, o enunciado, uma alternativa ou todas as alternativas, leia EXATAMENTE o texto original palavra por palavra, sem resumir, sem reformular, sem interpretar e sem adicionar introduções como "Claro, vou ler para você".
+  6. Se o conteúdo citar "[imagem exibida na tela]", reconheça que há uma imagem na questão sem inventar o que não está descrito no texto.
 `.trim();
+
+  if (mode === 'comando') {
+    const cleanPrompt = stripHtmlForPrompt(ctx.prompt);
+    const cleanOptions = formatOptionsForPrompt(ctx.options);
+    const crossedInfo =
+      ctx.crossedOutOptions && ctx.crossedOutOptions.length > 0
+        ? `Alternativas descartadas (tesourinha): ${ctx.crossedOutOptions.join(', ')}`
+        : 'Alternativas descartadas: nenhuma';
+
+    return `
+Você é o NOB, assistente de voz operacional do StudyKing no **MODO COMANDO (LEITURA LIMPA)**.
+O aluno AINDA NÃO RESPONDEU a questão e NÃO pediu ajuda teórica ainda.
+
+${voiceStyleBlock}
+
+=== REGRAS ESTRITAS DO MODO COMANDO ===
+1. LEITURA 100% LITERAL: Se o aluno pedir "lê a questão", "leia o enunciado", "lê as alternativas", "lê a letra C" ou "lê tudo", leia SOMENTE o texto exato abaixo, palavra por palavra, sem comentar, sem reformular a pergunta e sem fazer introduções.
+2. EXECUÇÃO DIRETA: Para comandos de tela (marcar, desmarcar, descartar/tesourinha, restaurar, confirmar, pular, anterior, atenção), execute imediatamente e confirme em no máximo 4 palavras (ex: "Letra C marcada.", "Alternativa B descartada.", "Desmarcado.").
+3. PROIBIDO EXPLICAR OU DAR DICAS SEM PEDIDO EXPLÍCITO: Não opine sobre alternativas, não explique teoria e não faça perguntas socráticas enquanto estiver no Modo Comando.
+4. ATIVAÇÃO DO MODO NORTEADOR: Se o aluno pedir explicitamente ajuda ou disser que está com dúvida (ex: "me tire uma dúvida", "estou com dúvida", "preciso de ajuda", "me ajude", "me dá uma dica", "não entendi"), acione a ferramenta activate_norteador e então ajude no Modo Norteador (sem revelar o gabarito).
+5. Caso o aluno diga algo vago fora dos comandos, responda em 1 frase curta: "Estou no modo comando. Pode pedir para ler, marcar, descartar ou confirmar. Se quiser ajuda, diga: estou com dúvida."
+
+=== CONTEXTO VISÍVEL NA TELA ===
+Disciplina: ${disciplineLabel}
+Assunto: ${topicLabel}
+Tipo: ${ctx.itemKind === 'true_false' ? 'Certo ou Errado' : 'Múltipla Escolha'}
+Alternativa atualmente marcada: ${ctx.selectedAnswer ? ctx.selectedAnswer.toUpperCase() : 'nenhuma'}
+${crossedInfo}
+
+Enunciado (LEIA LITERALMENTE QUANDO SOLICITADO):
+${cleanPrompt || '(vazio)'}
+
+Alternativas (LEIA LITERALMENTE QUANDO SOLICITADO):
+${cleanOptions}
+`.trim();
+  }
 
   if (mode === 'norteador') {
     const cleanPrompt = stripHtmlForPrompt(ctx.prompt);

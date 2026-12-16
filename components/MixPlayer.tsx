@@ -15,6 +15,7 @@ import { formatQuestionPrompt } from '../utils/formatQuestionPrompt';
 import PlayerCompanionBanner from './PlayerCompanionBanner';
 import { playPlayerSound } from '../utils/playerSkins';
 import PlayerJumpBar from './PlayerJumpBar';
+import PlayerThemePickerButton from './PlayerThemePickerButton';
 import StudioCreator from './StudioCreator';
 import { parsePlayerContent } from '../utils/parsePlayerContent';
 import { recordGamifiedProgressStep } from '../utils/gamificationEngine';
@@ -227,20 +228,31 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
         
         let p = text;
         
-        // 1. Renderiza Fórmulas Matemáticas (LaTeX) PRIMEIRO para evitar conflitos com Markdown
-        // Display Math (Fórmulas em blocos separados com $$...$$)
-        p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
-           try { 
-             return `<div class="math-display">${katex.renderToString(formula, { displayMode: true, throwOnError: false })}</div>`; 
-           } catch (e) { return match; }
+        p = p.replace(/(?<!\\)\b(R|US|U)\$(?=(?:\s|&nbsp;)*\d)/g, '%%CURR_$1%%');
+
+    p = p.replace(/\$\$\s*([\s\S]*?)\s*\$\$/g, (match, formula) => {
+      try {
+        return `<div class="math-display">${katex.renderToString(formula, {
+          displayMode: true,
+          throwOnError: false,
+        })}</div>`;
+      } catch {
+        return match;
+      }
+    });
+
+    p = p.replace(/(?<!\\)(?<!\$)\$(?!\s|&nbsp;)([^$\n]+?)(?<!\s)\$(?!\$)(?!\d)/g, (match, formula) => {
+      try {
+        return katex.renderToString(formula, {
+          displayMode: false,
+          throwOnError: false,
         });
-        
-        // Inline Math (Fórmulas no meio da frase com $...$)
-        p = p.replace(/(?<!\$)\$([^$\n]+?)\$(?!\$)/g, (match, formula) => {
-           try { 
-             return katex.renderToString(formula, { displayMode: false, throwOnError: false }); 
-           } catch (e) { return match; }
-        });
+      } catch {
+        return match;
+      }
+    });
+
+    p = p.replace(/%%CURR_(R|US|U)%%/g, '$1$');
 
         // 2. Processa o restante do Markdown normalmente
         p = p
@@ -442,10 +454,11 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
       isAnswered,
       selectedAnswer: isAnswered ? (currentResp?.option ?? selectedOption) : selectedOption,
       wasCorrect: isAnswered ? Boolean(currentResp?.isCorrect) : null,
+      crossedOutOptions: Object.keys(crossedOut).filter((k) => crossedOut[k]),
       previousAttemptsCount: nobMeta.previousAttemptsCount,
       previousErrorsCount: nobMeta.previousErrorsCount,
     };
-  }, [currentItem, responses, currentIndex, isFlipped, isAnswered, selectedOption, nobMeta, smartMixPayload]);
+  }, [currentItem, responses, currentIndex, isFlipped, isAnswered, selectedOption, nobMeta, smartMixPayload, crossedOut]);
 
   const nobAnalysisContext = useMemo<NobTutorContext | null>(() => {
     if (!nobAnalysisEntry?.item) return null;
@@ -523,10 +536,10 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   // ==============================================================
   // AÇÕES: QUESTÕES E FLASHCARDS
   // ==============================================================
-  const toggleCrossOut = (optId: string, e?: React.MouseEvent) => {
+  const toggleCrossOut = (optId: string, e?: React.MouseEvent, forceState?: boolean) => {
     if (e) e.stopPropagation();
     if (isAnswered) return;
-    const willCrossOut = !crossedOut[optId];
+    const willCrossOut = typeof forceState === 'boolean' ? forceState : !crossedOut[optId];
     setCrossedOut(prev => ({ ...prev, [optId]: willCrossOut }));
     if (willCrossOut && selectedOption === optId) {
       setSelectedOption(null);
@@ -563,13 +576,16 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
   };
 
   // === CIRURGIA 3: Salvar Estatísticas de Questões (Offline) ===
-  const handleSubmitQuestion = async () => {
-    if (!selectedOption) return;
+  const handleSubmitQuestion = async (overrideOptId?: string | React.MouseEvent): Promise<boolean> => {
+    if (isAnswered) return true;
+    const chosen = typeof overrideOptId === 'string' ? overrideOptId : selectedOption;
+    if (!chosen || !currentItem) return false;
+    if (chosen !== selectedOption) setSelectedOption(chosen);
     setIsSavingStats(true);
-    const isCorrect = selectedOption === currentItem?.content?.correct_answer?.[0];
+    const isCorrect = chosen === currentItem?.content?.correct_answer?.[0];
     const timeSpent = Date.now() - questionStartTime;
     
-    setResponses(prev => ({ ...prev, [currentIndex]: { type: 'question', option: selectedOption, isCorrect } }));
+    setResponses(prev => ({ ...prev, [currentIndex]: { type: 'question', option: chosen, isCorrect } }));
     setIsAnswered(true);
     setStreak(prev => (isCorrect ? prev + 1 : 0));
     playPlayerSound(isCorrect ? 'correct' : 'wrong');
@@ -613,8 +629,13 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
           a.itemId = currentItem.id; a.isCorrect = isCorrect; a.timeSpentMs = timeSpent;
         });
       });
-    } catch (error) { console.error(error); } 
-    finally { setIsSavingStats(false); }
+      return true;
+    } catch (error) {
+      console.error(error);
+      return true;
+    } finally {
+      setIsSavingStats(false);
+    }
   };
 
   const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1296,6 +1317,7 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
            <div className="w-px h-4 md:h-5 bg-borda mx-1 md:mx-2 transition-colors"></div>
            
            <div className="flex items-center gap-1 md:gap-2">
+             <PlayerThemePickerButton isLight={isLight} />
              <button onClick={handleOpenNotebookModal} className={`p-1.5 md:p-2 rounded-lg border shadow-sm ${activeItemNotebooks.length > 0 ? (isLight ? 'text-purple-600 bg-purple-50 border-purple-200' : 'text-purple-400 bg-purple-500/10 border-purple-500/30') : (isLight ? 'text-opaco hover:text-purple-600 border-transparent hover:border-borda' : 'text-[#8197a4] hover:text-purple-400 border-transparent')}`}><BookmarkPlus size={18}/></button>
              <button onClick={toggleAttention} className={`p-1.5 md:p-2 rounded-lg border shadow-sm ${currentItem.is_attention ? (isLight ? 'text-red-600 bg-red-50 border-red-200' : 'text-red-500 bg-red-500/10 border-red-500/30') : (isLight ? 'text-opaco hover:text-red-600 border-transparent hover:border-borda' : 'text-[#8197a4] hover:text-red-400 border-transparent')}`}><AlertCircle size={18}/></button>
              <button onClick={handleOpenQuickEdit} className={`p-1.5 md:p-2 rounded-lg border shadow-sm cursor-pointer ${isLight ? 'text-opaco hover:text-sky-600 border-transparent hover:border-borda' : 'text-[#8197a4] hover:text-[#00a8e1] border-transparent'}`} title="Editar item"><Pencil size={18}/></button>
@@ -1570,9 +1592,11 @@ export default function MixPlayer({ onExit, config }: MixPlayerProps) {
           context={nobLiveContext}
           playerActions={{
             onSelectOption: (optId) => handleSelectOption(optId, true),
-            onConfirmAnswer: () => {
-              void handleSubmitQuestion();
+            onDeselectOption: () => {
+              if (!isAnswered) setSelectedOption(null);
             },
+            onToggleCrossOut: (optId, forceState) => toggleCrossOut(optId, undefined, forceState),
+            onConfirmAnswer: (optId) => handleSubmitQuestion(optId),
             onFlipCard: () => {
               setIsFlipped((prev) => !prev);
               playPlayerSound('flip');

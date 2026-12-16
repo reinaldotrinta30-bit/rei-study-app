@@ -8418,3 +8418,388 @@ body:has([class*="fixed"][class*="inset-0"] div[class*="max-md:rounded-t-3xl"]) 
   background: var(--rk-card-bg) !important;
   border-color: var(--color-borda-forte) !important;
 }
+
+/* ========================================================= */
+/* 8.18U REVISÃO AUDITIVA NOB (AUDIO REVIEW MODAL)           */
+/* (Mantém o Tema Escuro 100% original)                      */
+/* ========================================================= */
+
+/* ---------- 1. TEMA CLARO (Executivo Navy + Ice Canvas) ---------- */
+[data-system-theme="light"] .rk-cast-hdr-icon {
+  color: #38bdf8 !important;
+}
+[data-system-theme="light"] .rk-cast-progress-track {
+  background: rgba(15, 23, 42, 0.1) !important;
+}
+[data-system-theme="light"] .rk-cast-subbar {
+  background: #ffffff !important;
+  border-bottom-color: rgba(15, 23, 42, 0.12) !important;
+}
+[data-system-theme="light"] .rk-cast-seg-wrap,
+[data-system-theme="light"] .rk-cast-select {
+  background: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #0f172a !important;
+}
+[data-system-theme="light"] .rk-cast-kind-pill[data-kind="flashcard"] {
+  background: #ffedd5 !important;
+  border-color: #fdba74 !important;
+  color: #c2410c !important;
+}
+[data-system-theme="light"] .rk-cast-kind-pill[data-kind="question"] {
+  background: #e0f2fe !important;
+  border-color: #7dd3fc !important;
+  color: #0369a1 !important;
+}
+[data-system-theme="light"] .rk-cast-empty-card {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06) !important;
+}
+[data-system-theme="light"] .rk-cast-footer {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-top-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.06) !important;
+}
+[data-system-theme="light"] .rk-cast-rate-btn[data-rate="errou"] {
+  background: #fef2f2 !important;
+  border-color: #fca5a5 !important;
+  color: #dc2626 !important;
+}
+[data-system-theme="light"] .rk-cast-rate-btn[data-rate="duvida"] {
+  background: #fffbeb !important;
+  border-color: #fcd34d !important;
+  color: #b45309 !important;
+}
+[data-system-theme="light"] .rk-cast-rate-btn[data-rate="acertou"] {
+  background: #ecfdf5 !important;
+  border-color: #6ee7b7 !important;
+  color: #047857 !important;
+}
+[data-system-theme="light"] .rk-cast-transport-btn {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.15) !important;
+  color: #334155 !important;
+}
+[data-system-theme="light"] .rk-cast-transport-btn:hover:not(:disabled) {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+/* ---------- 2. PALCO QUIZ SHOW & NEO-POP HQ (3D Vibrante) ---------- */
+[data-system-theme="gameshow"] .rk-cast-progress-track,
+[data-system-theme="neopop"] .rk-cast-progress-track {
+  background: rgba(17, 24, 39, 0.3) !important;
+}
+[data-system-theme="gameshow"] .rk-cast-progress-fill {
+  background: #facc15 !important;
+}
+[data-system-theme="neopop"] .rk-cast-progress-fill {
+  background: #6d28d9 !important;
+}
+
+[data-system-theme="gameshow"] .rk-cast-subbar {
+  background: #fef9c3 !important;
+  border-bottom: 2.5px solid #111827 !important;
+}
+[data-system-theme="neopop"] .rk-cast-subbar {
+  background: #f0fdfa !important;
+  border-bottom: 2.5px solid #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-cast-seg-wrap,
+[data-system-theme="neopop"] .rk-cast-seg-wrap,
+[data-system-theme="gameshow"] .rk-cast-select,
+[data-system-theme="neopop"] .rk-cast-select {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 2px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-seg-btn[data-active="false"],
+[data-system-theme="neopop"] .rk-cast-seg-btn[data-active="false"] {
+  color: #334155 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-seg-btn[data-active="true"][data-mode="interactive"],
+[data-system-theme="neopop"] .rk-cast-seg-btn[data-active="true"][data-mode="interactive"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-seg-btn[data-active="true"][data-mode="podcast"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+  border: 1.5px solid #111827 !important;
+}
+[data-system-theme="neopop"] .rk-cast-seg-btn[data-active="true"][data-mode="podcast"] {
+  background: #14b8a6 !important;
+  color: #ffffff !important;
+  border: 1.5px solid #0f172a !important;
+}
+
+/* Palco, Spinner, Vazio, Tag e Textos com alto contraste */
+[data-system-theme="gameshow"] .rk-cast-spinner {
+  color: #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-cast-spinner {
+  color: #5eead4 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-status-title,
+[data-system-theme="neopop"] .rk-cast-status-title {
+  color: var(--rk-stage-title) !important;
+}
+[data-system-theme="gameshow"] .rk-cast-status-sub,
+[data-system-theme="neopop"] .rk-cast-status-sub {
+  color: var(--rk-stage-subtitle) !important;
+  font-weight: 600 !important;
+}
+
+[data-system-theme="gameshow"] .rk-cast-kind-pill,
+[data-system-theme="neopop"] .rk-cast-kind-pill {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-kind-pill[data-kind="flashcard"],
+[data-system-theme="neopop"] .rk-cast-kind-pill[data-kind="flashcard"] {
+  color: #c2410c !important;
+}
+[data-system-theme="gameshow"] .rk-cast-kind-pill[data-kind="question"],
+[data-system-theme="neopop"] .rk-cast-kind-pill[data-kind="question"] {
+  color: #4c1d95 !important;
+}
+
+[data-system-theme="gameshow"] .rk-cast-empty-card,
+[data-system-theme="neopop"] .rk-cast-empty-card {
+  background: #ffffff !important;
+  border: 2.5px solid #111827 !important;
+  box-shadow: 0 5px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-empty-icon,
+[data-system-theme="neopop"] .rk-cast-empty-icon {
+  background: #fef9c3 !important;
+  border: 2px solid #111827 !important;
+  color: #4c1d95 !important;
+}
+[data-system-theme="neopop"] .rk-cast-empty-icon {
+  background: #f5f3ff !important;
+}
+
+/* Orbe Gigante 3D */
+[data-system-theme="gameshow"] .rk-cast-orb {
+  border: 3px solid #111827 !important;
+  box-shadow: 0 6px 0 #111827, 0 14px 30px rgba(17, 24, 39, 0.3) !important;
+}
+[data-system-theme="neopop"] .rk-cast-orb {
+  border: 3px solid #0f172a !important;
+  box-shadow: 0 6px 0 #14b8a6, 0 9px 0 #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-cast-orb[data-phase="ready"],
+[data-system-theme="gameshow"] .rk-cast-orb[data-phase="paused"],
+[data-system-theme="neopop"] .rk-cast-orb[data-phase="ready"],
+[data-system-theme="neopop"] .rk-cast-orb[data-phase="paused"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+}
+
+/* Rodapé, Autoavaliação e Transporte 3D */
+[data-system-theme="gameshow"] .rk-cast-footer {
+  background: #fef9c3 !important;
+  border-top: 2.5px solid #111827 !important;
+}
+[data-system-theme="neopop"] .rk-cast-footer {
+  background: #f0fdfa !important;
+  border-top: 2.5px solid #0f172a !important;
+}
+[data-system-theme="gameshow"] .rk-cast-rate-btn,
+[data-system-theme="neopop"] .rk-cast-rate-btn {
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+  font-weight: 800 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-rate-btn:active,
+[data-system-theme="neopop"] .rk-cast-rate-btn:active,
+[data-system-theme="gameshow"] .rk-cast-transport-btn:active,
+[data-system-theme="neopop"] .rk-cast-transport-btn:active,
+[data-system-theme="gameshow"] .rk-cast-play-btn:active,
+[data-system-theme="neopop"] .rk-cast-play-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-rate-btn[data-rate="errou"],
+[data-system-theme="neopop"] .rk-cast-rate-btn[data-rate="errou"] {
+  background: #fee2e2 !important;
+  color: #b91c1c !important;
+}
+[data-system-theme="gameshow"] .rk-cast-rate-btn[data-rate="duvida"],
+[data-system-theme="neopop"] .rk-cast-rate-btn[data-rate="duvida"] {
+  background: #fef08a !important;
+  color: #78350f !important;
+}
+[data-system-theme="gameshow"] .rk-cast-rate-btn[data-rate="acertou"],
+[data-system-theme="neopop"] .rk-cast-rate-btn[data-rate="acertou"] {
+  background: #d1fae5 !important;
+  color: #065f46 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-transport-btn,
+[data-system-theme="neopop"] .rk-cast-transport-btn {
+  background: #ffffff !important;
+  border: 2px solid #111827 !important;
+  color: #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-play-btn,
+[data-system-theme="neopop"] .rk-cast-play-btn {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+
+/* ---------- 3. DESAFIO ARCADE & CYBER FOCUS ---------- */
+[data-system-theme="duel"] .rk-cast-hdr-icon,
+[data-system-theme="cyber"] .rk-cast-hdr-icon {
+  background: var(--rk-accent-soft) !important;
+  border: 1px solid var(--rk-accent) !important;
+  color: var(--rk-accent-text) !important;
+}
+[data-system-theme="duel"] .rk-cast-progress-fill,
+[data-system-theme="cyber"] .rk-cast-progress-fill {
+  background: var(--rk-accent) !important;
+}
+[data-system-theme="duel"] .rk-cast-subbar,
+[data-system-theme="cyber"] .rk-cast-subbar,
+[data-system-theme="duel"] .rk-cast-footer,
+[data-system-theme="cyber"] .rk-cast-footer {
+  background: var(--rk-modal-sidebar-bg) !important;
+  border-color: var(--color-borda) !important;
+}
+[data-system-theme="duel"] .rk-cast-seg-wrap,
+[data-system-theme="cyber"] .rk-cast-seg-wrap,
+[data-system-theme="duel"] .rk-cast-select,
+[data-system-theme="cyber"] .rk-cast-select,
+[data-system-theme="duel"] .rk-cast-empty-card,
+[data-system-theme="cyber"] .rk-cast-empty-card,
+[data-system-theme="duel"] .rk-cast-transport-btn,
+[data-system-theme="cyber"] .rk-cast-transport-btn {
+  background: var(--rk-card-bg) !important;
+  border-color: var(--color-borda) !important;
+  color: var(--color-texto) !important;
+}
+[data-system-theme="duel"] .rk-cast-select option,
+[data-system-theme="cyber"] .rk-cast-select option {
+  background: #0f172a;
+  color: #ffffff;
+}
+[data-system-theme="duel"] .rk-cast-seg-btn[data-active="true"][data-mode="interactive"],
+[data-system-theme="cyber"] .rk-cast-seg-btn[data-active="true"][data-mode="interactive"],
+[data-system-theme="duel"] .rk-cast-orb[data-phase="ready"],
+[data-system-theme="duel"] .rk-cast-orb[data-phase="paused"],
+[data-system-theme="cyber"] .rk-cast-orb[data-phase="ready"],
+[data-system-theme="cyber"] .rk-cast-orb[data-phase="paused"],
+[data-system-theme="duel"] .rk-cast-play-btn,
+[data-system-theme="cyber"] .rk-cast-play-btn {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+  box-shadow: var(--rk-btn-shadow) !important;
+}
+[data-system-theme="duel"] .rk-cast-spinner,
+[data-system-theme="cyber"] .rk-cast-spinner {
+  color: var(--rk-accent-text) !important;
+}
+
+/* Botões do cabeçalho da Revisão Auditiva (Velocidade, Olho e Fechar) */
+.rk-cast-modal .rk-cast-hdr-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--color-texto);
+  box-shadow: none;
+}
+.rk-cast-modal .rk-cast-hdr-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.rk-cast-modal .rk-cast-hdr-btn[data-active="true"] {
+  background: rgba(0, 168, 225, 0.22);
+  border-color: rgba(0, 168, 225, 0.55);
+  color: #38bdf8;
+}
+
+/* Tema Claro */
+[data-system-theme="light"] .rk-cast-modal .rk-cast-hdr-btn {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16) !important;
+}
+[data-system-theme="light"] .rk-cast-modal .rk-cast-hdr-btn svg {
+  color: #0f172a !important;
+}
+[data-system-theme="light"] .rk-cast-modal .rk-cast-hdr-btn:hover {
+  background: #f1f5f9 !important;
+  transform: translateY(-1px);
+}
+[data-system-theme="light"] .rk-cast-modal .rk-cast-hdr-btn[data-active="true"] {
+  background: #e0f2fe !important;
+  border-color: #38bdf8 !important;
+  color: #0369a1 !important;
+}
+[data-system-theme="light"] .rk-cast-modal .rk-cast-hdr-btn[data-active="true"] svg {
+  color: #0369a1 !important;
+}
+
+/* Palco Quiz Show & Neo-Pop HQ (3D Sólido) */
+[data-system-theme="gameshow"] .rk-cast-modal .rk-cast-hdr-btn,
+[data-system-theme="neopop"] .rk-cast-modal .rk-cast-hdr-btn {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 2px solid #111827 !important;
+  box-shadow: 0 3px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-modal .rk-cast-hdr-btn svg,
+[data-system-theme="neopop"] .rk-cast-modal .rk-cast-hdr-btn svg {
+  color: #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-modal .rk-cast-hdr-btn:hover,
+[data-system-theme="neopop"] .rk-cast-modal .rk-cast-hdr-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-modal .rk-cast-hdr-btn:active,
+[data-system-theme="neopop"] .rk-cast-modal .rk-cast-hdr-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #111827 !important;
+}
+[data-system-theme="gameshow"] .rk-cast-modal .rk-cast-hdr-btn[data-active="true"] {
+  background: #facc15 !important;
+  color: #111827 !important;
+}
+[data-system-theme="neopop"] .rk-cast-modal .rk-cast-hdr-btn[data-active="true"] {
+  background: #6d28d9 !important;
+  color: #ffffff !important;
+}
+[data-system-theme="neopop"] .rk-cast-modal .rk-cast-hdr-btn[data-active="true"] svg {
+  color: #ffffff !important;
+}
+
+/* Desafio Arcade & Cyber Focus */
+[data-system-theme="duel"] .rk-cast-modal .rk-cast-hdr-btn,
+[data-system-theme="cyber"] .rk-cast-modal .rk-cast-hdr-btn {
+  background: var(--rk-card-bg) !important;
+  color: var(--color-texto) !important;
+  border: var(--rk-pill-border) !important;
+  box-shadow: var(--rk-pill-shadow) !important;
+}
+[data-system-theme="duel"] .rk-cast-modal .rk-cast-hdr-btn svg,
+[data-system-theme="cyber"] .rk-cast-modal .rk-cast-hdr-btn svg {
+  color: var(--rk-accent-text) !important;
+}
+[data-system-theme="duel"] .rk-cast-modal .rk-cast-hdr-btn[data-active="true"],
+[data-system-theme="cyber"] .rk-cast-modal .rk-cast-hdr-btn[data-active="true"] {
+  background: var(--rk-btn-bg) !important;
+  color: var(--rk-btn-text) !important;
+  border: var(--rk-btn-border) !important;
+}
+[data-system-theme="duel"] .rk-cast-modal .rk-cast-hdr-btn[data-active="true"] svg,
+[data-system-theme="cyber"] .rk-cast-modal .rk-cast-hdr-btn[data-active="true"] svg {
+  color: var(--rk-btn-text) !important;
+}

@@ -2507,7 +2507,6 @@ const bgImages = [
                       title="Iniciar Revisão Auditiva / Modo Podcast"
                     >
                       <Headphones size={14} className="md:w-4 md:h-4" />
-                      <span>Podcast</span>
                     </button>
                   </div>
 

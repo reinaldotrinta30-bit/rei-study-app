@@ -802,7 +802,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
         {uploadingBadgeUI}
 
         <div
-          className={`absolute -top-[52px] left-1/2 -translate-x-1/2 z-[110] max-w-[calc(100vw-2.5rem)] transition-all duration-200 ${
+          className={`absolute -top-[52px] left-1/2 -translate-x-1/2 z-[110] w-max max-w-[calc(100vw-2.5rem)] transition-all duration-200 ${
             activePopover
               ? 'opacity-100 pointer-events-auto'
               : 'opacity-0 group-focus-within:opacity-100 pointer-events-none group-focus-within:pointer-events-auto'
@@ -856,7 +856,7 @@ const RichTextarea: React.FC<RichTextareaProps> = ({
         {uploadingBadgeUI}
 
         <div
-          className={`absolute -top-12 right-0 md:left-1/2 md:-translate-x-1/2 z-[110] max-w-[calc(100vw-3rem)] transition-all duration-200 ${
+          className={`absolute -top-12 right-0 md:right-auto md:left-1/2 md:-translate-x-1/2 z-[110] w-max max-w-[calc(100vw-3rem)] transition-all duration-200 ${
             activePopover
               ? 'opacity-100 pointer-events-auto'
               : 'opacity-0 group-focus-within:opacity-100 pointer-events-none group-focus-within:pointer-events-auto'
@@ -1098,12 +1098,20 @@ Comentário: ${cleanExp || 'Não informado'}`;
         throw new Error('O NOB não retornou Frente e Verso válidos.');
       }
 
-      const targetDiscId =
+      let targetDiscId =
         selectedDiscipline || initialContext?.disciplineId || initialContext?.fileData?.discipline_id || null;
-      const targetTopicId =
+      let targetTopicId =
         selectedTopic || initialContext?.topicId || initialContext?.fileData?.topic_id || null;
       const targetNotebookId =
         destMode === 'notebooks' ? (selectedSubNotebook || selectedNotebook || null) : null;
+
+      if (isEditing && !targetDiscId && !targetNotebookId && initialContext?.fileId) {
+        const origRec: any = await database.get('questions').find(initialContext.fileId).catch(() => null);
+        if (origRec) {
+          targetDiscId = origRec.disciplineId || origRec._raw?.discipline_id || null;
+          targetTopicId = origRec.topicId || origRec._raw?.topic_id || null;
+        }
+      }
 
       await database.write(async () => {
         const rec = await database.get('questions').create((q: any) => {
@@ -1726,7 +1734,7 @@ Verso atual: ${back}`;
         </div>
 
         <div className="flex-1 flex justify-end z-20">
-          <button type="button" onClick={handleSave} disabled={isLoading} className={`rk-btn-primary rk-gm-btn-primary h-9 md:h-10 flex items-center gap-1.5 md:gap-2 px-3 md:px-4 text-white font-bold rounded-xl transition-all cursor-pointer text-xs md:text-sm whitespace-nowrap shadow-sm ${isSaved ? 'bg-emerald-500' : `${brandBg}${brandBgHover}`} disabled:opacity-50 disabled:cursor-not-allowed`}>
+          <button type="button" onClick={handleSave} disabled={isLoading} className={`rk-btn-primary rk-gm-btn-primary h-9 md:h-10 flex items-center gap-1.5 md:gap-2 px-3 md:px-4 text-white font-bold rounded-xl transition-all cursor-pointer text-xs md:text-sm whitespace-nowrap shadow-sm ${isSaved ? 'bg-emerald-500' : `${brandBg} ${brandBgHover}`} disabled:opacity-50 disabled:cursor-not-allowed`}>
             {isLoading ? <Loader2 size={16} className="animate-spin" /> : isSaved ? <CheckCircle2 size={16} /> : <Save size={16} />}
             <span className="hidden md:inline">{isSaved ? 'Salvo!' : isEditing ? 'Atualizar' : 'Salvar Arquivo'}</span>
             <span className="md:hidden">{isSaved ? 'Salvo!' : 'Salvar'}</span>
